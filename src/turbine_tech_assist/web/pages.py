@@ -13,6 +13,11 @@ TELEGRAM_MARKDOWN = re.compile(
     re.DOTALL,
 )
 
+ICON = (
+    "<link rel='icon' href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' "
+    "viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛠</text></svg>\">"
+)
+
 STYLE = """
 :root {
   --bg: #f6f7f9; --card: #ffffff; --text: #1c2128; --muted: #5b6573;
@@ -134,7 +139,7 @@ def page(title: str, body: str, home: str, name: str, token: str = "") -> str:
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-        f"<title>{html.escape(title)}</title><style>{STYLE}</style></head><body>"
+        f"<title>{html.escape(title)}</title>{ICON}<style>{STYLE}</style></head><body>"
         f"<header><a href='{home}'>🛠 {html.escape(name)}</a>{logout}</header>"
         f"<main>{body}</main></body></html>"
     )

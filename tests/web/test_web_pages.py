@@ -446,3 +446,10 @@ async def test_a_code_links_to_the_codes_either_side(client):
 
     assert "href='/turbine-tech-assist/codes/4'>⬅️ Prev" in text
     assert "href='/turbine-tech-assist/codes/6'>Next ➡️" in text
+
+
+async def test_every_page_has_the_tools_icon(client):
+    text = await (await client.get("/turbine-tech-assist/")).text()
+
+    assert "<link rel='icon' href=\"data:image/svg+xml," in text
+    assert "🛠</text></svg>" in text
