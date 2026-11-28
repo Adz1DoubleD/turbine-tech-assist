@@ -1,0 +1,448 @@
+import io
+import time
+
+import pytest
+from web_setup import APPROVED, STRANGER, form_token, login_query, signed_in
+
+import turbine_tech_assist.weather as weather_module
+from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.web.pages import markdown
+
+
+async def test_without_a_login_the_telegram_button_is_shown(client):
+    r = await client.get("/turbine-tech-assist/codes", params={"q": "E100"})
+
+    text = await r.text()
+    assert "telegram-widget.js" in text
+    assert "data-telegram-login='ts_bot'" in text
+    assert "/turbine-tech-assist/login" in text
+    assert "Reset" not in text
+
+
+async def test_a_good_login_sets_a_session_cookie(client):
+    r = await client.get(
+        "/turbine-tech-assist/login", params=login_query(), allow_redirects=False
+    )
+
+    assert r.status == 302
+    assert r.headers["Location"] == "/turbine-tech-assist/"
+    cookie = r.cookies["turbine_tech_assist_session"]
+    assert cookie["httponly"]
+    assert cookie["path"] == "/turbine-tech-assist/"
+    assert cookie.value.startswith(f"{APPROVED}.")
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        login_query(token="999:other-bot"),
+        login_query(auth_date=time.time() - 2 * 86400),
+        {**login_query(), "id": str(STRANGER)},
+    ],
+    ids=["wrong-bot", "too-old", "edited"],
+)
+async def test_a_bad_login_is_refused(client, query):
+    r = await client.get(
+        "/turbine-tech-assist/login", params=query, allow_redirects=False
+    )
+
+    assert r.status == 200
+    assert "turbine_tech_assist_session" not in r.cookies
+    assert "didn't work" in await r.text()
+
+
+async def test_a_forged_cookie_is_ignored(client):
+    headers = await signed_in(client)
+    forged = headers["Cookie"].replace(f"={APPROVED}.", f"={STRANGER}.")
+
+    r = await client.get("/turbine-tech-assist/", headers={"Cookie": forged})
+
+    assert "telegram-widget.js" in await r.text()
+
+
+async def test_someone_the_bot_has_not_approved_is_kept_out(client):
+    headers = await signed_in(client, STRANGER)
+
+    r = await client.get("/turbine-tech-assist/", headers=headers)
+
+    assert r.status == 403
+    text = await r.text()
+    assert "Not approved yet" in text
+    assert "action='/turbine-tech-assist/request-access'" in text
+
+
+@pytest.mark.parametrize("user_id", [9999, 4444], ids=["owner", "admin"])
+async def test_the_owner_and_admins_get_in(client, site, user_id):
+    site["turbine_tech_assist_admins"][4444] = "admin"
+    headers = await signed_in(client, user_id)
+
+    r = await client.get("/turbine-tech-assist/", headers=headers)
+
+    assert r.status == 200
+
+
+async def test_losing_approval_in_the_bot_locks_the_site_too(client, site):
+    headers = await signed_in(client)
+    site["turbine_tech_assist_approved"].discard(APPROVED)
+
+    r = await client.get("/turbine-tech-assist/", headers=headers)
+
+    assert r.status == 403
+
+
+async def test_home_has_both_searches_and_the_top_content(client):
+    headers = await signed_in(client)
+
+    text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
+
+    assert "🔍 Search 2 Fault Codes" in text
+    assert "🔍 Search 1 Spare Parts" in text
+    assert "/turbine-tech-assist/content/1'>Gearbox" in text
+    assert "Oil change" not in text
+    assert text.index(">Gearbox<") < text.index(">Lost<")
+    assert "Log out" in text
+
+
+async def test_an_exact_code_opens_its_page(client):
+    headers = await signed_in(client)
+
+    r = await client.get(
+        "/turbine-tech-assist/codes", params={"q": " E100 "}, headers=headers
+    )
+
+    assert r.url.path == "/turbine-tech-assist/codes/5"
+    text = await r.text()
+    assert "Reset &lt;the&gt; pump" in text
+    assert "Seal kit" in text
+
+
+async def test_a_near_code_suggests_matches(client):
+    headers = await signed_in(client)
+
+    r = await client.get(
+        "/turbine-tech-assist/codes", params={"q": "E10"}, headers=headers
+    )
+
+    text = await r.text()
+    assert "Did you mean" in text
+    assert "/turbine-tech-assist/codes/5" in text
+    assert "/turbine-tech-assist/codes/6" in text
+
+
+async def test_an_unknown_code_page_is_not_found(client):
+    headers = await signed_in(client)
+
+    r = await client.get("/turbine-tech-assist/codes/404", headers=headers)
+
+    assert r.status == 404
+
+
+async def test_parts_show_both_numbers_and_the_location(client, monkeypatch):
+    monkeypatch.setattr(SETTINGS, "stock_no_label", "Store No")
+    headers = await signed_in(client)
+
+    r = await client.get(
+        "/turbine-tech-assist/parts", params={"q": "yaw"}, headers=headers
+    )
+
+    text = await r.text()
+    assert "<b>YAW MOTOR</b>" in text
+    assert "<code>PN123</code>" in text
+    assert "Store No: <code>998877</code>" in text
+    assert "B016" in text
+
+
+async def test_a_folder_lists_its_pages(client):
+    headers = await signed_in(client)
+
+    text = await (
+        await client.get("/turbine-tech-assist/content/1", headers=headers)
+    ).text()
+
+    assert "/turbine-tech-assist/content/2'>Oil change" in text
+
+
+async def test_a_page_shows_its_text_and_picture(client):
+    headers = await signed_in(client)
+
+    text = await (
+        await client.get("/turbine-tech-assist/content/2", headers=headers)
+    ).text()
+
+    assert "/turbine-tech-assist/content/1'>Gearbox" in text
+    assert "Use <b>new</b> oil" in text
+    assert 'href="https://example.com/m"' in text
+    assert "<img src='/turbine-tech-assist/files/10'" in text
+
+
+async def test_a_missing_file_says_so(client):
+    headers = await signed_in(client)
+
+    text = await (
+        await client.get("/turbine-tech-assist/content/3", headers=headers)
+    ).text()
+
+    assert text.count("isn't on the website yet") == 2
+
+
+async def test_files_are_served_to_approved_people(client):
+    headers = await signed_in(client)
+
+    r = await client.get("/turbine-tech-assist/files/10", headers=headers)
+
+    assert r.status == 200
+    assert await r.read() == b"jpeg-bytes"
+    assert r.headers["Cache-Control"] == "private, max-age=3600"
+
+
+async def test_files_need_a_login(client):
+    r = await client.get("/turbine-tech-assist/files/10")
+
+    assert await r.read() != b"jpeg-bytes"
+    assert "telegram-widget.js" in await r.text()
+
+
+async def test_a_file_outside_the_files_folder_is_never_served(client):
+    headers = await signed_in(client)
+
+    r = await client.get("/turbine-tech-assist/files/12", headers=headers)
+
+    assert r.status == 404
+
+
+async def test_logging_out_clears_the_cookie(client):
+    headers = await signed_in(client)
+    token = await form_token(client, headers)
+
+    r = await client.post(
+        "/turbine-tech-assist/logout",
+        data={"csrf": token},
+        headers=headers,
+        allow_redirects=False,
+    )
+
+    assert r.status == 302
+    assert r.cookies["turbine_tech_assist_session"].value == ""
+
+
+async def test_a_form_without_its_token_is_refused(client):
+    headers = await signed_in(client)
+
+    r = await client.post("/turbine-tech-assist/logout", data={}, headers=headers)
+    forged = await client.post(
+        "/turbine-tech-assist/logout", data={"csrf": "0" * 64}, headers=headers
+    )
+
+    assert r.status == forged.status == 403
+
+
+async def test_admins_get_the_admin_links_and_everyone_else_does_not(client):
+    user = await (
+        await client.get("/turbine-tech-assist/", headers=await signed_in(client))
+    ).text()
+    owner = await (
+        await client.get("/turbine-tech-assist/", headers=await signed_in(client, 9999))
+    ).text()
+
+    assert "/turbine-tech-assist/codes/new" not in user
+    assert "/turbine-tech-assist/codes/new'>➕ Add Fault Code" in owner
+    assert "/turbine-tech-assist/parts/new'>➕ Add Spare Part" in owner
+
+
+@pytest.mark.parametrize(
+    "path,params,link",
+    [
+        ("/turbine-tech-assist/codes/5", None, "/turbine-tech-assist/codes/5/edit"),
+        (
+            "/turbine-tech-assist/parts",
+            {"q": "yaw"},
+            "/turbine-tech-assist/parts/1/edit",
+        ),
+        (
+            "/turbine-tech-assist/codes",
+            {"q": "E999"},
+            "/turbine-tech-assist/codes/new?code=E999",
+        ),
+    ],
+    ids=["code", "part", "missing-code"],
+)
+@pytest.mark.parametrize("admin", [True, False], ids=["admin", "user"])
+async def test_only_admins_get_edit_links(client, path, params, link, admin):
+    headers = await signed_in(client, 9999 if admin else APPROVED)
+
+    text = await (await client.get(path, params=params, headers=headers)).text()
+
+    assert (f"href='{link}'" in text) is admin
+
+
+async def test_the_bare_address_goes_to_the_home_page(client):
+    r = await client.get("/turbine-tech-assist", allow_redirects=False)
+
+    assert r.headers["Location"] == "/turbine-tech-assist/"
+
+
+async def test_pages_are_not_cached_or_framed(client):
+    headers = await signed_in(client)
+
+    r = await client.get("/turbine-tech-assist/", headers=headers)
+
+    assert r.headers["Cache-Control"] == "private, no-store"
+    assert r.headers["X-Frame-Options"] == "DENY"
+
+
+@pytest.fixture
+def weather_on(monkeypatch):
+    calls = []
+
+    async def block(is_tomorrow=False, back=None, **kwargs):
+        calls.append((is_tomorrow, back))
+        return {"text": "🌊 *Sea*\n └ 1.2m", "image": io.BytesIO(b"png")}
+
+    monkeypatch.setattr(SETTINGS, "cefas_buoy", "123")
+    monkeypatch.setattr(weather_module, "weather_block", block)
+    return calls
+
+
+async def test_the_weather_shows_today_with_its_chart(client, weather_on):
+    headers = await signed_in(client)
+
+    home = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
+    text = await (
+        await client.get("/turbine-tech-assist/weather", headers=headers)
+    ).text()
+
+    assert "/turbine-tech-assist/weather'>🌦 View Weather" in home
+    assert weather_on == [(False, None)]
+    assert "<b>Sea</b>" in text
+    assert "data:image/png;base64,cG5n" in text
+    assert "weather?day=tomorrow'>📅 View Tomorrow" in text
+    assert "https://wavenet.cefas.co.uk/details/123/INT" in text
+
+
+async def test_the_weather_can_show_tomorrow(client, weather_on):
+    headers = await signed_in(client)
+
+    r = await client.get(
+        "/turbine-tech-assist/weather", params={"day": "tomorrow"}, headers=headers
+    )
+
+    assert weather_on == [(True, None)]
+    assert "Weather tomorrow" in await r.text()
+
+
+async def test_no_weather_page_without_weather_settings(client):
+    headers = await signed_in(client)
+
+    home = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
+    r = await client.get("/turbine-tech-assist/weather", headers=headers)
+
+    assert "🌦 View Weather" not in home
+    assert r.status == 404
+
+
+async def test_home_links_the_wtg_search_and_io_boards(client):
+    headers = await signed_in(client)
+
+    text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
+
+    assert "🔍 Search 3 WTG Serials" in text
+    assert "/turbine-tech-assist/io'>" in text
+
+
+@pytest.mark.parametrize("query", ["A1", "WTA01", "a 01"])
+async def test_a_wtg_shows_its_serial_and_ip(client, monkeypatch, query):
+    monkeypatch.setattr(SETTINGS, "wtg_prefix", "WT")
+    headers = await signed_in(client)
+
+    r = await client.get(
+        "/turbine-tech-assist/wtg", params={"q": query}, headers=headers
+    )
+
+    text = await r.text()
+    assert "WTG WTA01" in text
+    assert "<code>1000001</code>" in text
+    assert "<code>192.0.2.11</code>" in text
+
+
+async def test_an_unknown_wtg_says_so(client):
+    headers = await signed_in(client)
+
+    r = await client.get(
+        "/turbine-tech-assist/wtg", params={"q": "Z99"}, headers=headers
+    )
+
+    assert "No WTG matches" in await r.text()
+
+
+async def test_the_io_boards_are_listed(client):
+    headers = await signed_in(client)
+
+    text = await (await client.get("/turbine-tech-assist/io", headers=headers)).text()
+
+    assert "/turbine-tech-assist/io/io1'>IO Board 1" in text
+    assert "/turbine-tech-assist/io/io2'>IO Board 2" in text
+
+
+async def test_an_io_board_shows_its_pins_by_section(client):
+    headers = await signed_in(client)
+
+    text = await (
+        await client.get("/turbine-tech-assist/io/io1", headers=headers)
+    ).text()
+
+    assert "<h1>IO Board 1</h1>" in text
+    assert "Node 1" in text
+    assert text.index("<h2>Power</h2>") < text.index("<h2>Signals</h2>")
+    assert "<code>X1.1</code></td><td>24V &lt;supply&gt;</td>" in text
+    assert "<code>X2.1</code></td><td></td>" in text
+
+
+async def test_an_unknown_io_board_is_not_found(client):
+    headers = await signed_in(client)
+
+    r = await client.get("/turbine-tech-assist/io/io9", headers=headers)
+
+    assert r.status == 404
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("<b>hi</b>", "&lt;b&gt;hi&lt;/b&gt;"),
+        ("*bold* and _soft_", "<b>bold</b> and <i>soft</i>"),
+        ("run `reset`", "run <code>reset</code>"),
+        ("```\nline 1\nline 2```", "<pre>line 1\nline 2</pre>"),
+        (
+            "[site](https://a.b/c)",
+            '<a href="https://a.b/c" rel="noopener noreferrer">site</a>',
+        ),
+        ("[bad](javascript:alert(1))", "[bad](javascript:alert(1))"),
+        (r"snake\_case", "snake_case"),
+        ("*<i>*", "<b>&lt;i&gt;</b>"),
+        (None, ""),
+    ],
+    ids=[
+        "html",
+        "bold-italic",
+        "code",
+        "pre",
+        "link",
+        "script-link",
+        "escaped",
+        "html-in-bold",
+        "empty",
+    ],
+)
+def test_telegram_markdown_becomes_safe_html(text, expected):
+    assert markdown(text) == expected
+
+
+async def test_a_code_links_to_the_codes_either_side(client):
+    headers = await signed_in(client)
+
+    text = await (
+        await client.get("/turbine-tech-assist/codes/5", headers=headers)
+    ).text()
+
+    assert "href='/turbine-tech-assist/codes/4'>⬅️ Prev" in text
+    assert "href='/turbine-tech-assist/codes/6'>Next ➡️" in text

@@ -3,11 +3,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import turbine_troubleshooter
-import turbine_troubleshooter.db as ts
-from turbine_troubleshooter.blocks.admin import imports
-from turbine_troubleshooter.helpers import find_wtg
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist
+import turbine_tech_assist.db as ts
+from turbine_tech_assist.actions import transfers
+from turbine_tech_assist.helpers import find_wtg
+from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 1
 ADMIN = 5
@@ -45,19 +45,19 @@ def db(monkeypatch):
     async def io_replace(rows):
         m.pins = rows
 
-    monkeypatch.setattr(imports, "wtgs_replace", wtgs_replace)
-    monkeypatch.setattr(imports, "io_boards_replace", io_replace)
+    monkeypatch.setattr(transfers, "wtgs_replace", wtgs_replace)
+    monkeypatch.setattr(transfers, "io_boards_replace", io_replace)
     return m
 
 
-def make(user_id=OWNER, troubleshooter=True):
+def make(user_id=OWNER, in_own_bot=True):
     user = SimpleNamespace(id=user_id, username="own", full_name="Own")
     bot = SimpleNamespace(edit_message_text=AsyncMock(), send_message=AsyncMock())
     context = SimpleNamespace(
         bot=bot,
         bot_data={
-            "is_troubleshooter": troubleshooter,
-            "troubleshooter_admins": {ADMIN: "ann"},
+            "is_turbine_tech_assist": in_own_bot,
+            "turbine_tech_assist_admins": {ADMIN: "ann"},
             "io_boards": {k: list(v) for k, v in PINS.items()},
         },
         user_data={"is_admin": True},
@@ -73,7 +73,7 @@ async def press(data, user, context):
         edit_message_text=AsyncMock(),
         message=SimpleNamespace(text="x", message_id=3, chat_id=user.id),
     )
-    await turbine_troubleshooter.handle_button(
+    await turbine_tech_assist.handle_button(
         SimpleNamespace(callback_query=query, effective_user=user), context
     )
     return query
@@ -93,7 +93,7 @@ async def send(csv_text, user, context, name="list.csv", size=None):
     message = SimpleNamespace(
         document=document, photo=None, caption=None, delete=AsyncMock()
     )
-    await turbine_troubleshooter._file_handler(
+    await turbine_tech_assist._file_handler(
         SimpleNamespace(
             message=message,
             effective_user=user,
@@ -110,16 +110,16 @@ def buttons(markup):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "who,troubleshooter,shown",
+    "who,in_own_bot,shown",
     [(OWNER, True, True), (ADMIN, True, False), (OWNER, False, False)],
     ids=["owner", "admin", "owner-in-host"],
 )
-async def test_import_button_is_for_the_owner_in_the_troubleshooter_bot(
-    who, troubleshooter, shown
+async def test_import_button_is_for_the_owner_in_the_turbine_tech_assist_bot(
+    who, in_own_bot, shown
 ):
-    from turbine_troubleshooter.blocks import admin
+    from turbine_tech_assist.blocks import admin
 
-    user, context = make(who, troubleshooter)
+    user, context = make(who, in_own_bot)
     query = SimpleNamespace(answer=AsyncMock(), edit_message_text=AsyncMock())
 
     await admin.handle_block(
@@ -132,17 +132,17 @@ async def test_import_button_is_for_the_owner_in_the_troubleshooter_bot(
     )
 
     assert (
-        "troubleshooter:import"
+        "turbine:import"
         in buttons(query.edit_message_text.await_args.kwargs["reply_markup"])
     ) is shown
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("who,troubleshooter", [(ADMIN, True), (OWNER, False)])
-async def test_others_cannot_import(db, who, troubleshooter):
-    user, context = make(who, troubleshooter)
+@pytest.mark.parametrize("who,in_own_bot", [(ADMIN, True), (OWNER, False)])
+async def test_others_cannot_import(db, who, in_own_bot):
+    user, context = make(who, in_own_bot)
 
-    query = await press("troubleshooter:import:save", user, context)
+    query = await press("turbine:import:save", user, context)
 
     assert "Only the owner can import" in query.answer.await_args.args[0]
     assert db.wtgs is None
@@ -151,7 +151,7 @@ async def test_others_cannot_import(db, who, troubleshooter):
 @pytest.mark.asyncio
 async def test_turbines_import_with_a_preview(db):
     user, context = make()
-    query = await press("troubleshooter:import:wtgs", user, context)
+    query = await press("turbine:import:wtgs", user, context)
     assert "`name, serial, ip`" in query.edit_message_text.await_args.args[0]
 
     preview = await send(
@@ -163,7 +163,7 @@ async def test_turbines_import_with_a_preview(db):
     assert preview.startswith("📥 *3 turbines*")
     assert "1 new, 1 changed, 0 removed." in preview
     assert db.wtgs is None
-    await press("troubleshooter:import:save", user, context)
+    await press("turbine:import:save", user, context)
     assert [r["wtg"] for r in db.wtgs] == ["WTA01", "WTA02", "WTB01"]
     assert find_wtg("b1") == ("WTB01", {"serial": "1000101", "ip": "192.0.2.21"})
     assert find_wtg("A2")[1]["serial"] == "9999"
@@ -172,7 +172,7 @@ async def test_turbines_import_with_a_preview(db):
 @pytest.mark.asyncio
 async def test_removed_turbines_are_called_out(db):
     user, context = make()
-    await press("troubleshooter:import:wtgs", user, context)
+    await press("turbine:import:wtgs", user, context)
 
     preview = await send("name,serial,ip\nWTA01,1000001,192.0.2.11\n", user, context)
 
@@ -200,21 +200,21 @@ async def test_removed_turbines_are_called_out(db):
 )
 async def test_bad_turbine_files_save_nothing(db, csv_text, name, size, problem):
     user, context = make()
-    await press("troubleshooter:import:wtgs", user, context)
+    await press("turbine:import:wtgs", user, context)
 
     shown = await send(csv_text, user, context, name=name, size=size)
 
     assert "Nothing was saved" in shown
     assert problem in shown.replace("\\", "")
     assert db.wtgs is None
-    assert context.user_data["state"] == "troubleshooter:import:wtgs"
+    assert context.user_data["state"] == "turbine:import:wtgs"
     assert SETTINGS.content.WTG_MAP == WTGS
 
 
 @pytest.mark.asyncio
 async def test_io_boards_import(db):
     user, context = make()
-    await press("troubleshooter:import:io_boards", user, context)
+    await press("turbine:import:io_boards", user, context)
 
     preview = await send(
         "board,board_name,can_node,section,pin,description\n"
@@ -227,7 +227,7 @@ async def test_io_boards_import(db):
 
     assert preview.startswith("📥 *2 IO boards, 3 pins*")
     assert "1 new, 1 changed, 0 removed." in preview
-    await press("troubleshooter:import:save", user, context)
+    await press("turbine:import:save", user, context)
     assert [(p["board"], p["pin"]) for p in db.pins] == [
         ("io1", "X1:1"),
         ("io1", "X1:2"),
@@ -260,7 +260,7 @@ async def test_io_boards_import(db):
 )
 async def test_bad_io_board_files_save_nothing(db, row, problem):
     user, context = make()
-    await press("troubleshooter:import:io_boards", user, context)
+    await press("turbine:import:io_boards", user, context)
 
     shown = await send(
         "board,board_name,can_node,section,pin,description\n"
@@ -278,10 +278,10 @@ async def test_bad_io_board_files_save_nothing(db, row, problem):
 @pytest.mark.asyncio
 async def test_cancel_saves_nothing(db):
     user, context = make()
-    await press("troubleshooter:import:wtgs", user, context)
+    await press("turbine:import:wtgs", user, context)
     await send("name,serial,ip\nWTB01,1,192.0.2.1\n", user, context)
 
-    query = await press("troubleshooter:import:cancel", user, context)
+    query = await press("turbine:import:cancel", user, context)
 
     assert db.wtgs is None
     assert "import_draft" not in context.user_data
@@ -290,7 +290,7 @@ async def test_cancel_saves_nothing(db):
 
 @pytest.mark.asyncio
 async def test_an_exported_file_imports_with_no_changes(db):
-    from turbine_troubleshooter.db.export import db_export
+    from turbine_tech_assist.db.export import db_export
 
     user, context = make()
     wtg_csv = (
@@ -316,21 +316,21 @@ async def test_an_exported_file_imports_with_no_changes(db):
         .decode("utf-8-sig")
     )
 
-    await press("troubleshooter:import:wtgs", user, context)
+    await press("turbine:import:wtgs", user, context)
     assert "0 new, 0 changed, 0 removed." in await send(wtg_csv, user, context)
-    await press("troubleshooter:import:io_boards", user, context)
+    await press("turbine:import:io_boards", user, context)
     assert "0 new, 0 changed, 0 removed." in await send(io_csv, user, context)
 
 
 @pytest.mark.asyncio
 async def test_files_from_anyone_else_are_ignored(db):
     user, context = make(ADMIN)
-    context.user_data["state"] = "troubleshooter:import:wtgs"
+    context.user_data["state"] = "turbine:import:wtgs"
 
     message = SimpleNamespace(
         document=None, photo=None, caption=None, delete=AsyncMock()
     )
-    await turbine_troubleshooter._file_handler(
+    await turbine_tech_assist._file_handler(
         SimpleNamespace(
             message=message, effective_user=user, effective_chat=SimpleNamespace(id=5)
         ),
@@ -394,12 +394,12 @@ async def test_replace_rolls_back_on_failure(make_cursor, patch_session):
 @pytest.mark.asyncio
 async def test_io_board_sections_are_optional(db):
     user, context = make()
-    await press("troubleshooter:import:io_boards", user, context)
+    await press("turbine:import:io_boards", user, context)
 
     preview = await send(
         "board,board_name,pin\nio9,Small Board,P1\nio9,Small Board,P2\n", user, context
     )
 
     assert "Nothing was saved" not in preview
-    await press("troubleshooter:import:save", user, context)
+    await press("turbine:import:save", user, context)
     assert [(p["pin"], p["section"]) for p in db.pins] == [("P1", None), ("P2", None)]

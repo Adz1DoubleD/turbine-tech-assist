@@ -1,9 +1,9 @@
 import ast
 from pathlib import Path
 
-import turbine_troubleshooter
+import turbine_tech_assist
 
-PACKAGE = Path(turbine_troubleshooter.__file__).parent
+PACKAGE = Path(turbine_tech_assist.__file__).parent
 ALLOWED = ("cancel", "ignore")
 
 
@@ -21,12 +21,12 @@ def callback_literals():
                     yield path.name, node.lineno, first.value
 
 
-def test_every_button_belongs_to_the_troubleshooter():
+def test_every_button_belongs_to_the_turbine_tech_assist():
     found = list(callback_literals())
     wrong = [
         f"{name}:{line} {data!r}"
         for name, line, data in found
-        if not data.startswith("troubleshooter:") and data not in ALLOWED
+        if not data.startswith("turbine:") and data not in ALLOWED
     ]
 
     assert len(found) > 50

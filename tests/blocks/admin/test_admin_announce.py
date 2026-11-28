@@ -5,10 +5,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import turbine_troubleshooter
-from turbine_troubleshooter.blocks.admin import broadcast
-from turbine_troubleshooter.settings import SETTINGS
-from turbine_troubleshooter.whats_new import WHATS_NEW
+import turbine_tech_assist
+from turbine_tech_assist.blocks.admin import broadcast
+from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.whats_new import WHATS_NEW
 
 OWNER = 1
 
@@ -34,7 +34,7 @@ def marks(monkeypatch):
 def app(approved=frozenset({7})):
     return SimpleNamespace(
         bot=SimpleNamespace(send_message=AsyncMock()),
-        bot_data={"troubleshooter_approved": set(approved)},
+        bot_data={"turbine_tech_assist_approved": set(approved)},
     )
 
 
@@ -55,8 +55,8 @@ async def test_owner_is_offered_the_note_once(marks):
     assert "What's new in" in sent[0].args[1] and "9.9.0" in sent[0].args[1]
     assert "Something new" in sent[0].args[1]
     assert buttons(sent[0].kwargs["reply_markup"]) == [
-        "troubleshooter:announce:send:9.9.0",
-        "troubleshooter:announce:skip:9.9.0",
+        "turbine:announce:send:9.9.0",
+        "turbine:announce:skip:9.9.0",
     ]
     assert marks == {"offered_9.9.0"}
 
@@ -108,7 +108,7 @@ async def press(data, user_id):
         answer=AsyncMock(),
         edit_message_text=AsyncMock(),
     )
-    await turbine_troubleshooter.handle_button(
+    await turbine_tech_assist.handle_button(
         SimpleNamespace(callback_query=query),
         SimpleNamespace(bot_data={}, user_data={"is_admin": True}),
     )
@@ -118,10 +118,10 @@ async def press(data, user_id):
 @pytest.mark.asyncio
 async def test_send_broadcasts_once(monkeypatch, marks):
     notify = AsyncMock(return_value=(12, 2, []))
-    monkeypatch.setattr(broadcast, "send_notification_troubleshooter", notify)
+    monkeypatch.setattr(broadcast, "send_notification_turbine_tech_assist", notify)
 
-    query = await press("troubleshooter:announce:send:9.9.0", OWNER)
-    again = await press("troubleshooter:announce:send:9.9.0", OWNER)
+    query = await press("turbine:announce:send:9.9.0", OWNER)
+    again = await press("turbine:announce:send:9.9.0", OWNER)
 
     notify.assert_awaited_once()
     assert notify.await_args.args[1] == "broadcast"
@@ -142,9 +142,9 @@ async def test_send_broadcasts_once(monkeypatch, marks):
 @pytest.mark.asyncio
 async def test_skip_sends_nothing(monkeypatch, marks):
     notify = AsyncMock()
-    monkeypatch.setattr(broadcast, "send_notification_troubleshooter", notify)
+    monkeypatch.setattr(broadcast, "send_notification_turbine_tech_assist", notify)
 
-    query = await press("troubleshooter:announce:skip:9.9.0", OWNER)
+    query = await press("turbine:announce:skip:9.9.0", OWNER)
 
     notify.assert_not_awaited()
     assert (
@@ -159,9 +159,9 @@ async def test_skip_sends_nothing(monkeypatch, marks):
 @pytest.mark.asyncio
 async def test_only_the_owner_can_send(monkeypatch, marks):
     notify = AsyncMock()
-    monkeypatch.setattr(broadcast, "send_notification_troubleshooter", notify)
+    monkeypatch.setattr(broadcast, "send_notification_turbine_tech_assist", notify)
 
-    query = await press("troubleshooter:announce:send:9.9.0", 5)
+    query = await press("turbine:announce:send:9.9.0", 5)
 
     notify.assert_not_awaited()
     query.answer.assert_awaited_once_with(

@@ -1,55 +1,58 @@
-# turbine-troubleshooter-bot
+# turbine-tech-assist
 
-A Telegram bot for field technicians: search fault codes and spare parts, look up turbine info and IO board pin-outs, and browse reference content (text, documents, photos). Access is by approval, with admins who can add and edit codes, parts and menus from inside the bot.
+A Telegram bot for field technicians: search fault codes and spare parts, look up turbine info and IO board pin-outs, and browse reference content (text, documents, photos). Access is by approval, with admins who can add and edit codes, parts and content from inside the bot.
 
 It is a Python package that a host application installs and starts, or that runs on its own. All site-specific content lives in the host's database and files folder; nothing private lives in this repo.
 
 ## Install
 
 ```bash
-pip install turbine-troubleshooter-bot
+pip install turbine-tech-assist
 ```
 
-The package installs as `turbine-troubleshooter-bot` and imports as `turbine_troubleshooter`.
+The package installs as `turbine-tech-assist` and imports as `turbine_tech_assist`.
 
 ## Use
 
 Inside a host application:
 
 ```python
-from turbine_troubleshooter import start_troubleshooter_bot, stop_troubleshooter_bot
+from turbine_tech_assist import (
+    start_turbine_tech_assist_bot,
+    stop_turbine_tech_assist_bot,
+)
 
-await start_troubleshooter_bot(share_with=main_application, files_dir=Path("media"))
+await start_turbine_tech_assist_bot(
+    share_with=main_application, files_dir=Path("media")
+)
 ...
-await stop_troubleshooter_bot()
+await stop_turbine_tech_assist_bot()
 ```
 
-`share_with` is optional: pass the host's `Application` when the host shows the troubleshooter menus too, so both bots use the same loaded codes, parts and users.
+`share_with` is optional: pass the host's `Application` when the host shows the Turbine Tech Assist content too, so both bots use the same loaded codes, parts and users.
 
-A host can import these from `turbine_troubleshooter` and rely on them between releases:
+A host can import these from `turbine_tech_assist` and rely on them between releases:
 
-- `troubleshooter_block(context)` is the troubleshooter's main menu as a block, and `handle_button` and `handle_text_input` handle what happens next in the host's bot. Forward any button whose data starts with `troubleshooter:` to `handle_button`.
+- `turbine_tech_assist_block(context)` is Turbine Tech Assist's main menu as a block, and `handle_button` and `handle_text_input` handle what happens next in the host's bot. Forward any button whose data starts with `turbine:` to `handle_button`.
 - `weather_block(is_tomorrow=False, brief=False, base=..., back=..., close=False)` is the 🌦 Weather screen (sea state and WindQuest wind, lightning and tides), with `brief=True` for a short summary such as a daily message. `base` and `back` set the button data so the host can route them.
 - `await get_windquest_service()` returns `True` when WindQuest answers with a forecast, for a host's own health check.
-- `add_web_routes(app, prefix="/troubleshooter")` adds the troubleshooter website to the host's `aiohttp` web app. See [Website](#website).
+- `add_web_routes(app, prefix="/turbine-tech-assist")` adds the Turbine Tech Assist website to the host's `aiohttp` web app. See [Website](#website).
 
 On its own (reads a `.env` in the current folder):
 
 ```bash
-python -m turbine_troubleshooter
+python -m turbine_tech_assist
 ```
 
 Standalone also uses `FILES_DIR` (default `media`) and `SENTRY_DSN` (Sentry is off when unset).
 
-The settings below are read from the environment; any keyword passed to `start_troubleshooter_bot()` overrides the environment.
+The settings below are read from the environment; any keyword passed to `start_turbine_tech_assist_bot()` overrides the environment.
 
-Inside a host (with `share_with`), the same names are read with a `TROUBLESHOOTER_` prefix, such as `TROUBLESHOOTER_BOT_TOKEN` and `TROUBLESHOOTER_DB_URL`, so they never clash with the host's own settings. Pass `env_prefix=` to use a different prefix. Settings the host already has, like the owner and alerts chat, can be passed as keywords instead.
-
-Upgrading from 2.4 or earlier: the old names are no longer read. Run on its own, rename `TROUBLESHOOTER_BOT_TOKEN` to `BOT_TOKEN`, `TROUBLESHOOTER_NAME` to `BOT_NAME` and so on. Inside a host, use `TROUBLESHOOTER_BOT_NAME` for the name and `TROUBLESHOOTER_WINDQUEST_API_KEY` / `TROUBLESHOOTER_WINDQUEST_API_TOKEN` for WindQuest.
+Inside a host (with `share_with`), the same names are read with a `TURBINE_TECH_ASSIST_` prefix, such as `TURBINE_TECH_ASSIST_BOT_TOKEN` and `TURBINE_TECH_ASSIST_DB_URL`, so they never clash with the host's own settings. Pass `env_prefix=` to use a different prefix. Settings the host already has, like the owner and alerts chat, can be passed as keywords instead.
 
 | Setting | Environment variable | Purpose |
 |---|---|---|
-| `name` | `BOT_NAME` | Shown in menus and messages ("*name* Bot"). Default `Troubleshooter` |
+| `name` | `BOT_NAME` | Shown in screens and messages ("*name* Bot"). Default `Turbine Tech Assist` |
 | `wtg_prefix` | `WTG_PREFIX` | Prefix for turbine IDs, e.g. `WT` turns `A5` into `WTA05` |
 | `part_no_label`, `stock_no_label`, `location_label` | `PART_NO_LABEL`, `STOCK_NO_LABEL`, `LOCATION_LABEL` | What a spare part's two numbers and its location are called: usually the maker's number, your own stock number and the stores shelf. Default `Part No`, `Stock No` and `Location` |
 | `token` | `BOT_TOKEN` | Bot token from @BotFather (see [Create your Telegram bot](#create-your-telegram-bot)) |
@@ -58,34 +61,34 @@ Upgrading from 2.4 or earlier: the old names are no longer read. Run on its own,
 | `timezone` | `TIMEZONE` | Used for edit timestamps and weather. Default `Europe/London` |
 | `test_mode` | `TEST_MODE` | `1` while testing: notifications and broadcasts only reach the owner, and errors print a traceback. Off by default |
 | `announce_updates` | `ANNOUNCE_UPDATES` | `0` to stop the owner being offered each release's *What's new* note. On by default ([release notes](#release-notes-for-users)) |
-| `files_repo` | `FILES_REPO` | GitHub repo that holds `files_dir`, as `owner/name`. With a token, **💾 Save** commits new photos and PDFs there instead of to `files_dir` ([details](#photos-and-pdfs-on-menu-pages)) |
+| `files_repo` | `FILES_REPO` | GitHub repo that holds `files_dir`, as `owner/name`. With a token, **💾 Save** commits new photos and PDFs there instead of to `files_dir` ([details](#photos-and-pdfs-on-content-pages)) |
 | `files_repo_branch` | `FILES_REPO_BRANCH` | Branch to save to. Default `main` |
 | `files_repo_token` | `FILES_REPO_TOKEN` | Fine-grained GitHub token with *Contents: read and write* on that one repo only |
 | `cefas_buoy` | `CEFAS_BUOY` | Cefas WaveNet buoy ID for sea state; enables 🌦 Weather |
 | `windquest_location` | `WINDQUEST_LOCATION` | Preferred WindQuest forecast location (falls back to the main location) |
 | `windquest_api_key`, `windquest_api_token` | `WINDQUEST_API_KEY`, `WINDQUEST_API_TOKEN` | WindQuest credentials for wind, lightning and tides |
-| `files_dir` | `FILES_DIR` (standalone) | Folder the menus' photos and PDFs are kept in, e.g. `pdf/manual.pdf` inside it |
+| `website_url` | `WEBSITE_URL` | The website's address, such as `https://example.com/turbine-tech-assist`. Adds **🌐 Open Website** to the bot's main menu ([details](#hosting-the-website)) |
+| `files_dir` | `FILES_DIR` (standalone) | Folder the content's photos and PDFs are kept in, e.g. `pdf/manual.pdf` inside it |
 | `noise_filters` | — | Error messages to ignore. Defaults to common network blips |
 
 ## Database
 
-MySQL, via `DB_URL`, e.g. `mysql://user:pass@host:3306/db`. It's required: the bot won't start without it, and never falls back to a host's own `JAWSDB_URL`, so it can't end up writing to the host's database. Tables are created on first start: `codes`, `parts`, `users`, `menus` and `attachments` (the menus, below), `io_boards` (every IO board pin-out, below), `wtgs` (turbine serials and IPs, below), `settings`, `requests` (access and admin requests waiting for the owner) and `delete_requests` (deletes by admins waiting for the owner).
+MySQL, via `DB_URL`, e.g. `mysql://user:pass@host:3306/db`. It's required: the bot won't start without it, and never falls back to a host's own `JAWSDB_URL`, so it can't end up writing to the host's database. Tables are created on first start: `codes`, `parts`, `users`, `content` and `attachments` (the content, below), `io_boards` (every IO board pin-out, below), `wtgs` (turbine serials and IPs, below), `settings`, `requests` (access and admin requests waiting for the owner) and `delete_requests` (deletes by admins waiting for the owner).
 
-Each spare part has a unique `part_no`, an optional `stock_no` and `location`, and a description. 🔍 Search Spare Parts finds a part by either number, its location or its description, and shows the numbers and location with their labels. Parts used to sit in sections; on the first start after upgrading, a part listed in several sections is merged into one (keeping the first description and any stock number) and the section column is dropped.
+Each spare part has a unique `part_no`, an optional `stock_no` and `location`, and a description. 🔍 Search Spare Parts finds a part by either number, its location or its description, and shows the numbers and location with their labels.
 
-Upgrading from 2.0: start version 2.1 once, then 2.6, before anything newer. 2.1 copies the old `content` rows and per-board IO tables into the tables above, and 2.2 to 2.6 remove the old ones (`content`, the per-board tables and `suggestions`). Later versions no longer have that step.
 
-`settings` holds the owner's *Notify Users* toggles (`notify_added`, `notify_edited`, `notify_deleted`), set from **Admin Panel → 🔔 Notify Users**. Added and Deleted start on and Edited starts off, so small fixes don't message everyone; a row in `settings` overrides that. When one is off, that kind of code or part change is only sent to admins. Users are also told when a menu page or a file on one is added, following the Added toggle; other menu changes only go to the alerts chat. Users can turn notifications off for themselves from any notice or their User Menu.
+`settings` holds the owner's *Notify Users* toggles (`notify_added`, `notify_edited`, `notify_deleted`), set from **Admin Panel → 🔔 Notify Users**. Added and Deleted start on and Edited starts off, so small fixes don't message everyone; a row in `settings` overrides that. When one is off, that kind of code or part change is only sent to admins. Users are also told when a content page or a file on one is added, following the Added toggle; other content changes only go to the alerts chat. Users can turn notifications off for themselves from any notice or 👤 Settings.
 
-### Links on menu pages
+### Links on content pages
 
 A link written as `[name](https://…)` in a page's text becomes a **🔗 name** button under the page. A link with a login built in (`https://user:password@…`) can't be a button or a hidden link in Telegram, so it shows in the text as `name: https://…`, which is still tappable and keeps the login. If Telegram refuses a button for any other reason, the page shows its links as text instead. Bold, italic and tap-to-copy text that Telegram formats while you type are kept when a page is saved.
 
-### Photos and PDFs on menu pages
+### Photos and PDFs on content pages
 
-In the troubleshooter bot itself, admins can send a PDF or photo (up to 20 MB) when adding a page, or attach one from **Admin Panel → 📋 Edit Menus**, then the page, **✏️ Edit → 📎 File**. Text sent with it becomes its caption, so the page text is limited to Telegram's 1024-character caption. Only the owner can replace or remove a file. When an admin adds one, the alerts chat gets **↩️ Undo**, which lets the owner take it off the page again. A host showing the menus through `share_with` can't take files, because a Telegram file can only be resent by the bot that received it.
+In the Turbine Tech Assist bot itself, admins can send a PDF or photo (up to 20 MB) when adding a page, or attach one from **Admin Panel → 📋 Edit Content**, then the page, **✏️ Edit → 📎 File**. Text sent with it becomes its caption, so the page text is limited to Telegram's 1024-character caption. Only the owner can replace or remove a file. When an admin adds one, the alerts chat gets **↩️ Undo**, which lets the owner take it off the page again. A host showing the content through `share_with` can't take files, because a Telegram file can only be resent by the bot that received it.
 
-A new file works in the troubleshooter bot straight away. The bot also sends it to the alerts chat with the path to save it as in `files_dir` (for example `pdf/manual.pdf`), and lists it under **Admin Panel → 📎 Pending Files** until it's there. Hosts show files from `files_dir`, so until it's saved a host shows "This document isn't available right now". On each start the bot marks pending files it finds in `files_dir` as saved.
+A new file works in the Turbine Tech Assist bot straight away. The bot also sends it to the alerts chat with the path to save it as in `files_dir` (for example `pdf/manual.pdf`), and lists it under **Admin Panel → 📎 Pending Files** until it's there. Hosts show files from `files_dir`, so until it's saved a host shows "This document isn't available right now". On each start the bot marks pending files it finds in `files_dir` as saved.
 
 The owner can tap **💾 Save** on that message, or in Pending Files, instead of saving it by hand; the result replaces the message's caption or shows at the top of the list. Without repo settings it saves the file straight into `files_dir`, which is all a bot on an ordinary server needs. On hosts that reset their disk on each restart, such as Heroku, a file saved that way only lasts until the next restart; the bot then notices it's gone and puts it back in Pending Files.
 
@@ -93,7 +96,7 @@ For those hosts, if `files_dir` is deployed from a GitHub repo, set `FILES_REPO`
 
 ## Who can change what
 
-The same rules cover fault codes, spare parts and menu items:
+The same rules cover fault codes, spare parts and content:
 
 | | Owner | Admin | Approved user |
 |---|---|---|---|
@@ -104,7 +107,7 @@ The same rules cover fault codes, spare parts and menu items:
 
 Undo only works while the item still has the text the admin saved; if it's been changed again since, the bot says so. Edits made before this version can't be undone, because their old text wasn't kept.
 
-Approved users can tell the admins about anything missing or wrong with **💬 Feedback** on the troubleshooter bot's main menu (a host showing the menus doesn't show it). Their message goes to `ALERTS_CHAT_ID` (or the owner when it isn't set) with their name and Telegram ID; nothing is stored.
+Approved users can tell the admins about anything missing or wrong with **💬 Feedback** on the Turbine Tech Assist bot's main menu (a host showing the content doesn't show it). Their message goes to `ALERTS_CHAT_ID` (or the owner when it isn't set) with their name and Telegram ID; nothing is stored.
 
 ## Content
 
@@ -114,7 +117,7 @@ IO board pin-outs live in `io_boards`, one row per pin with its board's ID, name
 
 ### Adding turbines and IO boards
 
-Turbines and IO boards aren't edited from the menus. The owner keeps them up to date with a CSV file: **Admin Panel → 📥 Import** in the troubleshooter bot, then **🔢 Turbines** or **📋 IO Boards**. To start from what's there now, use **📤 Export**, edit the file in a spreadsheet, and send it back, saved as *CSV UTF-8*. The bot checks every row first and lists any problems with their row numbers, then shows how many are new, changed and removed before you tap **✅ Import**. An import replaces the whole list, so anything not in the file is removed.
+Turbines and IO boards aren't edited from the content screens. The owner keeps them up to date with a CSV file: **Admin Panel → 📥 Import** in the Turbine Tech Assist bot, then **🔢 Turbines** or **📋 IO Boards**. To start from what's there now, use **📤 Export**, edit the file in a spreadsheet, and send it back, saved as *CSV UTF-8*. The bot checks every row first and lists any problems with their row numbers, then shows how many are new, changed and removed before you tap **✅ Import**. An import replaces the whole list, so anything not in the file is removed.
 
 **Turbines** (`wtgs`):
 
@@ -153,45 +156,60 @@ io1,IO Board 1,Node 1,Outputs,X2:1,Example relay
 
 Exports also have `id` and `position` columns; the import ignores them and uses the order of the rows.
 
-The menus live in `menus`, one row per button, with photos and PDFs in `attachments`. Documents and photos are files in `files_dir`, and each attachment row holds its path relative to `files_dir`. On a new database the menus start empty.
+Content lives in the `content` table, one row per page or folder, with photos and PDFs in `attachments`. Documents and photos are files in `files_dir`, and each attachment row holds its path relative to `files_dir`. On a new database there's no content yet.
 
-Admins change the menus from **Admin Panel → 📋 Edit Menus**, which shows the menus as a list to browse; the menus themselves show no editing buttons. In any menu, **➕ Add Here** adds a page (text) or a submenu (more buttons) with a title and the text; a submenu also has **✏️ Rename** and **🗑 Delete**, and tapping a page shows its text with **✏️ Edit** and **🗑 Delete**. The bot shows a preview before saving, and sends the text back if Telegram can't show its formatting. A submenu can only be deleted once it's empty. Titles are up to 60 characters, can't contain `*`, `_`, `` ` `` or `[`, and must differ from the others in the same menu.
+Admins change the content from **Admin Panel → 📋 Edit Content**, which shows it as a list to browse; the pages themselves show no editing buttons. In any folder, **➕ Add Here** adds a page (text) or a 📁 folder (more pages) with a title and the text; a folder also has **✏️ Rename** and **🗑 Delete**, and tapping a page shows its text with **✏️ Edit** and **🗑 Delete**. The bot shows a preview before saving, and sends the text back if Telegram can't show its formatting. A folder can only be deleted once it's empty. Titles are up to 60 characters, can't contain `*`, `_`, `` ` `` or `[`, and must differ from the others in the same folder.
 
 ### Backups
 
-Content lives only in the database, so keep a copy: **Admin Panel → 📤 Export → 📦 Everything (ZIP)** (owner only) sends one ZIP with a CSV each for menus, IO boards, turbines, codes and parts. The turbine and IO board files are in the import format. Photos and PDFs aren't in it; they're the files in `files_dir`, listed in `menus.csv`.
+Content lives only in the database, so keep a copy: **Admin Panel → 📤 Export → 📦 Everything (ZIP)** (owner only) sends one ZIP with a CSV each for content, IO boards, turbines, fault codes and spare parts. The turbine and IO board files are in the import format. Photos and PDFs aren't in it; they're the files in `files_dir`, listed in `content.csv`.
 
 ## Website
 
-A host that runs an `aiohttp` web server can show the troubleshooter as a website too:
+A host that runs an `aiohttp` web server can show Turbine Tech Assist as a website too:
 
 ```python
 from aiohttp import web
-from turbine_troubleshooter import add_web_routes
+from turbine_tech_assist import add_web_routes
 
 app = web.Application()
 add_web_routes(app)
 ```
 
-It sits under `/troubleshooter`, after `start_troubleshooter_bot` has started. It has the fault code, parts and WTG searches, the IO boards, and the menus with their text, photos and PDFs. It only reads; adding and editing is still done in the bot.
+It sits under `/turbine-tech-assist` (pass `prefix=` for another path), after `start_turbine_tech_assist_bot` has started. Everyone approved gets the fault code, parts and WTG searches, the IO boards, the weather, the content with its text, photos and PDFs, **💬 Feedback** and **👤 Settings**. Admins also add, edit and remove fault codes, spare parts and content pages (with a photo or PDF), see the users, and export tables. The owner also changes who has access or admin rights, decides access, admin and delete requests, saves pending files, imports turbines and IO boards, and sends broadcasts.
 
-People log in with Telegram's [Login Widget](https://core.telegram.org/widgets/login) and see the site only if the bot has approved them, or they're an admin or the owner. Access is checked on every page, so someone who loses access in the bot loses the site straight away. Unapproved people are pointed to the bot to ask for access. A login lasts 30 days, in a signed cookie.
+The bot and the website share the same rules in `turbine_tech_assist.actions`, so an edit on either is checked the same way, keeps the same history, sends the same alerts (with **↩️ Undo** for an admin's change) and needs the owner's approval to delete.
 
-Before the first login, open [@BotFather](https://t.me/BotFather), send `/setdomain`, pick the troubleshooter's bot and send the website's domain. The widget only works on that domain.
+People log in with Telegram's [Login Widget](https://core.telegram.org/widgets/login), and logging in registers them like starting the bot does. They see the site only if the bot has approved them, or they're an admin or the owner; anyone else can ask for access from the website. Access is checked on every page, so someone who loses access loses the site straight away. A login lasts 30 days, in a signed cookie, and every form carries a token so other sites can't submit it.
 
-Photos and PDFs are served from `files_dir`, only to people who are logged in and approved. A file uploaded in the bot reaches the website once it's in `files_dir`; until then its page says the file isn't on the website yet.
+To put it online, see [Hosting the website](#hosting-the-website).
+
+Photos and PDFs are served from `files_dir`, only to people who are logged in and approved. A file added on the website goes the same way as one sent to the bot: to the alerts chat with **💾 Save**, and into Pending Files until it's in `files_dir`; until then its page says the file isn't on the website yet.
+
+### Hosting the website
+
+The website needs a public address with HTTPS: Telegram's login only works on a real domain, never on `localhost` or a bare IP. Hosts like Heroku give you one.
+
+- **Inside a host:** call `add_web_routes(app)` on the host's own `aiohttp` app, as above. The site is at `/turbine-tech-assist` on the host's address.
+- **On its own:** set `PORT` and `python -m turbine_tech_assist` serves the website on that port as well as running the bot. Heroku sets `PORT` for you. The site is at `/turbine-tech-assist`, and `/` goes there.
+- **Behind a proxy:** the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its login cookie is only sent over HTTPS. Heroku and most proxies set it.
+
+Then:
+
+1. In [@BotFather](https://t.me/BotFather), send `/setdomain`, pick the bot and send the domain on its own, such as `example.com`.
+2. Set `WEBSITE_URL` to the site's full address, such as `https://example.com/turbine-tech-assist`. The bot's main menu gets **🌐 Open Website**, which opens the website already logged in (a Telegram login button, so there's no login page). When another bot shows the menu, the button is a plain link to the login page instead, because only the bot linked to the domain can log people in.
 
 ## Release notes for users
 
-A release can come with a short, plain-language *What's new* note in [`whats_new.py`](src/turbine_troubleshooter/whats_new.py). The first time the bot starts on that version, it sends the note to the alerts chat with **📢 Send to Everyone** and **❌ Skip**; nothing reaches users until the owner taps Send, and it can only be sent once. The bot doesn't offer it in test mode, or when it has no approved users yet.
+A release can come with a short, plain-language *What's new* note in [`whats_new.py`](src/turbine_tech_assist/whats_new.py). The first time the bot starts on that version, it sends the note to the alerts chat with **📢 Send to Everyone** and **❌ Skip**; nothing reaches users until the owner taps Send, and it can only be sent once. The bot doesn't offer it in test mode, or when it has no approved users yet.
 
 ## Create your Telegram bot
 
 Every copy of the bot needs its own bot account. A token can only be used by one running bot at a time, so two copies sharing one token get "Conflict" errors.
 
 1. In Telegram, open [@BotFather](https://t.me/BotFather) and send `/newbot`.
-2. Give it a display name, for example `Site Troubleshooter`.
-3. Give it a username. It must be unique and end in `bot`, for example `site_troubleshooter_bot`.
+2. Give it a display name, for example `Site Turbine Tech Assist`.
+3. Give it a username. It must be unique and end in `bot`, for example `site_turbine_tech_assist_bot`.
 4. BotFather replies with a token that looks like `123456789:AAH...`. Put it in `BOT_TOKEN`.
 
 The token is a password: anyone who has it controls the bot. Never commit it or paste it in an issue. If it leaks, send `/revoke` to BotFather to get a new one.
@@ -210,7 +228,7 @@ Notifications go to the owner's private chat unless you set `ALERTS_CHAT_ID`. To
 
 Everything the bot reports goes there, including the old text of edits, files waiting to be saved and the owner's buttons (**↩️ Undo**, **✅ Delete**, **💾 Save**, **📢 Send to Everyone**). Anyone in the chat can see them, but only the owner can press those buttons. Use a chat only you, or you and people you trust, can see.
 
-If the host's own bot is also in that group or channel, it receives the troubleshooter's alerts and edits as updates too. Make sure it ignores channel posts and edited channel posts (`~filters.UpdateType.CHANNEL_POSTS` in python-telegram-bot).
+If the host's own bot is also in that group or channel, it receives Turbine Tech Assist's alerts and edits as updates too. Make sure it ignores channel posts and edited channel posts (`~filters.UpdateType.CHANNEL_POSTS` in python-telegram-bot).
 
 ## Run it yourself
 
@@ -219,8 +237,8 @@ You need Python 3.12+, a MySQL database and your own test bot ([Create your Tele
 Any MySQL works (a local install, or a free hosted one such as JawsDB). The `docker run` line below is the quickest way if you have [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed; skip it otherwise.
 
 ```bash
-git clone https://github.com/Adz1DoubleD/turbine-troubleshooter-bot
-cd turbine-troubleshooter-bot
+git clone https://github.com/Adz1DoubleD/turbine-tech-assist
+cd turbine-tech-assist
 python -m venv .venv
 .venv\Scripts\activate            # Mac/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
@@ -238,10 +256,10 @@ In `.env`, set these three (the bot refuses to start and lists any that are miss
 Everything else is optional. Access requests and change notices go to `ALERTS_CHAT_ID`, or to the owner when it isn't set. Then:
 
 ```bash
-python -m turbine_troubleshooter
+python -m turbine_tech_assist
 ```
 
-Open your test bot in Telegram and send `/start`. As the owner you get the admin panel. Tables are created on first start, and a new database starts empty: no menus, IO boards or turbines. Add codes, parts and menu items from **Admin Panel → Add Code / Add Part / Edit Menus**. Stop with Ctrl+C.
+Open your test bot in Telegram and send `/start`. As the owner you get the admin panel. Tables are created on first start, and a new database starts empty: no content, IO boards or turbines. Add fault codes, spare parts and content from **Admin Panel → ➕ Add Fault Code / ➕ Add Spare Part / 📋 Edit Content**. Stop with Ctrl+C.
 
 ## Development
 

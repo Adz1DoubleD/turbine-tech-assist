@@ -3,10 +3,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import turbine_troubleshooter
-import turbine_troubleshooter.db as db
-from turbine_troubleshooter.blocks import admin as admin_menu
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist
+import turbine_tech_assist.db as db
+from turbine_tech_assist.actions import users as user_actions
+from turbine_tech_assist.blocks import admin as admin_panel
+from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 999
 ADMIN = 5
@@ -49,7 +50,7 @@ async def test_init_loads_notify_settings(make_cursor, patch_session):
     cur.fetchall = AsyncMock(side_effect=fetchall)
     patch_session(db, cur)
 
-    await db.init_troubleshooter_db(SimpleNamespace(bot_data={}))
+    await db.init_turbine_tech_assist_db(SimpleNamespace(bot_data={}))
 
     assert SETTINGS.notify_settings == {"notify_edited": 0}
     assert not any("CREATE TABLE settings" in c[0] for c in cur.calls)
@@ -71,17 +72,17 @@ async def test_setting_toggle_flips_and_caches(make_cursor, patch_session):
 async def test_notify_screen_shows_each_setting(monkeypatch):
     monkeypatch.setattr(SETTINGS, "notify_settings", {"notify_deleted": 0})
     toggle = AsyncMock()
-    monkeypatch.setattr(admin_menu, "setting_toggle", toggle)
-    update, query = make_query("troubleshooter:notify_users")
+    monkeypatch.setattr(user_actions, "setting_toggle", toggle)
+    update, query = make_query("turbine:notify_users")
 
-    await admin_menu.button_notify(update, SimpleNamespace())
+    await admin_panel.button_notify(update, SimpleNamespace())
 
     toggle.assert_not_awaited()
     assert buttons(query) == [
-        ("✅ ➕ Added", "troubleshooter:notify_users:added"),
-        ("❌ ✏️ Edited", "troubleshooter:notify_users:edited"),
-        ("❌ 🗑️ Deleted", "troubleshooter:notify_users:deleted"),
-        ("🔙 Back", "troubleshooter:admin_menu"),
+        ("✅ ➕ Added", "turbine:notify_users:added"),
+        ("❌ ✏️ Edited", "turbine:notify_users:edited"),
+        ("❌ 🗑️ Deleted", "turbine:notify_users:deleted"),
+        ("🔙 Back", "turbine:admin_panel"),
     ]
 
 
@@ -91,10 +92,10 @@ async def test_notify_button_toggles_setting(monkeypatch):
         SETTINGS.notify_settings[name] = 0
 
     monkeypatch.setattr(SETTINGS, "notify_settings", {})
-    monkeypatch.setattr(admin_menu, "setting_toggle", toggle)
-    update, query = make_query("troubleshooter:notify_users:added")
+    monkeypatch.setattr(user_actions, "setting_toggle", toggle)
+    update, query = make_query("turbine:notify_users:added")
 
-    await admin_menu.button_notify(update, SimpleNamespace())
+    await admin_panel.button_notify(update, SimpleNamespace())
 
     assert buttons(query)[0][0] == "❌ ➕ Added"
 
@@ -102,10 +103,10 @@ async def test_notify_button_toggles_setting(monkeypatch):
 @pytest.mark.asyncio
 async def test_notify_is_owner_only(monkeypatch):
     toggle = AsyncMock()
-    monkeypatch.setattr(admin_menu, "setting_toggle", toggle)
-    update, query = make_query("troubleshooter:notify_users:added", user_id=ADMIN)
+    monkeypatch.setattr(user_actions, "setting_toggle", toggle)
+    update, query = make_query("turbine:notify_users:added", user_id=ADMIN)
 
-    await admin_menu.button_notify(update, SimpleNamespace())
+    await admin_panel.button_notify(update, SimpleNamespace())
 
     toggle.assert_not_awaited()
     query.edit_message_text.assert_not_awaited()
@@ -115,14 +116,14 @@ async def test_notify_is_owner_only(monkeypatch):
 @pytest.mark.asyncio
 async def test_notify_routes_for_admins(monkeypatch):
     called = AsyncMock()
-    monkeypatch.setattr(admin_menu, "button_notify", called)
-    update, query = make_query("troubleshooter:notify_users:edited")
+    monkeypatch.setattr(admin_panel, "button_notify", called)
+    update, query = make_query("turbine:notify_users:edited")
     context = SimpleNamespace(
         user_data={"is_admin": True, "is_approved": True},
-        bot_data={"is_troubleshooter": True},
+        bot_data={"is_turbine_tech_assist": True},
     )
 
-    await turbine_troubleshooter.handle_button(update, context)
+    await turbine_tech_assist.handle_button(update, context)
 
     called.assert_awaited_once()
 

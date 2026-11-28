@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import turbine_troubleshooter
-from turbine_troubleshooter.blocks.admin import files
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist
+from turbine_tech_assist.actions import content as content_actions
+from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 1
 ADMIN = 5
@@ -45,7 +45,7 @@ def setup(monkeypatch, tmp_path):
     monkeypatch.setattr(SETTINGS, "files_repo_token", TOKEN)
     monkeypatch.setattr(
         SETTINGS,
-        "menu",
+        "content_items",
         {
             "nodes": [
                 {
@@ -86,8 +86,8 @@ def github(monkeypatch):
     async def status(attachment_id, value):
         calls.saved.append((attachment_id, value))
 
-    monkeypatch.setattr(files.httpx, "AsyncClient", Client)
-    monkeypatch.setattr(files, "attachment_status", status)
+    monkeypatch.setattr(content_actions.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(content_actions, "attachment_status", status)
     return calls
 
 
@@ -104,9 +104,15 @@ def make(user_id=OWNER):
         ),
     )
     context = SimpleNamespace(
-        bot=bot, bot_data={"is_troubleshooter": True}, user_data={"is_admin": True}
+        bot=bot, bot_data={"is_turbine_tech_assist": True}, user_data={"is_admin": True}
     )
+    turbine_tech_assist.application.bot = bot
     return user, context
+
+
+@pytest.fixture(autouse=True)
+def own_bot(monkeypatch):
+    monkeypatch.setattr(turbine_tech_assist, "application", SimpleNamespace(bot=None))
 
 
 async def press(data, user, context, text=None):
@@ -123,7 +129,7 @@ async def press(data, user, context, text=None):
             chat_id=user.id,
         ),
     )
-    await turbine_troubleshooter.handle_button(
+    await turbine_tech_assist.handle_button(
         SimpleNamespace(callback_query=query, effective_user=user), context
     )
     return query
@@ -133,7 +139,7 @@ async def press(data, user, context, text=None):
 async def test_owner_saves_a_file_to_the_repo(github):
     user, context = make()
 
-    query = await press("troubleshooter:menu_files:save:8", user, context)
+    query = await press("turbine:content_files:save:8", user, context)
 
     query.answer.assert_awaited_once_with("💾 Saving to the repo…")
     context.bot.get_file.assert_awaited_once_with("F8")
@@ -145,9 +151,9 @@ async def test_owner_saves_a_file_to_the_repo(github):
     assert headers["Authorization"] == f"Bearer {TOKEN}"
     assert base64.b64decode(body["content"]) == b"%PDF-1"
     assert body["branch"] == "main"
-    assert body["message"] == "Add pdf/safety.pdf from the troubleshooter bot"
+    assert body["message"] == "Add pdf/safety.pdf from the Turbine Tech Assist bot"
     assert github.saved == [(8, "committed")]
-    assert SETTINGS.menu["attachments"][0]["status"] == "committed"
+    assert SETTINGS.content_items["attachments"][0]["status"] == "committed"
     assert query.edit_message_caption.await_args.kwargs["caption"].startswith(
         "💾 Saved pdf/safety.pdf to the repo."
     )
@@ -172,10 +178,10 @@ async def test_failed_saves_explain_why_and_keep_the_file_pending(
 ):
     github.status = status
     reported = MagicMock()
-    monkeypatch.setattr(files.sentry_sdk, "capture_message", reported)
+    monkeypatch.setattr(content_actions.sentry_sdk, "capture_message", reported)
     user, context = make()
 
-    query = await press("troubleshooter:menu_files:save:8", user, context)
+    query = await press("turbine:content_files:save:8", user, context)
 
     reply = query.edit_message_caption.await_args.kwargs["caption"]
     assert (
@@ -184,17 +190,17 @@ async def test_failed_saves_explain_why_and_keep_the_file_pending(
     )
     assert TOKEN not in reply and TOKEN not in str(reported.call_args)
     assert github.saved == []
-    assert SETTINGS.menu["attachments"][0]["status"] == "pending"
+    assert SETTINGS.content_items["attachments"][0]["status"] == "pending"
 
 
 @pytest.mark.asyncio
 async def test_network_errors_go_to_sentry(monkeypatch, github):
     github.error = RuntimeError("offline")
     reported = MagicMock()
-    monkeypatch.setattr(files.sentry_sdk, "capture_exception", reported)
+    monkeypatch.setattr(content_actions.sentry_sdk, "capture_exception", reported)
     user, context = make()
 
-    query = await press("troubleshooter:menu_files:save:8", user, context)
+    query = await press("turbine:content_files:save:8", user, context)
 
     assert str(reported.call_args.args[0]) == "offline"
     assert "Try again later" in query.edit_message_caption.await_args.kwargs["caption"]
@@ -202,7 +208,7 @@ async def test_network_errors_go_to_sentry(monkeypatch, github):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "data", ["troubleshooter:menu_files:save:9", "troubleshooter:menu_files:save:77"]
+    "data", ["turbine:content_files:save:9", "turbine:content_files:save:77"]
 )
 async def test_saved_files_are_not_sent_again(github, data):
     user, context = make()
@@ -216,9 +222,9 @@ async def test_saved_files_are_not_sent_again(github, data):
 @pytest.mark.asyncio
 async def test_admins_cannot_save_to_the_repo(github):
     user, context = make(ADMIN)
-    context.bot_data["troubleshooter_admins"] = {ADMIN: "ann"}
+    context.bot_data["turbine_tech_assist_admins"] = {ADMIN: "ann"}
 
-    await press("troubleshooter:menu_files:save:8", user, context, text="x")
+    await press("turbine:content_files:save:8", user, context, text="x")
 
     assert github.puts == []
 
@@ -242,13 +248,13 @@ async def test_the_save_button_says_where_it_saves(
         monkeypatch.setattr(SETTINGS, "files_dir", None)
     user, context = make()
 
-    await files._send_to_owner(context, SETTINGS.menu["attachments"][0])
+    await content_actions.send_to_owner(SETTINGS.content_items["attachments"][0])
 
     markup = context.bot.send_document.await_args.kwargs["reply_markup"]
     texts = [b.text for row in markup.inline_keyboard for b in row]
     assert texts == ([label] if label else []) + ["❌ Close"]
     if folder:
-        query = await press("troubleshooter:menu_files", user, context, text="x")
+        query = await press("turbine:content_files", user, context, text="x")
         text = query.edit_message_text.await_args.args[0]
         callbacks = [
             b.callback_data
@@ -257,7 +263,7 @@ async def test_the_save_button_says_where_it_saves(
             ].inline_keyboard
             for b in row
         ]
-        assert "troubleshooter:menu_files:save:8" in callbacks
+        assert "turbine:content_files:save:8" in callbacks
         assert not any(c.endswith(":9") for c in callbacks)
         assert "(in the repo, live after the next deploy)" in text
 
@@ -270,13 +276,13 @@ async def test_without_a_repo_save_writes_to_the_files_folder(
     monkeypatch.setattr(SETTINGS, "files_dir", tmp_path)
     user, context = make()
 
-    query = await press("troubleshooter:menu_files:save:8", user, context)
+    query = await press("turbine:content_files:save:8", user, context)
 
     query.answer.assert_awaited_once_with("💾 Saving…")
     assert (tmp_path / "pdf" / "safety.pdf").read_bytes() == b"%PDF-1"
     assert github.puts == []
     assert github.saved == [(8, "saved")]
-    assert SETTINGS.menu["attachments"][0]["status"] == "saved"
+    assert SETTINGS.content_items["attachments"][0]["status"] == "saved"
     assert (
         query.edit_message_caption.await_args.kwargs["caption"]
         == "💾 Saved pdf/safety.pdf in the files folder."
@@ -292,14 +298,14 @@ async def test_a_folder_that_cannot_be_written_keeps_the_file_pending(
     monkeypatch.setattr(SETTINGS, "files_repo_token", None)
     monkeypatch.setattr(SETTINGS, "files_dir", tmp_path)
     reported = MagicMock()
-    monkeypatch.setattr(files.sentry_sdk, "capture_exception", reported)
+    monkeypatch.setattr(content_actions.sentry_sdk, "capture_exception", reported)
     user, context = make()
 
-    query = await press("troubleshooter:menu_files:save:8", user, context)
+    query = await press("turbine:content_files:save:8", user, context)
 
     reported.assert_called_once()
     assert github.saved == []
-    assert SETTINGS.menu["attachments"][0]["status"] == "pending"
+    assert SETTINGS.content_items["attachments"][0]["status"] == "pending"
     assert query.edit_message_caption.await_args.kwargs["caption"].startswith(
         "⚠️ Couldn't save pdf/safety.pdf"
     )
@@ -309,7 +315,7 @@ async def test_a_folder_that_cannot_be_written_keeps_the_file_pending(
 async def test_start_marks_committed_files_saved_once_deployed(
     monkeypatch, tmp_path, make_cursor, patch_session
 ):
-    import turbine_troubleshooter.db as ts
+    import turbine_tech_assist.db as ts
 
     (tmp_path / "pdf").mkdir()
     (tmp_path / "pdf" / "safety.pdf").write_bytes(b"x")
@@ -327,7 +333,7 @@ async def test_start_marks_committed_files_saved_once_deployed(
             sql = self.calls[-1][0]
             if "FROM attachments" in sql:
                 return [dict(a, status="committed") for a in attachments()[:1]]
-            if "FROM menus" in sql:
+            if "FROM content" in sql:
                 return [
                     {
                         "id": 3,
@@ -343,20 +349,20 @@ async def test_start_marks_committed_files_saved_once_deployed(
 
     cur = patch_session(ts, Cursor())
 
-    await ts.init_troubleshooter_db(SimpleNamespace(bot_data={}))
+    await ts.init_turbine_tech_assist_db(SimpleNamespace(bot_data={}))
 
     assert (
         "UPDATE attachments SET status = 'saved' WHERE id IN (%s)",
         [8],
     ) in cur.calls
-    assert SETTINGS.menu["attachments"][0]["status"] == "saved"
+    assert SETTINGS.content_items["attachments"][0]["status"] == "saved"
 
 
 @pytest.mark.asyncio
 async def test_start_puts_vanished_files_back_in_pending(
     monkeypatch, tmp_path, make_cursor, patch_session
 ):
-    import turbine_troubleshooter.db as ts
+    import turbine_tech_assist.db as ts
 
     monkeypatch.setattr(SETTINGS, "files_dir", tmp_path)
     rows = [
@@ -392,7 +398,7 @@ async def test_start_puts_vanished_files_back_in_pending(
             sql = self.calls[-1][0]
             if "FROM attachments" in sql:
                 return [dict(r) for r in rows]
-            if "FROM menus" in sql:
+            if "FROM content" in sql:
                 return [
                     {
                         "id": 3,
@@ -408,13 +414,16 @@ async def test_start_puts_vanished_files_back_in_pending(
 
     cur = patch_session(ts, Cursor())
 
-    await ts.init_troubleshooter_db(SimpleNamespace(bot_data={}))
+    await ts.init_turbine_tech_assist_db(SimpleNamespace(bot_data={}))
 
     assert (
         "UPDATE attachments SET status = 'pending' WHERE id IN (%s)",
         [8],
     ) in cur.calls
-    assert [a["status"] for a in SETTINGS.menu["attachments"]] == ["pending", "saved"]
+    assert [a["status"] for a in SETTINGS.content_items["attachments"]] == [
+        "pending",
+        "saved",
+    ]
 
 
 @pytest.mark.asyncio
@@ -424,21 +433,21 @@ async def test_a_files_folder_outside_the_bots_folder_cannot_go_to_the_repo(
     monkeypatch.setattr(SETTINGS, "files_dir", tmp_path.parent / "elsewhere")
     user, context = make()
 
-    query = await press("troubleshooter:menu_files:save:8", user, context)
+    query = await press("turbine:content_files:save:8", user, context)
 
     assert github.puts == []
     assert (
         "its place in the repo can't be worked out"
         in query.edit_message_caption.await_args.kwargs["caption"]
     )
-    assert SETTINGS.menu["attachments"][0]["status"] == "pending"
+    assert SETTINGS.content_items["attachments"][0]["status"] == "pending"
 
 
 @pytest.mark.asyncio
 async def test_saving_from_the_list_shows_the_result_on_the_list(github):
     user, context = make()
 
-    query = await press("troubleshooter:menu_files:save:8", user, context, text="x")
+    query = await press("turbine:content_files:save:8", user, context, text="x")
 
     query.edit_message_caption.assert_not_awaited()
     context.bot.send_message.assert_not_awaited()
@@ -452,4 +461,4 @@ async def test_saving_from_the_list_shows_the_result_on_the_list(github):
         ].inline_keyboard
         for b in row
     ]
-    assert "troubleshooter:menu_files:save:8" not in callbacks
+    assert "turbine:content_files:save:8" not in callbacks

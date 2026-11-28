@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from turbine_troubleshooter.blocks.admin import broadcast
-from turbine_troubleshooter.settings import SETTINGS
+from turbine_tech_assist.blocks.admin import broadcast
+from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 123
 OTHER = 456
@@ -71,7 +71,7 @@ def callbacks(markup):
 
 @pytest.mark.asyncio
 async def test_broadcast_rejects_non_owner():
-    update, calls = make_update("troubleshooter:broadcast:all", user_id=OTHER)
+    update, calls = make_update("turbine:broadcast:all", user_id=OTHER)
     context, _ = make_context()
 
     await broadcast.button_broadcast(update, context)
@@ -82,18 +82,18 @@ async def test_broadcast_rejects_non_owner():
 
 
 @pytest.mark.asyncio
-async def test_broadcast_menu_shows_audience_options():
-    update, calls = make_update("troubleshooter:broadcast")
+async def test_broadcast_shows_audience_options():
+    update, calls = make_update("turbine:broadcast")
     context, _ = make_context()
 
     await broadcast.button_broadcast(update, context)
 
     cbs = callbacks(calls["edits"][0]["reply_markup"])
     assert cbs == [
-        "troubleshooter:broadcast:all",
-        "troubleshooter:broadcast:admins",
-        "troubleshooter:broadcast:choose",
-        "troubleshooter:admin_menu",
+        "turbine:broadcast:all",
+        "turbine:broadcast:admins",
+        "turbine:broadcast:choose",
+        "turbine:admin_panel",
     ]
 
 
@@ -103,12 +103,12 @@ async def test_broadcast_menu_shows_audience_options():
     [("all", "all", "all registered users"), ("admins", "admins", "all admins")],
 )
 async def test_broadcast_choice_sets_state_and_audience(choice, audience, label):
-    update, calls = make_update(f"troubleshooter:broadcast:{choice}")
+    update, calls = make_update(f"turbine:broadcast:{choice}")
     context, _ = make_context()
 
     await broadcast.button_broadcast(update, context)
 
-    assert context.user_data["state"] == "troubleshooter:broadcast"
+    assert context.user_data["state"] == "turbine:broadcast"
     assert context.user_data["broadcast_audience"] == audience
     assert context.user_data["last_msg_id"] == 55
     assert label in calls["edits"][0]["text"]
@@ -123,7 +123,7 @@ async def test_broadcast_choose_lists_users_with_admin_badge(monkeypatch):
         ]
 
     monkeypatch.setattr(broadcast, "users_get", fake_users_get)
-    update, calls = make_update("troubleshooter:broadcast:choose")
+    update, calls = make_update("turbine:broadcast:choose")
     context, _ = make_context()
 
     await broadcast.button_broadcast(update, context)
@@ -131,8 +131,8 @@ async def test_broadcast_choose_lists_users_with_admin_badge(monkeypatch):
     markup = calls["edits"][0]["reply_markup"]
     assert labels(markup)[:2] == ["🛡️ @alice", "4"]
     assert callbacks(markup)[:2] == [
-        "troubleshooter:broadcast:user:1",
-        "troubleshooter:broadcast:user:4",
+        "turbine:broadcast:user:1",
+        "turbine:broadcast:user:4",
     ]
     assert "state" not in context.user_data
 
@@ -144,7 +144,7 @@ async def test_broadcast_single_user_sets_int_audience(monkeypatch):
         return {"user_id": 4, "username": "bob_smith", "is_admin": 0}
 
     monkeypatch.setattr(broadcast, "user_get", fake_user_get)
-    update, calls = make_update("troubleshooter:broadcast:user:4")
+    update, calls = make_update("turbine:broadcast:user:4")
     context, _ = make_context()
 
     await broadcast.button_broadcast(update, context)
@@ -161,11 +161,11 @@ async def test_handle_broadcast_sends_with_audience_and_shows_summary(monkeypatc
         sent.append(kwargs)
         return 2, 1, ["@alice", "@carol"]
 
-    monkeypatch.setattr(broadcast, "send_notification_troubleshooter", fake_notify)
+    monkeypatch.setattr(broadcast, "send_notification_turbine_tech_assist", fake_notify)
     update, calls = make_update(user_id=OWNER, with_query=False)
     context, bot_edits = make_context(
         user_data={
-            "state": "troubleshooter:broadcast",
+            "state": "turbine:broadcast",
             "broadcast_audience": "admins",
             "last_msg_id": 55,
         }
@@ -191,9 +191,9 @@ async def test_handle_broadcast_ignores_non_owner(monkeypatch):
     async def fail_notify(**kwargs):
         raise AssertionError("non-owner must not broadcast")
 
-    monkeypatch.setattr(broadcast, "send_notification_troubleshooter", fail_notify)
+    monkeypatch.setattr(broadcast, "send_notification_turbine_tech_assist", fail_notify)
     update, _ = make_update(user_id=OTHER, with_query=False)
-    context, bot_edits = make_context(user_data={"state": "troubleshooter:broadcast"})
+    context, bot_edits = make_context(user_data={"state": "turbine:broadcast"})
 
     await broadcast.handle_broadcast(update, context, "sneaky")
 
@@ -208,13 +208,13 @@ async def test_broadcast_choose_pages_users(monkeypatch):
         ]
 
     monkeypatch.setattr(broadcast, "users_get", fake_users_get)
-    update, calls = make_update("troubleshooter:broadcast:choose:2")
+    update, calls = make_update("turbine:broadcast:choose:2")
     context, _ = make_context()
 
     await broadcast.button_broadcast(update, context)
 
     edit = calls["edits"][0]
     picks = [c for c in callbacks(edit["reply_markup"]) if ":user:" in c]
-    assert picks == [f"troubleshooter:broadcast:user:{i}" for i in range(40, 45)]
+    assert picks == [f"turbine:broadcast:user:{i}" for i in range(40, 45)]
     assert "Page 3 of 3" in edit["text"]
-    assert "troubleshooter:broadcast:choose:1" in callbacks(edit["reply_markup"])
+    assert "turbine:broadcast:choose:1" in callbacks(edit["reply_markup"])

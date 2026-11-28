@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock
 import pytest
 from telegram.error import BadRequest
 
-import turbine_troubleshooter
-from turbine_troubleshooter.blocks import (
+import turbine_tech_assist
+from turbine_tech_assist.blocks import (
     admin,
     codes,
     io_boards,
@@ -13,17 +13,17 @@ from turbine_troubleshooter.blocks import (
     user,
     wtg,
 )
-from turbine_troubleshooter.blocks.admin import broadcast as admin_broadcast
-from turbine_troubleshooter.blocks.admin import changes as admin_changes
-from turbine_troubleshooter.blocks.admin import codes as admin_codes
-from turbine_troubleshooter.blocks.admin import parts as admin_parts
-from turbine_troubleshooter.blocks.admin import users as admin_users
+from turbine_tech_assist.blocks.admin import broadcast as admin_broadcast
+from turbine_tech_assist.blocks.admin import changes as admin_changes
+from turbine_tech_assist.blocks.admin import codes as admin_codes
+from turbine_tech_assist.blocks.admin import parts as admin_parts
+from turbine_tech_assist.blocks.admin import users as admin_users
 
 
 @pytest.fixture(autouse=True)
 def no_content(monkeypatch):
     monkeypatch.setattr(
-        turbine_troubleshooter.buttons, "get_troubleshooter_content", lambda: {}
+        turbine_tech_assist.buttons, "get_turbine_tech_assist_content", lambda: {}
     )
 
 
@@ -55,7 +55,7 @@ def make_text_update(text):
 def make_context(is_admin, user_data=None):
     return SimpleNamespace(
         user_data={"is_admin": is_admin, **(user_data or {})},
-        bot_data={"is_troubleshooter": True},
+        bot_data={"is_turbine_tech_assist": True},
     )
 
 
@@ -74,85 +74,85 @@ def callbacks(markup):
 
 
 SAMPLE_CONTENT = {
-    "troubleshooter:torque": {
-        "type": "menu",
+    "turbine:torque": {
+        "type": "folder",
         "title": "Torque",
-        "items": ["troubleshooter:torque:hub"],
+        "items": ["turbine:torque:hub"],
         "parent": None,
     },
-    "troubleshooter:torque:hub": {
+    "turbine:torque:hub": {
         "type": "text",
         "title": "Hub",
         "content": "hub text",
         "file": None,
-        "parent": "troubleshooter:torque",
+        "parent": "turbine:torque",
     },
 }
 
 
 @pytest.mark.asyncio
-async def test_submenu_lists_items_and_backs_to_main(monkeypatch):
+async def test_folder_lists_items_and_backs_to_main(monkeypatch):
     monkeypatch.setattr(
-        turbine_troubleshooter.buttons,
-        "get_troubleshooter_content",
+        turbine_tech_assist.buttons,
+        "get_turbine_tech_assist_content",
         lambda: SAMPLE_CONTENT,
     )
-    update, edits = make_update("troubleshooter:torque")
-    update.callback_query.message = SimpleNamespace(text="menu")
+    update, edits = make_update("turbine:torque")
+    update.callback_query.message = SimpleNamespace(text="screen")
 
-    await turbine_troubleshooter.handle_button(
+    await turbine_tech_assist.handle_button(
         update, SimpleNamespace(bot_data={}, user_data={})
     )
 
     assert "*Torque*" in edits[0]["text"]
     assert callbacks(edits[0]["reply_markup"]) == [
-        "troubleshooter:torque:hub",
-        "troubleshooter:home",
+        "turbine:torque:hub",
+        "turbine:home",
     ]
 
 
 @pytest.mark.asyncio
-async def test_submenu_item_backs_to_parent(monkeypatch):
+async def test_folder_item_backs_to_parent(monkeypatch):
     monkeypatch.setattr(
-        turbine_troubleshooter.buttons,
-        "get_troubleshooter_content",
+        turbine_tech_assist.buttons,
+        "get_turbine_tech_assist_content",
         lambda: SAMPLE_CONTENT,
     )
-    update, edits = make_update("troubleshooter:torque:hub")
+    update, edits = make_update("turbine:torque:hub")
 
-    await turbine_troubleshooter.handle_button(
+    await turbine_tech_assist.handle_button(
         update, SimpleNamespace(bot_data={}, user_data={})
     )
 
     assert "hub text" in edits[0]["text"]
-    assert callbacks(edits[0]["reply_markup"]) == ["troubleshooter:torque"]
+    assert callbacks(edits[0]["reply_markup"]) == ["turbine:torque"]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "data,module,name",
     [
-        ("troubleshooter:user_menu", user, "button_menu"),
-        ("troubleshooter:notifications:toggle", user, "button_menu"),
-        ("troubleshooter:notifications:alert", user, "button_alert_toggle"),
-        ("troubleshooter:admin:request", user, "button_request_admin"),
-        ("troubleshooter:admin:approve:9", admin_users, "button_admin_approve"),
-        ("troubleshooter:admin:deny:9", admin_users, "button_admin_deny"),
-        ("troubleshooter:access_request", user, "button_request_access"),
-        ("troubleshooter:access:approve:9", admin_users, "button_access_approve"),
-        ("troubleshooter:access:deny:9", admin_users, "button_access_deny"),
-        ("troubleshooter:parts_search", parts, "button_search"),
-        ("troubleshooter:wtg_search", wtg, "button_search"),
-        ("troubleshooter:code_search", codes, "button_search"),
-        ("troubleshooter:code_search:5", codes, "button_page"),
-        ("troubleshooter:ioboard:io1", io_boards, "button_board"),
+        ("turbine:user_panel", user, "button_panel"),
+        ("turbine:notifications:toggle", user, "button_panel"),
+        ("turbine:notifications:alert", user, "button_alert_toggle"),
+        ("turbine:admin:request", user, "button_request_admin"),
+        ("turbine:admin:approve:9", admin_users, "button_admin_approve"),
+        ("turbine:admin:deny:9", admin_users, "button_admin_deny"),
+        ("turbine:access_request", user, "button_request_access"),
+        ("turbine:access:approve:9", admin_users, "button_access_approve"),
+        ("turbine:access:deny:9", admin_users, "button_access_deny"),
+        ("turbine:parts_search", parts, "button_search"),
+        ("turbine:wtg_search", wtg, "button_search"),
+        ("turbine:code_search", codes, "button_search"),
+        ("turbine:code_search:5", codes, "button_page"),
+        ("turbine:ioboard:io1", io_boards, "button_board"),
     ],
 )
 async def test_buttons_for_everyone(monkeypatch, data, module, name):
     called = record(monkeypatch, module, name)
     update, _ = make_update(data)
 
-    await turbine_troubleshooter.handle_button(update, make_context(is_admin=False))
+    await turbine_tech_assist.handle_button(update, make_context(is_admin=False))
 
     assert len(called) == 1
 
@@ -161,49 +161,49 @@ async def test_buttons_for_everyone(monkeypatch, data, module, name):
 @pytest.mark.parametrize(
     "data,module,name",
     [
-        ("troubleshooter:admin_menu", admin, "handle_block"),
-        ("troubleshooter:part_add", admin_parts, "button_part_add"),
-        ("troubleshooter:part_edit:7", admin_parts, "button_part_edit"),
+        ("turbine:admin_panel", admin, "handle_block"),
+        ("turbine:part_add", admin_parts, "button_part_add"),
+        ("turbine:part_edit:7", admin_parts, "button_part_edit"),
         (
-            "troubleshooter:part_edit_field:description:7",
+            "turbine:part_edit_field:description:7",
             admin_parts,
             "button_part_edit_field",
         ),
         (
-            "troubleshooter:part_confirm_del:7",
+            "turbine:part_confirm_del:7",
             admin_parts,
             "button_part_delete_confirm",
         ),
-        ("troubleshooter:part_delete:7", admin_parts, "button_part_delete"),
-        ("troubleshooter:code_add", admin_codes, "button_code_add"),
-        ("troubleshooter:code_edit:E1", admin_codes, "button_code_edit"),
+        ("turbine:part_delete:7", admin_parts, "button_part_delete"),
+        ("turbine:code_add", admin_codes, "button_code_add"),
+        ("turbine:code_edit:E1", admin_codes, "button_code_edit"),
         (
-            "troubleshooter:code_edit_field:advice",
+            "turbine:code_edit_field:advice",
             admin_codes,
             "button_code_edit_field",
         ),
-        ("troubleshooter:code_edit_save", admin_codes, "button_code_edit_save"),
+        ("turbine:code_edit_save", admin_codes, "button_code_edit_save"),
         (
-            "troubleshooter:code_confirm_del:E1",
+            "turbine:code_confirm_del:E1",
             admin_codes,
             "button_code_delete_confirm",
         ),
-        ("troubleshooter:code_delete:E1", admin_codes, "button_code_delete"),
-        ("troubleshooter:user_list", admin_users, "button_users_list"),
-        ("troubleshooter:user_list:login:2", admin_users, "button_users_list"),
-        ("troubleshooter:user:7", admin_users, "button_user_card"),
+        ("turbine:code_delete:E1", admin_codes, "button_code_delete"),
+        ("turbine:user_list", admin_users, "button_users_list"),
+        ("turbine:user_list:login:2", admin_users, "button_users_list"),
+        ("turbine:user:7", admin_users, "button_user_card"),
         (
-            "troubleshooter:user_act:admin_add:7",
+            "turbine:user_act:admin_add:7",
             admin_users,
             "button_user_action",
         ),
-        ("troubleshooter:user_do:admin_add:7", admin_users, "button_user_do"),
-        ("troubleshooter:pending", admin_changes, "button_pending"),
-        ("troubleshooter:pending:2", admin_changes, "button_pending"),
-        ("troubleshooter:user_search", admin_users, "button_user_search"),
-        ("troubleshooter:broadcast", admin_broadcast, "button_broadcast"),
-        ("troubleshooter:export_menu", admin, "button_export_menu"),
-        ("troubleshooter:export:codes", admin, "button_export"),
+        ("turbine:user_do:admin_add:7", admin_users, "button_user_do"),
+        ("turbine:pending", admin_changes, "button_pending"),
+        ("turbine:pending:2", admin_changes, "button_pending"),
+        ("turbine:user_search", admin_users, "button_user_search"),
+        ("turbine:broadcast", admin_broadcast, "button_broadcast"),
+        ("turbine:export_panel", admin, "button_export_panel"),
+        ("turbine:export:codes", admin, "button_export"),
     ],
 )
 @pytest.mark.parametrize("is_admin", [True, False])
@@ -211,7 +211,7 @@ async def test_admin_buttons_only_for_admins(monkeypatch, data, module, name, is
     called = record(monkeypatch, module, name)
     update, _ = make_update(data)
 
-    await turbine_troubleshooter.handle_button(update, make_context(is_admin))
+    await turbine_tech_assist.handle_button(update, make_context(is_admin))
 
     assert len(called) == (1 if is_admin else 0)
 
@@ -220,15 +220,15 @@ async def test_admin_buttons_only_for_admins(monkeypatch, data, module, name, is
 @pytest.mark.parametrize(
     "state,module,name,admin_only",
     [
-        ("troubleshooter:code_search", codes, "handle_search", False),
-        ("troubleshooter:parts_search", parts, "handle_search", False),
-        ("troubleshooter:wtg_search", wtg, "handle_search", False),
-        ("troubleshooter:broadcast", admin_broadcast, "handle_broadcast", False),
-        ("troubleshooter:code_add:code", admin_codes, "handle_code_add", True),
-        ("troubleshooter:part_add:part_no", admin_parts, "handle_part_add", True),
-        ("troubleshooter:user_search", admin_users, "handle_user_search", True),
+        ("turbine:code_search", codes, "handle_search", False),
+        ("turbine:parts_search", parts, "handle_search", False),
+        ("turbine:wtg_search", wtg, "handle_search", False),
+        ("turbine:broadcast", admin_broadcast, "handle_broadcast", False),
+        ("turbine:code_add:code", admin_codes, "handle_code_add", True),
+        ("turbine:part_add:part_no", admin_parts, "handle_part_add", True),
+        ("turbine:user_search", admin_users, "handle_user_search", True),
         (
-            "troubleshooter:part_await_edit:description:7",
+            "turbine:part_await_edit:description:7",
             admin_parts,
             "handle_part_edit",
             True,
@@ -240,7 +240,7 @@ async def test_text_routing(monkeypatch, state, module, name, admin_only, is_adm
     called = record(monkeypatch, module, name)
     update = make_text_update(" New text ")
 
-    await turbine_troubleshooter.handle_text_input(
+    await turbine_tech_assist.handle_text_input(
         update, make_context(is_admin, {"state": state})
     )
 
@@ -257,15 +257,13 @@ async def test_code_edit_text_updates_buffer(monkeypatch):
     context = make_context(
         True,
         {
-            "state": "troubleshooter:code_await_edit:advice",
+            "state": "turbine:code_await_edit:advice",
             "code_edit_buffer": {"code": "E1", "advice": "old"},
             "last_msg_id": 55,
         },
     )
 
-    await turbine_troubleshooter.handle_text_input(
-        make_text_update("new advice"), context
-    )
+    await turbine_tech_assist.handle_text_input(make_text_update("new advice"), context)
 
     assert context.user_data["code_edit_buffer"]["advice"] == "new advice"
     assert context.user_data["state"] is None
@@ -274,7 +272,7 @@ async def test_code_edit_text_updates_buffer(monkeypatch):
 
 def page(body):
     return {
-        "troubleshooter:viewer": {
+        "turbine:viewer": {
             "type": "text",
             "title": "Viewer",
             "content": body,
@@ -287,17 +285,17 @@ def page(body):
 @pytest.mark.asyncio
 async def test_links_on_a_page_become_buttons(monkeypatch):
     monkeypatch.setattr(
-        turbine_troubleshooter.buttons,
-        "get_troubleshooter_content",
+        turbine_tech_assist.buttons,
+        "get_turbine_tech_assist_content",
         lambda: page(
             "Two viewers:\n"
             "[WTG viewer](https://example.com/wtg)\n"
             "See [the manual](https://example.com/manual) first."
         ),
     )
-    update, edits = make_update("troubleshooter:viewer")
+    update, edits = make_update("turbine:viewer")
 
-    await turbine_troubleshooter.handle_button(
+    await turbine_tech_assist.handle_button(
         update, SimpleNamespace(bot_data={}, user_data={})
     )
 
@@ -307,36 +305,36 @@ async def test_links_on_a_page_become_buttons(monkeypatch):
         ("🔗 WTG viewer", "https://example.com/wtg"),
         ("🔗 the manual", "https://example.com/manual"),
     ]
-    assert rows[2][0].callback_data == "troubleshooter:home"
+    assert rows[2][0].callback_data == "turbine:home"
 
 
 @pytest.mark.asyncio
 async def test_links_with_a_login_stay_in_the_text(monkeypatch):
     monkeypatch.setattr(
-        turbine_troubleshooter.buttons,
-        "get_troubleshooter_content",
+        turbine_tech_assist.buttons,
+        "get_turbine_tech_assist_content",
         lambda: page("[WTG viewer](https://user:pass@example.com/wtg/)"),
     )
-    update, edits = make_update("troubleshooter:viewer")
+    update, edits = make_update("turbine:viewer")
 
-    await turbine_troubleshooter.handle_button(
+    await turbine_tech_assist.handle_button(
         update, SimpleNamespace(bot_data={}, user_data={})
     )
 
     assert edits[0]["text"] == (
         "*Viewer*\n\nWTG viewer: https://user:pass@example.com/wtg/"
     )
-    assert callbacks(edits[0]["reply_markup"]) == ["troubleshooter:home"]
+    assert callbacks(edits[0]["reply_markup"]) == ["turbine:home"]
 
 
 @pytest.mark.asyncio
 async def test_a_button_telegram_refuses_falls_back_to_text(monkeypatch):
     monkeypatch.setattr(
-        turbine_troubleshooter.buttons,
-        "get_troubleshooter_content",
+        turbine_tech_assist.buttons,
+        "get_turbine_tech_assist_content",
         lambda: page("[Odd link](https://example.com/odd)"),
     )
-    update, edits = make_update("troubleshooter:viewer")
+    update, edits = make_update("turbine:viewer")
     sent = update.callback_query.edit_message_text
 
     async def edit(text, **kwargs):
@@ -346,9 +344,9 @@ async def test_a_button_telegram_refuses_falls_back_to_text(monkeypatch):
 
     update.callback_query.edit_message_text = edit
 
-    await turbine_troubleshooter.handle_button(
+    await turbine_tech_assist.handle_button(
         update, SimpleNamespace(bot_data={}, user_data={})
     )
 
     assert edits[0]["text"] == "*Viewer*\n\nOdd link: https://example.com/odd"
-    assert callbacks(edits[0]["reply_markup"]) == ["troubleshooter:home"]
+    assert callbacks(edits[0]["reply_markup"]) == ["turbine:home"]

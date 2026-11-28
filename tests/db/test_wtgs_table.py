@@ -2,9 +2,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import turbine_troubleshooter.db as ts
-from turbine_troubleshooter.helpers import find_wtg
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist.db as ts
+from turbine_tech_assist.helpers import find_wtg
+from turbine_tech_assist.settings import SETTINGS
 
 ROWS = [
     {"wtg": "WTB01", "serial": "1000101", "ip": "192.0.2.21"},
@@ -30,7 +30,7 @@ def tables_db(make_cursor, wtgs=()):
 async def test_start_loads_turbines_in_their_saved_order(make_cursor, patch_session):
     cur = patch_session(ts, tables_db(make_cursor, ROWS))
 
-    await ts.init_troubleshooter_db(SimpleNamespace(bot_data={}))
+    await ts.init_turbine_tech_assist_db(SimpleNamespace(bot_data={}))
 
     assert list(SETTINGS.content.WTG_MAP) == ["WTB01", "WTA01", "WTA02"]
     assert "SELECT wtg, serial, ip FROM wtgs ORDER BY sort_order, wtg" in [

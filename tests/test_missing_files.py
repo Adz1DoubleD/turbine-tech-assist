@@ -4,10 +4,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import turbine_troubleshooter
+import turbine_tech_assist
 
 
-def make_update(data, message_text="menu"):
+def make_update(data, message_text="screen"):
     query = SimpleNamespace(
         data=data,
         from_user=SimpleNamespace(id=1),
@@ -24,12 +24,12 @@ def make_update(data, message_text="menu"):
 
 def item(kind, file):
     return {
-        "troubleshooter:doc": {
+        "turbine:doc": {
             "type": kind,
             "title": "Manual",
             "content": "",
             "file": file,
-            "parent": "troubleshooter:docs",
+            "parent": "turbine:docs",
         }
     }
 
@@ -44,18 +44,18 @@ def context():
 @pytest.mark.parametrize("kind", ["document", "photo"])
 async def test_missing_file_shows_unavailable(monkeypatch, tmp_path, kind):
     monkeypatch.setattr(
-        turbine_troubleshooter.buttons,
-        "get_troubleshooter_content",
+        turbine_tech_assist.buttons,
+        "get_turbine_tech_assist_content",
         lambda: item(kind, tmp_path / "gone.pdf"),
     )
-    update, query = make_update("troubleshooter:doc")
+    update, query = make_update("turbine:doc")
 
-    await turbine_troubleshooter.handle_button(update, context())
+    await turbine_tech_assist.handle_button(update, context())
 
     text = query.edit_message_text.await_args.args[0]
     assert "isn't available right now" in text
     markup = query.edit_message_text.await_args.kwargs["reply_markup"]
-    assert markup.inline_keyboard[0][0].callback_data == "troubleshooter:docs"
+    assert markup.inline_keyboard[0][0].callback_data == "turbine:docs"
     query.message.reply_document.assert_not_awaited()
     query.message.reply_photo.assert_not_awaited()
 
@@ -65,13 +65,13 @@ async def test_one_missing_file_in_a_set_shows_unavailable(monkeypatch, tmp_path
     present = tmp_path / "here.pdf"
     present.write_bytes(b"x")
     monkeypatch.setattr(
-        turbine_troubleshooter.buttons,
-        "get_troubleshooter_content",
+        turbine_tech_assist.buttons,
+        "get_turbine_tech_assist_content",
         lambda: item("document", [present, tmp_path / "gone.pdf"]),
     )
-    update, query = make_update("troubleshooter:doc")
+    update, query = make_update("turbine:doc")
 
-    await turbine_troubleshooter.handle_button(update, context())
+    await turbine_tech_assist.handle_button(update, context())
 
     assert "isn't available" in query.edit_message_text.await_args.args[0]
     query.message.reply_document.assert_not_awaited()
@@ -82,16 +82,16 @@ async def test_missing_file_from_a_photo_message_sends_new_message(
     monkeypatch, tmp_path
 ):
     monkeypatch.setattr(
-        turbine_troubleshooter.buttons,
-        "get_troubleshooter_content",
+        turbine_tech_assist.buttons,
+        "get_turbine_tech_assist_content",
         lambda: item("document", tmp_path / "gone.pdf"),
     )
     close = AsyncMock()
-    monkeypatch.setattr(turbine_troubleshooter.buttons, "close_message", close)
-    update, query = make_update("troubleshooter:doc", message_text=None)
+    monkeypatch.setattr(turbine_tech_assist.buttons, "close_message", close)
+    update, query = make_update("turbine:doc", message_text=None)
     ctx = context()
 
-    await turbine_troubleshooter.handle_button(update, ctx)
+    await turbine_tech_assist.handle_button(update, ctx)
 
     close.assert_awaited_once()
     assert ctx.bot.send_message.await_args.args[0] == 42
@@ -103,13 +103,13 @@ async def test_present_file_is_sent(monkeypatch, tmp_path):
     present = tmp_path / "here.pdf"
     present.write_bytes(b"x")
     monkeypatch.setattr(
-        turbine_troubleshooter.buttons,
-        "get_troubleshooter_content",
+        turbine_tech_assist.buttons,
+        "get_turbine_tech_assist_content",
         lambda: item("document", present),
     )
-    monkeypatch.setattr(turbine_troubleshooter.buttons, "close_message", AsyncMock())
-    update, query = make_update("troubleshooter:doc")
+    monkeypatch.setattr(turbine_tech_assist.buttons, "close_message", AsyncMock())
+    update, query = make_update("turbine:doc")
 
-    await turbine_troubleshooter.handle_button(update, context())
+    await turbine_tech_assist.handle_button(update, context())
 
     assert query.message.reply_document.await_args.kwargs["document"] == Path(present)

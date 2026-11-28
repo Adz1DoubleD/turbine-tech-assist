@@ -1,7 +1,7 @@
 import pytest
 
-from turbine_troubleshooter.helpers import is_test_mode
-from turbine_troubleshooter.settings import (
+from turbine_tech_assist.helpers import is_test_mode
+from turbine_tech_assist.settings import (
     ENV_VARS,
     NOISE_FILTERS,
     SETTINGS,
@@ -13,13 +13,13 @@ from turbine_troubleshooter.settings import (
 def clean_env(monkeypatch):
     for var in ENV_VARS.values():
         monkeypatch.delenv(var, raising=False)
-        monkeypatch.delenv(f"TROUBLESHOOTER_{var}", raising=False)
-    monkeypatch.delenv("TROUBLESHOOTER_NAME", raising=False)
+        monkeypatch.delenv(f"TURBINE_TECH_ASSIST_{var}", raising=False)
+    monkeypatch.delenv("TURBINE_TECH_ASSIST_NAME", raising=False)
 
 
 def test_setup_reads_its_own_environment(monkeypatch):
     for var, value in {
-        "BOT_NAME": "Site Troubleshooter",
+        "BOT_NAME": "Site Turbine Tech Assist",
         "WTG_PREFIX": "ST",
         "BOT_TOKEN": "123:abc",
         "OWNER_ID": "42",
@@ -35,7 +35,7 @@ def test_setup_reads_its_own_environment(monkeypatch):
 
     setup()
 
-    assert (SETTINGS.name, SETTINGS.wtg_prefix) == ("Site Troubleshooter", "ST")
+    assert (SETTINGS.name, SETTINGS.wtg_prefix) == ("Site Turbine Tech Assist", "ST")
     assert (SETTINGS.token, SETTINGS.owner_id) == ("123:abc", "42")
     assert (SETTINGS.alerts_chat_id, SETTINGS.timezone) == ("-100", "UTC")
     assert SETTINGS.db_url == "mysql://u:p@h/ts"
@@ -45,18 +45,18 @@ def test_setup_reads_its_own_environment(monkeypatch):
 
 def test_the_old_names_are_no_longer_read(monkeypatch):
     monkeypatch.setattr(SETTINGS, "token", None)
-    monkeypatch.setattr(SETTINGS, "name", "Troubleshooter")
+    monkeypatch.setattr(SETTINGS, "name", "Turbine Tech Assist")
     monkeypatch.setattr(SETTINGS, "windquest_api_key", None)
-    monkeypatch.setenv("TROUBLESHOOTER_BOT_TOKEN", "123:old")
-    monkeypatch.setenv("TROUBLESHOOTER_NAME", "Old Name")
+    monkeypatch.setenv("TURBINE_TECH_ASSIST_BOT_TOKEN", "123:old")
+    monkeypatch.setenv("TURBINE_TECH_ASSIST_NAME", "Old Name")
 
     setup()
 
-    assert (SETTINGS.token, SETTINGS.name) == (None, "Troubleshooter")
+    assert (SETTINGS.token, SETTINGS.name) == (None, "Turbine Tech Assist")
 
     monkeypatch.setenv("WINDQUEST_API_KEY", "old-key")
 
-    setup("TROUBLESHOOTER_")
+    setup("TURBINE_TECH_ASSIST_")
 
     assert SETTINGS.windquest_api_key is None
 
@@ -75,9 +75,9 @@ def test_a_host_prefix_reads_only_the_prefixed_names(monkeypatch):
 
 
 def test_a_host_reads_the_prefixed_windquest_names(monkeypatch):
-    monkeypatch.setenv("TROUBLESHOOTER_WINDQUEST_API_KEY", "new-key")
+    monkeypatch.setenv("TURBINE_TECH_ASSIST_WINDQUEST_API_KEY", "new-key")
 
-    setup("TROUBLESHOOTER_")
+    setup("TURBINE_TECH_ASSIST_")
 
     assert SETTINGS.windquest_api_key == "new-key"
 
@@ -86,14 +86,14 @@ def test_the_part_number_labels_default_and_can_be_renamed(monkeypatch):
     monkeypatch.setattr(SETTINGS, "part_no_label", "Part No")
     monkeypatch.setattr(SETTINGS, "stock_no_label", "Stock No")
 
-    setup("TROUBLESHOOTER_")
+    setup("TURBINE_TECH_ASSIST_")
 
     assert (SETTINGS.part_no_label, SETTINGS.stock_no_label) == ("Part No", "Stock No")
 
-    monkeypatch.setenv("TROUBLESHOOTER_PART_NO_LABEL", "Maker No")
-    monkeypatch.setenv("TROUBLESHOOTER_STOCK_NO_LABEL", "Store No")
+    monkeypatch.setenv("TURBINE_TECH_ASSIST_PART_NO_LABEL", "Maker No")
+    monkeypatch.setenv("TURBINE_TECH_ASSIST_STOCK_NO_LABEL", "Store No")
 
-    setup("TROUBLESHOOTER_")
+    setup("TURBINE_TECH_ASSIST_")
 
     assert (SETTINGS.part_no_label, SETTINGS.stock_no_label) == ("Maker No", "Store No")
 

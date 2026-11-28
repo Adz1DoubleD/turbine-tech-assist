@@ -1,7 +1,7 @@
 import pytest
 from freezegun import freeze_time
 
-import turbine_troubleshooter.weather as wq
+import turbine_tech_assist.weather as wq
 
 FROZEN = "2026-10-22 18:00:00"
 
@@ -335,14 +335,14 @@ async def test_weather_block_keyboard(monkeypatch, buoy):
 
     block = await wq.weather_block()
 
-    expected = [("📅 View Tomorrow", "troubleshooter:weather:tomorrow")]
+    expected = [("📅 View Tomorrow", "turbine:weather:tomorrow")]
     if buoy:
         expected.append(
             ("🌍 Cefas Wavenet", "https://wavenet.cefas.co.uk/details/BUOY1/INT")
         )
     expected += [
-        ("🔄 Refresh", "troubleshooter:weather"),
-        ("🔙 Back", "troubleshooter:home"),
+        ("🔄 Refresh", "turbine:weather"),
+        ("🔙 Back", "turbine:home"),
     ]
     assert block["text"] == "WEATHER"
     assert buttons(block) == expected
@@ -369,8 +369,8 @@ async def test_weather_block_for_host_bot(monkeypatch):
 @pytest.mark.parametrize(
     "data, tomorrow",
     [
-        ("troubleshooter:weather", False),
-        ("troubleshooter:weather:tomorrow", True),
+        ("turbine:weather", False),
+        ("turbine:weather:tomorrow", True),
     ],
 )
 @pytest.mark.asyncio

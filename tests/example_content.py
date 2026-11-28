@@ -10,7 +10,7 @@ WTG_MAP = {
     "WTB01": {"serial": 1000101, "ip": "192.0.2.21"},
 }
 
-MENU = {
+CONTENT = {
     "nodes": [
         {
             "id": 1,
@@ -24,8 +24,8 @@ MENU = {
         {
             "id": 2,
             "parent_id": None,
-            "type": "submenu",
-            "title": "Example Menu",
+            "type": "folder",
+            "title": "Example Folder",
             "body": None,
             "sort_order": 2,
             "edits": [],

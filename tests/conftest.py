@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 import example_content
-from turbine_troubleshooter.settings import SETTINGS
+from turbine_tech_assist.settings import SETTINGS
 
 os.environ.setdefault("PTB_TIMEDELTA", "1")
 
@@ -85,11 +85,11 @@ def patch_session(monkeypatch):
     def _patch(module, cursor):
         session = FakeSession(cursor)
         targets = [module]
-        if module.__name__.startswith("turbine_troubleshooter.db"):
+        if module.__name__.startswith("turbine_tech_assist.db"):
             targets = [
                 m
                 for name, m in sys.modules.items()
-                if name.startswith("turbine_troubleshooter.db")
+                if name.startswith("turbine_tech_assist.db")
                 and hasattr(m, "db_session")
             ]
         for target in targets:
@@ -100,9 +100,9 @@ def patch_session(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def troubleshooter_settings(monkeypatch):
+def turbine_tech_assist_settings(monkeypatch):
     for name, value in {
-        "name": "Acme Troubleshooter",
+        "name": "Acme Turbine Tech Assist",
         "wtg_prefix": "WT",
         "token": "test-token",
         "owner_id": None,
@@ -114,7 +114,7 @@ def troubleshooter_settings(monkeypatch):
             WTG_MAP=copy.deepcopy(example_content.WTG_MAP),
             IO_BOARDS=copy.deepcopy(example_content.IO_BOARDS),
         ),
-        "menu": copy.deepcopy(example_content.MENU),
+        "content_items": copy.deepcopy(example_content.CONTENT),
         "files_dir": None,
         "cefas_buoy": None,
         "windquest_api_key": None,

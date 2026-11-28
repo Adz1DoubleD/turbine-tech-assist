@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from turbine_troubleshooter.blocks import parts
+from turbine_tech_assist.blocks import parts
 
 PART = {
     "id": 7,
@@ -27,7 +27,7 @@ def parts_context(is_admin=False, part_list=None, state=None):
         user_data={"last_msg_id": 9, "is_admin": is_admin, "state": state},
         bot_data={
             "parts": part_list if part_list is not None else [dict(PART)],
-            "is_troubleshooter": True,
+            "is_turbine_tech_assist": True,
         },
     )
     return context, sent
@@ -38,7 +38,7 @@ UPDATE = SimpleNamespace(effective_chat=SimpleNamespace(id=1))
 
 @pytest.mark.asyncio
 async def test_parts_search_lists_results():
-    context, sent = parts_context(state="troubleshooter:parts_search")
+    context, sent = parts_context(state="turbine:parts_search")
 
     await parts.handle_search(UPDATE, context, "yaw motor")
 
@@ -64,9 +64,9 @@ async def test_parts_search_admin_buttons(is_admin, shown):
     await parts.handle_search(UPDATE, context, "yaw motor")
 
     cbs = callbacks(sent[0]["reply_markup"])
-    assert ("troubleshooter:part_edit:7" in cbs) is shown
-    assert ("troubleshooter:part_add" in cbs) is shown
-    assert not any(cb.startswith("troubleshooter:part_confirm_del") for cb in cbs)
+    assert ("turbine:part_edit:7" in cbs) is shown
+    assert ("turbine:part_add" in cbs) is shown
+    assert not any(cb.startswith("turbine:part_confirm_del") for cb in cbs)
 
 
 @pytest.mark.asyncio

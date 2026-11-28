@@ -4,11 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
-import turbine_troubleshooter
-from turbine_troubleshooter.blocks import handle_block
-from turbine_troubleshooter.settings import SETTINGS, setup
+import turbine_tech_assist
+from turbine_tech_assist.blocks import handle_block
+from turbine_tech_assist.settings import SETTINGS, setup
 
-PACKAGE = pathlib.Path(turbine_troubleshooter.__file__).parent
+PACKAGE = pathlib.Path(turbine_tech_assist.__file__).parent
 MAIN_BOT_MODULES = {"bot", "config", "services", "media", "main"}
 
 
@@ -26,7 +26,7 @@ def outside_imports(path):
                 yield f"{path.relative_to(PACKAGE.parent)}:{node.lineno} imports {name}"
 
 
-def test_troubleshooter_imports_nothing_from_the_main_bot():
+def test_turbine_tech_assist_imports_nothing_from_the_main_bot():
     found = [hit for f in sorted(PACKAGE.rglob("*.py")) for hit in outside_imports(f)]
 
     assert found == []
@@ -35,7 +35,7 @@ def test_troubleshooter_imports_nothing_from_the_main_bot():
 def test_setup_rejects_unknown_settings():
     with pytest.raises(TypeError, match="not_a_setting"):
         setup(not_a_setting=1)
-    for internal in ("content", "menu", "notify_settings"):
+    for internal in ("content", "content_items", "notify_settings"):
         with pytest.raises(TypeError):
             setup(**{internal: 1})
 
@@ -48,7 +48,7 @@ def test_setup_applies_known_settings(monkeypatch):
     assert SETTINGS.timezone == "Europe/Paris"
 
 
-def menu_callbacks(block):
+def home_callbacks(block):
     return [
         b.callback_data for row in block["reply_markup"].inline_keyboard for b in row
     ]
@@ -59,22 +59,22 @@ def menu_callbacks(block):
 async def test_weather_button_only_when_configured(monkeypatch, buoy, shown):
     monkeypatch.setattr(SETTINGS, "cefas_buoy", buoy)
     context = SimpleNamespace(
-        bot_data={"is_troubleshooter": True, "codes": {}, "parts": []},
+        bot_data={"is_turbine_tech_assist": True, "codes": {}, "parts": []},
         user_data={"is_admin": False},
     )
 
     block = await handle_block(context)
 
-    assert ("troubleshooter:weather" in menu_callbacks(block)) is shown
+    assert ("turbine:weather" in home_callbacks(block)) is shown
 
 
 def test_public_functions_are_documented_and_typed():
     import inspect
 
-    import turbine_troubleshooter
+    import turbine_tech_assist
 
-    for name in turbine_troubleshooter.__all__:
-        func = getattr(turbine_troubleshooter, name)
+    for name in turbine_tech_assist.__all__:
+        func = getattr(turbine_tech_assist, name)
         assert inspect.getdoc(func), name
         assert (
             inspect.signature(func).return_annotation is not inspect.Signature.empty

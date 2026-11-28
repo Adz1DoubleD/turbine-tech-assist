@@ -3,8 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import turbine_troubleshooter.blocks.admin as admin
-from turbine_troubleshooter.blocks.admin import parts
+import turbine_tech_assist.blocks.admin as admin
+from turbine_tech_assist.actions import parts as part_actions
+from turbine_tech_assist.blocks.admin import parts
 
 OWNER = 123
 OTHER = 456
@@ -14,7 +15,7 @@ NOW = datetime(2026, 7, 2, 0, 30)
 
 @pytest.fixture(autouse=True)
 def owner_is_the_user(monkeypatch):
-    from turbine_troubleshooter.settings import SETTINGS
+    from turbine_tech_assist.settings import SETTINGS
 
     monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
 
@@ -22,7 +23,7 @@ def owner_is_the_user(monkeypatch):
 @pytest.fixture(autouse=True)
 def frozen_clock(monkeypatch):
     monkeypatch.setattr(admin, "local_now", lambda: NOW)
-    monkeypatch.setattr(parts, "local_now", lambda: NOW)
+    monkeypatch.setattr(part_actions, "local_now", lambda: NOW)
 
 
 def make_update(data=None, user_id=OWNER, with_query=True):
@@ -40,7 +41,7 @@ def make_update(data=None, user_id=OWNER, with_query=True):
     query = (
         SimpleNamespace(
             data=data,
-            from_user=SimpleNamespace(id=user_id),
+            from_user=SimpleNamespace(id=user_id, username="editor", full_name="Ed"),
             message=SimpleNamespace(message_id=55),
             answer=answer,
             edit_message_text=edit_message_text,
@@ -96,24 +97,26 @@ def part_notes(monkeypatch):
         notes.append((args, kwargs))
         return 0, 0, []
 
-    monkeypatch.setattr(parts, "send_notification_troubleshooter", fake_notify)
+    monkeypatch.setattr(
+        part_actions, "send_notification_turbine_tech_assist", fake_notify
+    )
     return notes
 
 
 @pytest.mark.asyncio
 async def test_part_edit_shows_fields_and_remove():
-    update, _ = make_update("troubleshooter:part_edit:7")
+    update, _ = make_update("turbine:part_edit:7")
     update.callback_query.message.chat_id = 1
     context, bot_edits = part_context(user_data={"state": "something"})
 
     await parts.button_part_edit(update, context)
 
     assert callbacks(bot_edits[0]["reply_markup"])[:5] == [
-        "troubleshooter:part_edit_field:part_no:7",
-        "troubleshooter:part_edit_field:stock_no:7",
-        "troubleshooter:part_edit_field:location:7",
-        "troubleshooter:part_edit_field:description:7",
-        "troubleshooter:part_confirm_del:7",
+        "turbine:part_edit_field:part_no:7",
+        "turbine:part_edit_field:stock_no:7",
+        "turbine:part_edit_field:location:7",
+        "turbine:part_edit_field:description:7",
+        "turbine:part_confirm_del:7",
     ]
     assert "`PN00400484`" in bot_edits[0]["text"]
     assert context.user_data["state"] is None
@@ -122,7 +125,7 @@ async def test_part_edit_shows_fields_and_remove():
 
 @pytest.mark.asyncio
 async def test_part_edit_missing_part():
-    update, calls = make_update("troubleshooter:part_edit:99")
+    update, calls = make_update("turbine:part_edit:99")
     context, bot_edits = part_context()
 
     await parts.button_part_edit(update, context)
@@ -133,7 +136,7 @@ async def test_part_edit_missing_part():
 
 @pytest.mark.asyncio
 async def test_part_edit_rejects_non_admin():
-    update, calls = make_update("troubleshooter:part_edit:7", user_id=OTHER)
+    update, calls = make_update("turbine:part_edit:7", user_id=OTHER)
     context, bot_edits = part_context(is_admin=False)
 
     await parts.button_part_edit(update, context)
@@ -144,16 +147,14 @@ async def test_part_edit_rejects_non_admin():
 
 @pytest.mark.asyncio
 async def test_part_edit_field_sets_state_and_prompt():
-    update, calls = make_update("troubleshooter:part_edit_field:description:7")
+    update, calls = make_update("turbine:part_edit_field:description:7")
     context, _ = part_context()
 
     await parts.button_part_edit_field(update, context)
 
-    assert context.user_data["state"] == "troubleshooter:part_await_edit:description:7"
+    assert context.user_data["state"] == "turbine:part_await_edit:description:7"
     assert "YAW MOTOR" in calls["edits"][0]["text"]
-    assert callbacks(calls["edits"][0]["reply_markup"]) == [
-        "troubleshooter:part_edit:7"
-    ]
+    assert callbacks(calls["edits"][0]["reply_markup"]) == ["turbine:part_edit:7"]
 
 
 @pytest.mark.asyncio
@@ -177,24 +178,24 @@ async def test_part_edit_saves_field(
 ):
     saved = []
 
-    async def fake_update(part_id, f, value, edited_by=None, edited_at=None, old=None):
-        saved.append((part_id, f, value, edited_by, edited_at))
+    async def fake_update(part_id, values, edited_by=None, edited_at=None, old=None):
+        saved.append((part_id, values, edited_by, edited_at))
         return True
 
-    monkeypatch.setattr(parts, "part_update", fake_update)
+    monkeypatch.setattr(part_actions, "part_update", fake_update)
     update, _ = make_update(with_query=False)
     context, bot_edits = part_context(user_data={"last_msg_id": 55})
-    state = f"troubleshooter:part_await_edit:{field}:7"
+    state = f"turbine:part_await_edit:{field}:7"
 
     await parts.handle_part_edit(update, context, text, state)
 
     part = context.bot_data["parts"][0]
-    assert saved == [(7, field, saved_value, "@editor", "2026-07-02 00:30")]
+    assert saved == [(7, {field: saved_value}, "@editor", "2026-07-02 00:30")]
     assert part[field] == saved_value
     assert part["edits"][0]["by"] == "@editor"
     assert part["edits"][0]["at"] == "2026-07-02 00:30"
     assert part["edits"][0]["changes"][field][1] == saved_value
-    assert "✅ *Saved*" in bot_edits[0]["text"]
+    assert "✅ Saved" in bot_edits[0]["text"]
     assert bot_edits[0]["message_id"] == 55
     assert context.user_data["state"] is None
     assert part_notes == [
@@ -217,12 +218,12 @@ async def test_part_edit_adding_a_location_shows_none_as_old_value(
     async def fake_update(*args, **kwargs):
         return True
 
-    monkeypatch.setattr(parts, "part_update", fake_update)
+    monkeypatch.setattr(part_actions, "part_update", fake_update)
     update, _ = make_update(with_query=False)
     context, _ = part_context()
 
     await parts.handle_part_edit(
-        update, context, "b016", "troubleshooter:part_await_edit:location:8"
+        update, context, "b016", "turbine:part_await_edit:location:8"
     )
 
     assert part_notes[0][1] == {"message": "Location: None → B016", "undo": None}
@@ -245,12 +246,12 @@ async def test_part_edit_refuses_bad_values(
     async def fail_update(*args):
         raise AssertionError("must not save")
 
-    monkeypatch.setattr(parts, "part_update", fail_update)
+    monkeypatch.setattr(part_actions, "part_update", fail_update)
     update, _ = make_update(with_query=False)
     context, bot_edits = part_context()
 
     await parts.handle_part_edit(
-        update, context, text, f"troubleshooter:part_await_edit:{field}:7"
+        update, context, text, f"turbine:part_await_edit:{field}:7"
     )
 
     assert message in bot_edits[0]["text"]
@@ -263,13 +264,13 @@ async def test_part_edit_db_failure_leaves_part_unchanged(monkeypatch, part_note
     async def fake_update(*args, **kwargs):
         raise RuntimeError("offline")
 
-    monkeypatch.setattr(parts, "part_update", fake_update)
+    monkeypatch.setattr(part_actions, "part_update", fake_update)
     update, _ = make_update(with_query=False)
     context, _ = part_context()
 
     with pytest.raises(RuntimeError, match="offline"):
         await parts.handle_part_edit(
-            update, context, "New desc", "troubleshooter:part_await_edit:description:7"
+            update, context, "New desc", "turbine:part_await_edit:description:7"
         )
 
     assert context.bot_data["parts"][0] == PART
@@ -279,14 +280,14 @@ async def test_part_edit_db_failure_leaves_part_unchanged(monkeypatch, part_note
 
 @pytest.mark.asyncio
 async def test_part_delete_confirm_cancel_returns_to_part():
-    update, calls = make_update("troubleshooter:part_confirm_del:7")
+    update, calls = make_update("turbine:part_confirm_del:7")
     context, _ = part_context()
 
     await parts.button_part_delete_confirm(update, context)
 
     assert callbacks(calls["edits"][0]["reply_markup"]) == [
-        "troubleshooter:part_edit:7",
-        "troubleshooter:part_delete:7",
+        "turbine:part_edit:7",
+        "turbine:part_delete:7",
     ]
 
 
@@ -317,9 +318,11 @@ async def test_part_add_flow(monkeypatch):
         notes.append(args)
         return 0, 0, []
 
-    monkeypatch.setattr(parts, "part_add", fake_add)
+    monkeypatch.setattr(part_actions, "part_add", fake_add)
     monkeypatch.setattr(parts, "handle_block", fake_block)
-    monkeypatch.setattr(parts, "send_notification_troubleshooter", fake_notify)
+    monkeypatch.setattr(
+        part_actions, "send_notification_turbine_tech_assist", fake_notify
+    )
 
     context, bot_edits = make_context(
         user_data={"last_msg_id": 9}, bot_data={"parts": []}
@@ -329,21 +332,19 @@ async def test_part_add_flow(monkeypatch):
         effective_chat=SimpleNamespace(id=1), effective_user=editor
     )
 
-    await parts.handle_part_add(
-        update, context, "pn123", "troubleshooter:part_add:part_no"
-    )
-    assert context.user_data["state"] == "troubleshooter:part_add:description"
+    await parts.handle_part_add(update, context, "pn123", "turbine:part_add:part_no")
+    assert context.user_data["state"] == "turbine:part_add:description"
     assert "`PN123`" in bot_edits[-1]["text"]
 
     await parts.handle_part_add(update, context, "New pump", context.user_data["state"])
-    assert context.user_data["state"] == "troubleshooter:part_add:stock_no"
+    assert context.user_data["state"] == "turbine:part_add:stock_no"
     assert "Stock No" in bot_edits[-1]["text"]
     assert added == []
 
     await parts.handle_part_add(
         update, context, " 10255168 ", context.user_data["state"]
     )
-    assert context.user_data["state"] == "troubleshooter:part_add:location"
+    assert context.user_data["state"] == "turbine:part_add:location"
     assert "Step 4" in bot_edits[-1]["text"]
     assert "Location" in bot_edits[-1]["text"]
     assert added == []
@@ -371,19 +372,19 @@ async def test_part_add_flow(monkeypatch):
         }
     ]
     assert context.user_data["state"] is None
-    assert "Part Added" in context.user_data["status"]
+    assert "Part added" in context.user_data["status"]
     assert notes == [(editor, "part_added", "PN123", "New pump")]
 
 
 @pytest.mark.asyncio
 async def test_part_add_stops_if_part_exists():
     context, bot_edits = part_context(
-        user_data={"state": "troubleshooter:part_add:part_no", "last_msg_id": 9}
+        user_data={"state": "turbine:part_add:part_no", "last_msg_id": 9}
     )
     update = SimpleNamespace(effective_chat=SimpleNamespace(id=1))
 
     await parts.handle_part_add(
-        update, context, "pn00400484", "troubleshooter:part_add:part_no"
+        update, context, "pn00400484", "turbine:part_add:part_no"
     )
 
     assert "already exists" in bot_edits[-1]["text"]
@@ -391,8 +392,8 @@ async def test_part_add_stops_if_part_exists():
     assert context.user_data["state"] is None
     assert "new_part" not in context.user_data
     assert callbacks(bot_edits[-1]["reply_markup"]) == [
-        "troubleshooter:part_edit:7",
-        "troubleshooter:admin_menu",
+        "turbine:part_edit:7",
+        "turbine:admin_panel",
     ]
 
 
@@ -413,12 +414,14 @@ async def test_part_delete_removes_from_ram(monkeypatch):
         notes.append(args)
         return 0, 0, []
 
-    monkeypatch.setattr(parts, "delete_entry", fake_delete)
+    monkeypatch.setattr(part_actions, "delete_entry", fake_delete)
     monkeypatch.setattr(parts, "handle_block", fake_block)
-    monkeypatch.setattr(parts, "send_notification_troubleshooter", fake_notify)
+    monkeypatch.setattr(
+        part_actions, "send_notification_turbine_tech_assist", fake_notify
+    )
 
     context, _ = make_context(bot_data={"parts": [dict(PART)]})
-    update, _ = make_update("troubleshooter:part_delete:7")
+    update, _ = make_update("turbine:part_delete:7")
 
     await parts.button_part_delete(update, context)
 
@@ -439,12 +442,14 @@ async def test_part_delete_not_found_does_not_notify(monkeypatch):
     async def fail_notify(*args, **kwargs):
         raise AssertionError("failed delete must not notify")
 
-    monkeypatch.setattr(parts, "delete_entry", fake_delete)
+    monkeypatch.setattr(part_actions, "delete_entry", fake_delete)
     monkeypatch.setattr(parts, "handle_block", fake_block)
-    monkeypatch.setattr(parts, "send_notification_troubleshooter", fail_notify)
+    monkeypatch.setattr(
+        part_actions, "send_notification_turbine_tech_assist", fail_notify
+    )
 
     context, _ = make_context(bot_data={"parts": [dict(PART)]})
-    update, _ = make_update("troubleshooter:part_delete:7")
+    update, _ = make_update("turbine:part_delete:7")
 
     await parts.button_part_delete(update, context)
 
@@ -457,13 +462,13 @@ async def test_part_edit_adds_to_existing_history(monkeypatch, part_notes):
     async def fake_update(*args, **kwargs):
         return True
 
-    monkeypatch.setattr(parts, "part_update", fake_update)
+    monkeypatch.setattr(part_actions, "part_update", fake_update)
     update, _ = make_update(with_query=False)
     context, _ = part_context()
     context.bot_data["parts"][0]["edits"] = [{"by": "@bob", "at": "x"}]
 
     await parts.handle_part_edit(
-        update, context, "New desc", "troubleshooter:part_await_edit:description:7"
+        update, context, "New desc", "turbine:part_await_edit:description:7"
     )
 
     assert context.bot_data["parts"][0]["edits"] == [
@@ -492,9 +497,11 @@ async def test_part_add_uses_full_name_without_username(monkeypatch):
     async def fake_notify(*args, **kwargs):
         return 0, 0, []
 
-    monkeypatch.setattr(parts, "part_add", fake_add)
+    monkeypatch.setattr(part_actions, "part_add", fake_add)
     monkeypatch.setattr(parts, "handle_block", fake_block)
-    monkeypatch.setattr(parts, "send_notification_troubleshooter", fake_notify)
+    monkeypatch.setattr(
+        part_actions, "send_notification_turbine_tech_assist", fake_notify
+    )
     context, _ = make_context(
         user_data={"new_part": {"part_no": "PN1", "description": "Pump"}},
         bot_data={"parts": []},
@@ -504,8 +511,6 @@ async def test_part_add_uses_full_name_without_username(monkeypatch):
         effective_user=SimpleNamespace(id=5, username=None, full_name="Ed Itor"),
     )
 
-    await parts.handle_part_add(
-        update, context, "-", "troubleshooter:part_add:location"
-    )
+    await parts.handle_part_add(update, context, "-", "turbine:part_add:location")
 
-    assert added == [("Ed Itor", None, "")]
+    assert added == [("Ed Itor", "", "")]

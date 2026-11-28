@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from turbine_troubleshooter.blocks import wtg
+from turbine_tech_assist.blocks import wtg
 
 
 def callbacks(markup):
@@ -17,7 +17,7 @@ def wtg_context():
 
     context = SimpleNamespace(
         bot=SimpleNamespace(edit_message_text=edit_message_text),
-        user_data={"state": "troubleshooter:wtg_search", "last_msg_id": 9},
+        user_data={"state": "turbine:wtg_search", "last_msg_id": 9},
         bot_data={},
     )
     return context, edits
@@ -40,7 +40,7 @@ async def test_button_search_sets_state():
 
     await wtg.button_search(SimpleNamespace(callback_query=query), context)
 
-    assert context.user_data["state"] == "troubleshooter:wtg_search"
+    assert context.user_data["state"] == "turbine:wtg_search"
     assert context.user_data["last_msg_id"] == 55
     assert "Search WTG Serials" in edits[0]
 
@@ -65,8 +65,8 @@ async def test_handle_search_found_shows_serial_and_ip(monkeypatch):
     assert "`1000001`" in edits[0]["text"]
     assert "`192.0.2.10`" in edits[0]["text"]
     assert callbacks(edits[0]["reply_markup"]) == [
-        "troubleshooter:wtg_search",
-        "troubleshooter:home",
+        "turbine:wtg_search",
+        "turbine:home",
     ]
 
 
