@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.0](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/compare/v4.0.0...v4.1.0) (2026-11-28)
+
+
+### Features
+
+* the troubleshooter as a website, behind Log in with Telegram ([#91](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/issues/91)) ([cf18dc6](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/commit/cf18dc68aaca57c5ead98fd19920c35f8a52e3b6))
+
 ## [4.0.0](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/compare/v3.1.0...v4.0.0) (2026-11-28)
 
 
