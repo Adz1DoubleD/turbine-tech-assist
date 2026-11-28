@@ -67,6 +67,10 @@ pre { padding: 10px; overflow-x: auto; white-space: pre-wrap; }
 img { max-width: 100%; height: auto; border-radius: 8px; display: block; }
 .files a.file { display: inline-block; margin: 4px 0; }
 .crumbs { font-size: 0.9rem; margin: 0 0 4px; }
+footer {
+  max-width: 760px; margin: 0 auto; padding: 8px 16px 24px;
+  color: var(--muted); font-size: 0.9rem;
+}
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 600; }
@@ -102,8 +106,15 @@ def markdown(text: str | None) -> str:
     return "".join(out)
 
 
-def page(title: str, body: str, home: str, name: str, signed_in: bool = True) -> str:
-    """A whole page: the header, then the body."""
+def page(
+    title: str,
+    body: str,
+    home: str,
+    name: str,
+    signed_in: bool = True,
+    footer: str = "",
+) -> str:
+    """A whole page: the header, the body and an optional footer."""
     logout = (
         f'<form method="post" action="{home}logout">'
         '<button class="quiet" type="submit">Log out</button></form>'
@@ -115,5 +126,7 @@ def page(title: str, body: str, home: str, name: str, signed_in: bool = True) ->
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         f"<title>{html.escape(title)}</title><style>{STYLE}</style></head><body>"
         f"<header><a href='{home}'>🛠 {html.escape(name)}</a>{logout}</header>"
-        f"<main>{body}</main></body></html>"
+        f"<main>{body}</main>"
+        + (f"<footer>{footer}</footer>" if footer else "")
+        + "</body></html>"
     )

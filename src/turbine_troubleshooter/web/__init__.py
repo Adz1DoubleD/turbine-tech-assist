@@ -62,6 +62,8 @@ def _bot_data() -> dict:
 def _html(
     request: web.Request, title: str, body: str, status: int = 200
 ) -> web.Response:
+    bot = turbine_troubleshooter.application
+    name = bot.bot.username if bot is not None else ""
     return web.Response(
         text=page(
             title,
@@ -69,6 +71,13 @@ def _html(
             request.app[HOME],
             SETTINGS.name,
             signed_in=USER in request,
+            footer=(
+                "This website is read-only. To add or fix something, use "
+                f"<a href='https://t.me/{quote(name)}'>@{html.escape(name)}</a> "
+                "in Telegram."
+                if USER in request and name
+                else ""
+            ),
         ),
         content_type="text/html",
         status=status,
@@ -213,6 +222,11 @@ async def _logout(request: web.Request) -> web.Response:
 async def _home(request: web.Request) -> web.Response:
     home = request.app[HOME]
     data = _bot_data()
+    uid = request[USER]
+    is_admin = is_owner(uid) or uid in data.get("troubleshooter_admins", {})
+    bot = turbine_troubleshooter.application
+    name = bot.bot.username if bot is not None else ""
+    bot_link = f"<a href='https://t.me/{quote(name)}'>@{html.escape(name)}</a>"
     wtgs = getattr(SETTINGS.content, "WTG_MAP", None) or {}
     nodes = (SETTINGS.menu or {}).get("nodes", [])
     top = sorted(
@@ -246,7 +260,18 @@ async def _home(request: web.Request) -> web.Response:
             if getattr(SETTINGS.content, "IO_BOARDS", None)
             else ""
         )
-        + (f"<h2>Menus</h2><ul class='list'>{menu}</ul>" if menu else ""),
+        + (f"<h2>Menus</h2><ul class='list'>{menu}</ul>" if menu else "")
+        + "<h2>Adding and fixing things</h2><div class='card'>"
+        + (
+            "<p>This website is read-only. As an admin, you add and edit codes, "
+            f"parts, menus, photos and PDFs from ⚙️ Admin Panel in {bot_link}. "
+            "Changes show here straight away.</p>"
+            if is_admin
+            else "<p>This website is read-only. Spotted a mistake or something "
+            f"missing? Tap 💬 Feedback in {bot_link} and an admin will sort it."
+            "</p>"
+        )
+        + "</div>",
     )
 
 
