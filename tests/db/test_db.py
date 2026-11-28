@@ -1,10 +1,11 @@
+import json
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
-import turbine_troubleshooter.db as ts
+import turbine_tech_assist.db as ts
 
 
 @pytest.mark.asyncio
@@ -195,7 +196,7 @@ async def test_user_notifications_toggle(make_cursor, patch_session, row, expect
 async def test_part_update_success(make_cursor, patch_session, field):
     cur = make_cursor(rowcount=1)
     patch_session(ts, cur)
-    assert await ts.part_update(7, field, "new value") is True
+    assert await ts.part_update(7, {field: "new value"}) is True
     assert (
         f"UPDATE parts SET `{field}` = %s WHERE id = %s"
         in cur.execute.call_args.args[0]
@@ -208,7 +209,7 @@ async def test_part_update_rejects_unknown_field(make_cursor, patch_session):
     cur = make_cursor()
     patch_session(ts, cur)
     with pytest.raises(ValueError):
-        await ts.part_update(7, "id = 1; DROP TABLE parts; --", "x")
+        await ts.part_update(7, {"id = 1; DROP TABLE parts; --": "x"})
     cur.execute.assert_not_called()
 
 
@@ -217,7 +218,7 @@ async def test_part_update_db_error_raises(make_cursor, patch_session):
     cur = make_cursor(error=RuntimeError("offline"))
     patch_session(ts, cur)
     with pytest.raises(RuntimeError, match="offline"):
-        await ts.part_update(7, "description", "x")
+        await ts.part_update(7, {"description": "x"})
 
 
 @pytest.mark.asyncio
@@ -282,7 +283,7 @@ async def test_part_update_can_change_the_stock_number(make_cursor, patch_sessio
     cur = make_cursor(rowcount=1)
     patch_session(ts, cur)
 
-    assert await ts.part_update(7, "stock_no", "10255168")
+    assert await ts.part_update(7, {"stock_no": "10255168"})
     assert "`stock_no`" in cur.execute.call_args.args[0]
 
 
@@ -292,20 +293,26 @@ async def test_part_update_with_editor_appends_history(make_cursor, patch_sessio
     patch_session(ts, cur)
 
     assert (
-        await ts.part_update(7, "description", "new", "@bob", "2026-07-02 00:30")
+        await ts.part_update(
+            7,
+            {"description": "new", "location": "B1"},
+            "@bob",
+            "2026-07-02 00:30",
+            old={"description": "old"},
+        )
         is True
     )
     sql, params = cur.execute.call_args.args
     assert "`description` = %s" in sql
     assert "JSON_ARRAY_APPEND" in sql
+    assert "`location` = %s" in sql
+    assert params[0:4] == ("new", "B1", "@bob", "2026-07-02 00:30")
+    assert json.loads(params[4]) == {
+        "description": ["old", "new"],
+        "location": [None, "B1"],
+    }
+    assert params[5] == 7
     assert "CAST(%s AS JSON)" in sql
-    assert params == (
-        "new",
-        "@bob",
-        "2026-07-02 00:30",
-        '{"description": [null, "new"]}',
-        7,
-    )
 
 
 @pytest.mark.asyncio
@@ -332,17 +339,17 @@ async def test_host_database_is_never_used_as_a_fallback(monkeypatch):
     monkeypatch.setattr(ts.core.aiomysql, "create_pool", create_pool)
     monkeypatch.setenv("JAWSDB_URL", "mysql://u:p@main-host:3306/maindb")
     monkeypatch.setattr(ts.core.SETTINGS, "db_url", None)
-    monkeypatch.setattr(ts.core.SETTINGS, "env_prefix", "TROUBLESHOOTER_")
+    monkeypatch.setattr(ts.core.SETTINGS, "env_prefix", "TURBINE_TECH_ASSIST_")
     monkeypatch.setattr(ts.core, "_pool", None)
 
-    with pytest.raises(RuntimeError, match="TROUBLESHOOTER_DB_URL is not set"):
+    with pytest.raises(RuntimeError, match="TURBINE_TECH_ASSIST_DB_URL is not set"):
         await ts.get_db_pool()
 
     create_pool.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_export_only_reads_troubleshooter_tables(make_cursor, patch_session):
+async def test_export_only_reads_turbine_tech_assist_tables(make_cursor, patch_session):
     cur = make_cursor()
     patch_session(ts, cur)
 
@@ -356,7 +363,7 @@ async def test_new_database_starts_empty_without_an_error(
 ):
     from unittest.mock import MagicMock
 
-    from turbine_troubleshooter.settings import SETTINGS
+    from turbine_tech_assist.settings import SETTINGS
 
     reported = MagicMock()
     monkeypatch.setattr(ts.schema.sentry_sdk, "capture_message", reported)
@@ -365,7 +372,7 @@ async def test_new_database_starts_empty_without_an_error(
     patch_session(ts, cur)
     app = SimpleNamespace(bot_data={})
 
-    await ts.init_troubleshooter_db(app)
+    await ts.init_turbine_tech_assist_db(app)
 
     sql = [" ".join(c[0].split()) for c in cur.calls]
     created = [s.split()[2] for s in sql if s.startswith("CREATE TABLE")]
@@ -376,13 +383,13 @@ async def test_new_database_starts_empty_without_an_error(
         "settings",
         "requests",
         "delete_requests",
-        "menus",
+        "content",
         "attachments",
         "io_boards",
         "wtgs",
     ]
-    assert not any("content" in s for s in sql)
-    assert SETTINGS.menu == {"nodes": [], "attachments": []}
+    assert not any("RENAME" in s for s in sql)
+    assert SETTINGS.content_items == {"nodes": [], "attachments": []}
     assert SETTINGS.content.WTG_MAP == {} and SETTINGS.content.IO_BOARDS == {}
     assert app.bot_data["io_boards"] == {}
     reported.assert_not_called()
@@ -399,7 +406,7 @@ async def test_existing_tables_are_not_created_again(make_cursor, patch_session)
     cur.fetchone = AsyncMock(side_effect=fetchone)
     patch_session(ts, cur)
 
-    await ts.init_troubleshooter_db(SimpleNamespace(bot_data={}))
+    await ts.init_turbine_tech_assist_db(SimpleNamespace(bot_data={}))
 
     assert not any("CREATE TABLE" in c[0] for c in cur.calls)
 

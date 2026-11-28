@@ -3,12 +3,15 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import turbine_troubleshooter
-import turbine_troubleshooter.notify as tools
-from turbine_troubleshooter.blocks.admin import changes
-from turbine_troubleshooter.blocks.admin import codes as admin_codes
-from turbine_troubleshooter.blocks.admin import parts as admin_parts
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist
+import turbine_tech_assist.notify as tools
+from turbine_tech_assist.actions import codes as code_actions
+from turbine_tech_assist.actions import deletes
+from turbine_tech_assist.actions import parts as part_actions
+from turbine_tech_assist.blocks.admin import changes
+from turbine_tech_assist.blocks.admin import codes as admin_codes
+from turbine_tech_assist.blocks.admin import parts as admin_parts
+from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 1
 ADMIN = 5
@@ -19,9 +22,11 @@ ALERTS = "-100"
 def setup(monkeypatch):
     monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
     monkeypatch.setattr(SETTINGS, "alerts_chat_id", ALERTS)
-    monkeypatch.setattr(
-        changes, "local_now", lambda: SimpleNamespace(strftime=lambda f: "NOW")
-    )
+    for module in (changes, code_actions, part_actions):
+        monkeypatch.setattr(
+            module, "local_now", lambda: SimpleNamespace(strftime=lambda f: "NOW")
+        )
+    monkeypatch.setattr(turbine_tech_assist, "application", SimpleNamespace(bot=None))
 
 
 @pytest.fixture
@@ -54,19 +59,20 @@ def db(monkeypatch):
     async def notify(*args, **kwargs):
         m.notes.append((args, kwargs))
 
-    async def tell(context, user_id, text, reply_markup=None):
+    async def tell(user_id, text, reply_markup=None):
         m.told.append((user_id, text))
 
-    for module in (changes, admin_codes, admin_parts):
-        monkeypatch.setattr(module, "send_notification_troubleshooter", notify)
-    monkeypatch.setattr(changes, "delete_request_add", request_add)
-    monkeypatch.setattr(changes, "delete_request_remove", request_remove)
-    monkeypatch.setattr(changes, "delete_entry", delete_entry)
-    monkeypatch.setattr(changes, "fault_code_add", code_add)
-    monkeypatch.setattr(changes, "part_update", part_update)
-    monkeypatch.setattr(changes, "tell_user", tell)
-    monkeypatch.setattr(admin_codes, "delete_entry", delete_entry)
-    monkeypatch.setattr(admin_parts, "delete_entry", delete_entry)
+    for module in (changes, code_actions, part_actions, deletes):
+        monkeypatch.setattr(module, "send_notification_turbine_tech_assist", notify)
+    for module in (code_actions, part_actions, deletes):
+        monkeypatch.setattr(module, "delete_entry", delete_entry)
+    for module in (changes, code_actions):
+        monkeypatch.setattr(module, "fault_code_add", code_add)
+    for module in (changes, part_actions):
+        monkeypatch.setattr(module, "part_update", part_update)
+    monkeypatch.setattr(deletes, "delete_request_add", request_add)
+    monkeypatch.setattr(deletes, "delete_request_remove", request_remove)
+    monkeypatch.setattr(deletes, "tell_user", tell)
     return m
 
 
@@ -87,10 +93,11 @@ def make(data, user_id, bot_data=None):
         edit_message_text=AsyncMock(),
         send_chat_action=AsyncMock(),
     )
+    turbine_tech_assist.application.bot = bot
     context = SimpleNamespace(
         bot=bot,
         bot_data={
-            "is_troubleshooter": True,
+            "is_turbine_tech_assist": True,
             "codes": {
                 "E1": {
                     "id": 2,
@@ -128,7 +135,7 @@ def buttons(markup):
 
 @pytest.mark.asyncio
 async def test_admin_code_delete_asks_the_owner(db):
-    update, context = make("troubleshooter:code_delete:E1", ADMIN)
+    update, context = make("turbine:code_delete:E1", ADMIN)
 
     status = await admin_codes.button_code_delete(update, context)
 
@@ -140,15 +147,15 @@ async def test_admin_code_delete_asks_the_owner(db):
     assert sent.args[0] == ALERTS
     assert "@ann wants to delete the code: E1" in sent.args[1]
     assert buttons(sent.kwargs["reply_markup"]) == [
-        "troubleshooter:delreq:yes:9",
-        "troubleshooter:delreq:no:9",
+        "turbine:delreq:yes:9",
+        "turbine:delreq:no:9",
     ]
     assert "Sent to the owner" in status
 
 
 @pytest.mark.asyncio
 async def test_asking_twice_does_not_send_another_request(db):
-    update, context = make("troubleshooter:code_delete:E1", ADMIN)
+    update, context = make("turbine:code_delete:E1", ADMIN)
     await admin_codes.button_code_delete(update, context)
 
     status = await admin_codes.button_code_delete(update, context)
@@ -159,7 +166,7 @@ async def test_asking_twice_does_not_send_another_request(db):
 
 @pytest.mark.asyncio
 async def test_owner_code_delete_happens_at_once(db):
-    update, context = make("troubleshooter:code_delete:E1", OWNER)
+    update, context = make("turbine:code_delete:E1", OWNER)
 
     await admin_codes.button_code_delete(update, context)
 
@@ -170,7 +177,7 @@ async def test_owner_code_delete_happens_at_once(db):
 @pytest.mark.asyncio
 async def test_admin_part_delete_asks_the_owner(db, monkeypatch):
     monkeypatch.setattr(admin_parts, "handle_block", AsyncMock())
-    update, context = make("troubleshooter:part_delete:7", ADMIN)
+    update, context = make("turbine:part_delete:7", ADMIN)
 
     await admin_parts.button_part_delete(update, context)
 
@@ -184,7 +191,7 @@ async def test_admin_part_delete_asks_the_owner(db, monkeypatch):
     "who,label", [(OWNER, "✅ Yes, Delete"), (ADMIN, "✅ Yes, Ask the Owner")]
 )
 async def test_confirm_screen_says_who_deletes(db, who, label):
-    update, context = make("troubleshooter:code_confirm_del:E1", who)
+    update, context = make("turbine:code_confirm_del:E1", who)
 
     await admin_codes.button_code_delete_confirm(update, context)
 
@@ -209,7 +216,7 @@ def waiting(kind="code", target="E1", label="E1"):
 
 @pytest.mark.asyncio
 async def test_owner_approving_a_code_request_deletes_it(db):
-    update, context = make("troubleshooter:delreq:yes:9", OWNER, waiting())
+    update, context = make("turbine:delreq:yes:9", OWNER, waiting())
 
     await changes.button_delete_requests(update, context)
 
@@ -228,7 +235,7 @@ async def test_owner_approving_a_code_request_deletes_it(db):
 @pytest.mark.asyncio
 async def test_owner_approving_a_part_request_deletes_it(db):
     update, context = make(
-        "troubleshooter:delreq:yes:9", OWNER, waiting("part", "7", "PN7 – Pump")
+        "turbine:delreq:yes:9", OWNER, waiting("part", "7", "PN7 – Pump")
     )
 
     await changes.button_delete_requests(update, context)
@@ -240,7 +247,7 @@ async def test_owner_approving_a_part_request_deletes_it(db):
 
 @pytest.mark.asyncio
 async def test_owner_keeping_an_item_tells_the_admin(db):
-    update, context = make("troubleshooter:delreq:no:9", OWNER, waiting())
+    update, context = make("turbine:delreq:no:9", OWNER, waiting())
 
     await changes.button_delete_requests(update, context)
 
@@ -252,7 +259,7 @@ async def test_owner_keeping_an_item_tells_the_admin(db):
 
 @pytest.mark.asyncio
 async def test_request_already_dealt_with(db):
-    update, context = make("troubleshooter:delreq:yes:9", OWNER)
+    update, context = make("turbine:delreq:yes:9", OWNER)
 
     await changes.button_delete_requests(update, context)
 
@@ -267,9 +274,9 @@ async def test_request_already_dealt_with(db):
 @pytest.mark.parametrize(
     "data",
     [
-        "troubleshooter:delreq",
-        "troubleshooter:delreq:yes:9",
-        "troubleshooter:undo:code:2:0",
+        "turbine:delreq",
+        "turbine:delreq:yes:9",
+        "turbine:undo:code:2:0",
     ],
 )
 async def test_only_the_owner_decides(db, data):
@@ -287,7 +294,7 @@ async def test_only_the_owner_decides(db, data):
 
 @pytest.mark.asyncio
 async def test_one_inbox_lists_every_kind_of_request(db):
-    update, context = make("troubleshooter:pending", OWNER, waiting())
+    update, context = make("turbine:pending", OWNER, waiting())
     context.bot_data["pending_access_requests"] = {3: "@new"}
 
     await changes.button_pending(update, context)
@@ -297,18 +304,18 @@ async def test_one_inbox_lists_every_kind_of_request(db):
     assert "• @new wants access" in args.args[0]
     assert "• @ann wants to delete the code: E1" in args.args[0]
     assert buttons(args.kwargs["reply_markup"]) == [
-        "troubleshooter:access:approve:3:p",
-        "troubleshooter:access:deny:3:p",
-        "troubleshooter:delreq:yes:9:p",
-        "troubleshooter:delreq:no:9:p",
-        "troubleshooter:admin_menu",
+        "turbine:access:approve:3:p",
+        "turbine:access:deny:3:p",
+        "turbine:delreq:yes:9:p",
+        "turbine:delreq:no:9:p",
+        "turbine:admin_panel",
     ]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "data,back_to_inbox",
-    [("troubleshooter:delreq:no:9:p", True), ("troubleshooter:delreq:no:9", False)],
+    [("turbine:delreq:no:9:p", True), ("turbine:delreq:no:9", False)],
 )
 async def test_decision_returns_to_where_it_was_made(db, data, back_to_inbox):
     update, context = make(data, OWNER, waiting())
@@ -319,17 +326,15 @@ async def test_decision_returns_to_where_it_was_made(db, data, back_to_inbox):
     assert args.args[0].startswith("❌ Kept the code: E1")
     assert ("Nothing waiting." in args.args[0]) is back_to_inbox
     assert buttons(args.kwargs["reply_markup"])[-1] == (
-        "troubleshooter:admin_menu" if back_to_inbox else "cancel"
+        "turbine:admin_panel" if back_to_inbox else "cancel"
     )
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "who,undo", [(ADMIN, "troubleshooter:undo:code:2:0"), (OWNER, None)]
-)
+@pytest.mark.parametrize("who,undo", [(ADMIN, "turbine:undo:code:2:0"), (OWNER, None)])
 async def test_code_edit_by_an_admin_offers_undo(db, monkeypatch, who, undo):
-    monkeypatch.setattr(admin_codes, "fault_code_add", AsyncMock())
-    update, context = make("troubleshooter:code_edit_save", who)
+    monkeypatch.setattr(code_actions, "fault_code_add", AsyncMock())
+    update, context = make("turbine:code_edit_save", who)
     context.user_data["code_edit_buffer"] = {
         **context.bot_data["codes"]["E1"],
         "advice": "New",
@@ -345,16 +350,14 @@ async def test_code_edit_by_an_admin_offers_undo(db, monkeypatch, who, undo):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "who,undo", [(ADMIN, "troubleshooter:undo:part:7:0"), (OWNER, None)]
-)
+@pytest.mark.parametrize("who,undo", [(ADMIN, "turbine:undo:part:7:0"), (OWNER, None)])
 async def test_part_edit_by_an_admin_offers_undo(db, monkeypatch, who, undo):
-    monkeypatch.setattr(admin_parts, "part_update", AsyncMock())
+    monkeypatch.setattr(part_actions, "part_update", AsyncMock())
     update, context = make(None, who)
     context.user_data["last_msg_id"] = 3
 
     await admin_parts.handle_part_edit(
-        update, context, "Valve", "troubleshooter:part_await_edit:description:7"
+        update, context, "Valve", "turbine:part_await_edit:description:7"
     )
 
     assert context.bot_data["parts"][0]["edits"][-1]["changes"] == {
@@ -372,9 +375,7 @@ async def test_owner_undoes_a_code_edit(db):
         "parts": "P",
         "edits": [{"by": "@ann", "at": "x", "changes": {"advice": ["Old", "New"]}}],
     }
-    update, context = make(
-        "troubleshooter:undo:code:2:0", OWNER, {"codes": {"E1": code}}
-    )
+    update, context = make("turbine:undo:code:2:0", OWNER, {"codes": {"E1": code}})
 
     await changes.button_undo(update, context)
 
@@ -411,11 +412,13 @@ async def test_owner_undoes_a_part_edit(db):
             {"by": "@ann", "at": "x", "changes": {"description": ["Pump", "Valve"]}}
         ],
     }
-    update, context = make("troubleshooter:undo:part:7:0", OWNER, {"parts": [part]})
+    update, context = make("turbine:undo:part:7:0", OWNER, {"parts": [part]})
 
     await changes.button_undo(update, context)
 
-    assert db.parts == [((7, "description", "Pump", "@own", "NOW"), {"old": "Valve"})]
+    assert db.parts == [
+        ((7, {"description": "Pump"}, "@own", "NOW"), {"old": {"description": "Valve"}})
+    ]
     assert part["description"] == "Pump"
 
 
@@ -435,9 +438,7 @@ async def test_owner_undoes_a_part_edit(db):
 )
 async def test_undo_refused(db, advice, edits, message):
     code = {"id": 2, "code": "E1", "advice": advice, "parts": "P", "edits": edits}
-    update, context = make(
-        "troubleshooter:undo:code:2:0", OWNER, {"codes": {"E1": code}}
-    )
+    update, context = make("turbine:undo:code:2:0", OWNER, {"codes": {"E1": code}})
 
     await changes.button_undo(update, context)
 
@@ -450,25 +451,25 @@ async def test_undo_refused(db, advice, edits, message):
 @pytest.mark.parametrize("alerts", ["1", "-100"], ids=["no-alerts-chat", "alerts-chat"])
 async def test_undo_goes_to_the_alerts_chat_once(monkeypatch, alerts):
     bot = SimpleNamespace(send_message=AsyncMock())
-    monkeypatch.setattr(turbine_troubleshooter, "application", SimpleNamespace(bot=bot))
+    monkeypatch.setattr(turbine_tech_assist, "application", SimpleNamespace(bot=bot))
     monkeypatch.setattr(SETTINGS, "alerts_chat_id", alerts)
     monkeypatch.setattr(tools, "users_get", AsyncMock(return_value=[]))
     user = SimpleNamespace(id=ADMIN, username="ann", full_name="Ann")
 
-    await tools.send_notification_troubleshooter(
+    await tools.send_notification_turbine_tech_assist(
         user,
         "code_edited",
         "E1",
         "New",
         "P",
-        undo="troubleshooter:undo:code:2:0",
+        undo="turbine:undo:code:2:0",
         was="Advice: Old",
     )
 
     calls = [c.kwargs for c in bot.send_message.await_args_list]
     assert [(c["chat_id"], "Was:" in c["text"]) for c in calls] == [(alerts, True)]
     assert buttons(calls[0]["reply_markup"]) == [
-        "troubleshooter:undo:code:2:0",
+        "turbine:undo:code:2:0",
         "cancel",
     ]
 
@@ -476,9 +477,9 @@ async def test_undo_goes_to_the_alerts_chat_once(monkeypatch, alerts):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("who,shown", [(OWNER, ["📥 Requests (1)"]), (ADMIN, [])])
 async def test_admin_panel_shows_delete_requests_to_the_owner(who, shown):
-    from turbine_troubleshooter.blocks import admin
+    from turbine_tech_assist.blocks import admin
 
-    update, context = make("troubleshooter:admin_menu", who, waiting())
+    update, context = make("turbine:admin_panel", who, waiting())
 
     await admin.handle_block(update, context)
 

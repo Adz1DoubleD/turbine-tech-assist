@@ -3,8 +3,10 @@ from types import SimpleNamespace
 
 import pytest
 
-import turbine_troubleshooter.blocks.admin as admin
-from turbine_troubleshooter.blocks.admin import codes as admin_codes
+import turbine_tech_assist.actions as actions
+import turbine_tech_assist.blocks.admin as admin
+from turbine_tech_assist.actions import codes as code_actions
+from turbine_tech_assist.blocks.admin import codes as admin_codes
 
 CODE = {
     "id": 2,
@@ -26,12 +28,12 @@ class FrozenDatetime(datetime):
 
 @pytest.fixture(autouse=True)
 def frozen_clock(monkeypatch):
-    monkeypatch.setattr(admin, "datetime", FrozenDatetime)
+    monkeypatch.setattr(actions, "datetime", FrozenDatetime)
 
 
 @pytest.fixture(autouse=True)
 def owner_is_the_user(monkeypatch):
-    from turbine_troubleshooter.settings import SETTINGS
+    from turbine_tech_assist.settings import SETTINGS
 
     monkeypatch.setattr(SETTINGS, "owner_id", "5")
 
@@ -62,9 +64,11 @@ def db(monkeypatch):
     async def fake_block(update, context, status=None):
         m.blocks.append(status)
 
-    monkeypatch.setattr(admin_codes, "fault_code_add", fake_add)
-    monkeypatch.setattr(admin_codes, "delete_entry", fake_delete)
-    monkeypatch.setattr(admin_codes, "send_notification_troubleshooter", fake_notify)
+    monkeypatch.setattr(code_actions, "fault_code_add", fake_add)
+    monkeypatch.setattr(code_actions, "delete_entry", fake_delete)
+    monkeypatch.setattr(
+        code_actions, "send_notification_turbine_tech_assist", fake_notify
+    )
     monkeypatch.setattr(admin_codes, "handle_block", fake_block)
     return m
 
@@ -110,7 +114,10 @@ def make_context(is_admin=True, user_data=None, code_list=None):
     codes = code_list if code_list is not None else [dict(CODE)]
     context = SimpleNamespace(
         user_data={"is_admin": is_admin, **(user_data or {})},
-        bot_data={"codes": {c["code"]: c for c in codes}, "is_troubleshooter": True},
+        bot_data={
+            "codes": {c["code"]: c for c in codes},
+            "is_turbine_tech_assist": True,
+        },
         bot=SimpleNamespace(
             edit_message_text=edit_message_text, send_chat_action=send_chat_action
         ),
@@ -135,7 +142,7 @@ ADMIN_BUTTONS = [
 @pytest.mark.asyncio
 @pytest.mark.parametrize("handler", ADMIN_BUTTONS)
 async def test_buttons_reject_non_admin(db, handler):
-    update, calls = make_update("troubleshooter:code_edit:14040")
+    update, calls = make_update("turbine:code_edit:14040")
     context, record = make_context(
         is_admin=False, user_data={"code_edit_buffer": dict(CODE)}
     )
@@ -150,41 +157,39 @@ async def test_buttons_reject_non_admin(db, handler):
 
 @pytest.mark.asyncio
 async def test_add_button_asks_for_code():
-    update, calls = make_update("troubleshooter:code_add")
+    update, calls = make_update("turbine:code_add")
     context, _ = make_context()
 
     await admin_codes.button_code_add(update, context)
 
-    assert context.user_data["state"] == "troubleshooter:code_add:code"
+    assert context.user_data["state"] == "turbine:code_add:code"
     assert context.user_data["last_msg_id"] == 55
     assert "Step 1" in calls["edits"][0]["text"]
-    assert callbacks(calls["edits"][0]["reply_markup"]) == ["troubleshooter:admin_menu"]
+    assert callbacks(calls["edits"][0]["reply_markup"]) == ["turbine:admin_panel"]
 
 
 @pytest.mark.asyncio
 async def test_add_flow_saves_and_notifies(db):
     update, _ = make_update()
     context, record = make_context(
-        user_data={"state": "troubleshooter:code_add:code", "last_msg_id": 55},
+        user_data={"state": "turbine:code_add:code", "last_msg_id": 55},
         code_list=[],
     )
 
-    await admin_codes.handle_code_add(
-        update, context, "E_1", "troubleshooter:code_add:code"
-    )
-    assert context.user_data["state"] == "troubleshooter:code_add:advice"
+    await admin_codes.handle_code_add(update, context, "E_1", "turbine:code_add:code")
+    assert context.user_data["state"] == "turbine:code_add:advice"
     assert context.user_data["new_entry"] == {"code": "E_1"}
     assert "`E_1`" in record["edits"][-1]["text"]
     assert record["edits"][-1]["message_id"] == 55
 
     await admin_codes.handle_code_add(
-        update, context, "Reset it", "troubleshooter:code_add:advice"
+        update, context, "Reset it", "turbine:code_add:advice"
     )
-    assert context.user_data["state"] == "troubleshooter:code_add:parts"
+    assert context.user_data["state"] == "turbine:code_add:parts"
     assert "Step 3" in record["edits"][-1]["text"]
 
     await admin_codes.handle_code_add(
-        update, context, "Fuse 5A", "troubleshooter:code_add:parts"
+        update, context, "Fuse 5A", "turbine:code_add:parts"
     )
 
     expected = {
@@ -197,7 +202,7 @@ async def test_add_flow_saves_and_notifies(db):
     assert db.added == [expected]
     assert context.bot_data["codes"]["E_1"] == {**expected, "id": 42}
     assert context.user_data["state"] is None
-    assert "Success" in db.blocks[0]
+    assert "added" in db.blocks[0]
     assert db.notes == [
         (update.effective_user, "code_added", "E_1", "Reset it", "Fuse 5A")
     ]
@@ -211,9 +216,7 @@ async def test_add_uses_full_name_without_username(db):
         user_data={"new_entry": {"code": "E1", "advice": "a"}}, code_list=[]
     )
 
-    await admin_codes.handle_code_add(
-        update, context, "p", "troubleshooter:code_add:parts"
-    )
+    await admin_codes.handle_code_add(update, context, "p", "turbine:code_add:parts")
 
     assert db.added[0]["added_by"] == "Ed Itor"
 
@@ -228,7 +231,7 @@ async def test_add_db_error_keeps_code_out(db):
 
     with pytest.raises(RuntimeError, match="offline"):
         await admin_codes.handle_code_add(
-            update, context, "p", "troubleshooter:code_add:parts"
+            update, context, "p", "turbine:code_add:parts"
         )
 
     assert "E1" not in context.bot_data["codes"]
@@ -240,20 +243,18 @@ async def test_add_db_error_keeps_code_out(db):
 async def test_add_existing_code_offers_edit_or_remove(db):
     update, _ = make_update()
     context, record = make_context(
-        user_data={"state": "troubleshooter:code_add:code", "last_msg_id": 55}
+        user_data={"state": "turbine:code_add:code", "last_msg_id": 55}
     )
 
-    await admin_codes.handle_code_add(
-        update, context, "14040", "troubleshooter:code_add:code"
-    )
+    await admin_codes.handle_code_add(update, context, "14040", "turbine:code_add:code")
 
     edit = record["edits"][0]
     assert "already exists" in edit["text"]
     assert "Check the fuse" in edit["text"]
     assert callbacks(edit["reply_markup"]) == [
-        "troubleshooter:code_edit:14040",
-        "troubleshooter:code_confirm_del:14040",
-        "troubleshooter:home",
+        "turbine:code_edit:14040",
+        "turbine:code_confirm_del:14040",
+        "turbine:home",
     ]
     assert context.user_data["state"] is None
     assert "new_entry" not in context.user_data
@@ -265,17 +266,15 @@ async def test_add_without_message_id_still_moves_on():
     update, _ = make_update()
     context, record = make_context(code_list=[])
 
-    await admin_codes.handle_code_add(
-        update, context, "E1", "troubleshooter:code_add:code"
-    )
+    await admin_codes.handle_code_add(update, context, "E1", "turbine:code_add:code")
 
-    assert context.user_data["state"] == "troubleshooter:code_add:advice"
+    assert context.user_data["state"] == "turbine:code_add:advice"
     assert record["edits"] == []
 
 
 @pytest.mark.asyncio
 async def test_delete_confirm_shows_yes_and_no():
-    update, calls = make_update("troubleshooter:code_confirm_del:14040")
+    update, calls = make_update("turbine:code_confirm_del:14040")
     context, record = make_context()
 
     await admin_codes.button_code_delete_confirm(update, context)
@@ -283,14 +282,14 @@ async def test_delete_confirm_shows_yes_and_no():
     assert record["actions"] == ["typing"]
     assert "`14040`" in calls["edits"][0]["text"]
     assert callbacks(calls["edits"][0]["reply_markup"]) == [
-        "troubleshooter:home",
-        "troubleshooter:code_delete:14040",
+        "turbine:home",
+        "turbine:code_delete:14040",
     ]
 
 
 @pytest.mark.asyncio
 async def test_delete_removes_code_and_notifies(db):
-    update, _ = make_update("troubleshooter:code_delete:14040")
+    update, _ = make_update("turbine:code_delete:14040")
     context, _ = make_context()
 
     status = await admin_codes.button_code_delete(update, context)
@@ -304,7 +303,7 @@ async def test_delete_removes_code_and_notifies(db):
 @pytest.mark.asyncio
 async def test_delete_not_in_db_keeps_code(db):
     db.delete_result = False
-    update, _ = make_update("troubleshooter:code_delete:14040")
+    update, _ = make_update("turbine:code_delete:14040")
     context, _ = make_context()
 
     status = await admin_codes.button_code_delete(update, context)
@@ -317,7 +316,7 @@ async def test_delete_not_in_db_keeps_code(db):
 @pytest.mark.asyncio
 async def test_delete_db_error_raises_and_keeps_code(db):
     db.error = RuntimeError("offline")
-    update, _ = make_update("troubleshooter:code_delete:14040")
+    update, _ = make_update("turbine:code_delete:14040")
     context, _ = make_context()
 
     with pytest.raises(RuntimeError, match="offline"):
@@ -329,7 +328,7 @@ async def test_delete_db_error_raises_and_keeps_code(db):
 
 @pytest.mark.asyncio
 async def test_edit_opens_editor_with_a_copy():
-    update, _ = make_update("troubleshooter:code_edit:14040")
+    update, _ = make_update("turbine:code_edit:14040")
     context, record = make_context()
 
     await admin_codes.button_code_edit(update, context)
@@ -341,16 +340,16 @@ async def test_edit_opens_editor_with_a_copy():
     edit = record["edits"][0]
     assert "`14040`" in edit["text"] and "Select a field" in edit["text"]
     assert callbacks(edit["reply_markup"]) == [
-        "troubleshooter:code_edit_field:advice",
-        "troubleshooter:code_edit_field:parts",
-        "troubleshooter:home",
-        "troubleshooter:code_edit_save",
+        "turbine:code_edit_field:advice",
+        "turbine:code_edit_field:parts",
+        "turbine:home",
+        "turbine:code_edit_save",
     ]
 
 
 @pytest.mark.asyncio
 async def test_edit_missing_code():
-    update, calls = make_update("troubleshooter:code_edit:99999")
+    update, calls = make_update("turbine:code_edit:99999")
     context, record = make_context()
 
     await admin_codes.button_code_edit(update, context)
@@ -365,12 +364,12 @@ async def test_edit_missing_code():
     "field, current", [("advice", "Check the fuse"), ("parts", "Fuse 5A")]
 )
 async def test_edit_field_asks_for_new_value(field, current):
-    update, calls = make_update(f"troubleshooter:code_edit_field:{field}")
+    update, calls = make_update(f"turbine:code_edit_field:{field}")
     context, _ = make_context(user_data={"code_edit_buffer": dict(CODE)})
 
     await admin_codes.button_code_edit_field(update, context)
 
-    assert context.user_data["state"] == f"troubleshooter:code_await_edit:{field}"
+    assert context.user_data["state"] == f"turbine:code_await_edit:{field}"
     assert f"*Current:* {current}" in calls["edits"][0]["text"]
 
 
@@ -394,13 +393,16 @@ async def test_editor_without_buffer_does_nothing():
 
 @pytest.mark.asyncio
 async def test_save_writes_edit_history_and_notifies(db):
-    buffer = dict(CODE, advice="New advice", edits=[{"by": "@bob", "at": "x"}])
-    update, _ = make_update("troubleshooter:code_edit_save")
-    context, _ = make_context(user_data={"code_edit_buffer": buffer})
+    loaded = dict(CODE, edits=[{"by": "@bob", "at": "x"}])
+    buffer = dict(loaded, advice="New advice")
+    update, _ = make_update("turbine:code_edit_save")
+    context, _ = make_context(
+        user_data={"code_edit_buffer": buffer}, code_list=[loaded]
+    )
 
     status, code = await admin_codes.button_code_edit_save(update, context)
 
-    assert (status, code) == ("✅ *Saved*", "14040")
+    assert (status, code) == ("✅ Saved", "14040")
     sent = db.added[0]
     assert sent["advice"] == "New advice"
     assert sent["edited_by"] == "@editor"
@@ -429,14 +431,18 @@ async def test_save_writes_edit_history_and_notifies(db):
 
 @pytest.mark.asyncio
 async def test_save_first_edit_starts_history(db):
-    buffer = {k: v for k, v in CODE.items() if k != "edits"}
-    update, _ = make_update("troubleshooter:code_edit_save", user=make_user(None))
+    buffer = {k: v for k, v in CODE.items() if k != "edits"} | {"advice": "New"}
+    update, _ = make_update("turbine:code_edit_save", user=make_user(None))
     context, _ = make_context(user_data={"code_edit_buffer": buffer})
 
     await admin_codes.button_code_edit_save(update, context)
 
     assert context.bot_data["codes"]["14040"]["edits"] == [
-        {"by": "Ed Itor", "at": "2026-07-02 00:30", "changes": {}}
+        {
+            "by": "Ed Itor",
+            "at": "2026-07-02 00:30",
+            "changes": {"advice": ["Check the fuse", "New"]},
+        }
     ]
 
 
@@ -444,7 +450,7 @@ async def test_save_first_edit_starts_history(db):
 async def test_save_db_error_keeps_old_code_and_buffer(db):
     db.error = RuntimeError("offline")
     buffer = dict(CODE, advice="New advice")
-    update, _ = make_update("troubleshooter:code_edit_save")
+    update, _ = make_update("turbine:code_edit_save")
     context, _ = make_context(user_data={"code_edit_buffer": buffer})
 
     with pytest.raises(RuntimeError, match="offline"):
@@ -457,7 +463,7 @@ async def test_save_db_error_keeps_old_code_and_buffer(db):
 
 @pytest.mark.asyncio
 async def test_save_without_buffer_returns_nothing(db):
-    update, _ = make_update("troubleshooter:code_edit_save")
+    update, _ = make_update("turbine:code_edit_save")
     context, _ = make_context()
 
     assert await admin_codes.button_code_edit_save(update, context) is None
@@ -466,8 +472,8 @@ async def test_save_without_buffer_returns_nothing(db):
 
 @pytest.mark.asyncio
 async def test_times_use_uk_time_not_server_time(db):
-    update, _ = make_update("troubleshooter:code_edit_save")
-    context, _ = make_context(user_data={"code_edit_buffer": dict(CODE)})
+    update, _ = make_update("turbine:code_edit_save")
+    context, _ = make_context(user_data={"code_edit_buffer": dict(CODE, parts="X")})
 
     await admin_codes.button_code_edit_save(update, context)
 
@@ -496,7 +502,7 @@ async def test_editor_escapes_advice_and_parts():
     [("advice", "Check PN\\_123 \\*now\\*"), ("parts", "PN\\_1 spare")],
 )
 async def test_edit_field_escapes_current_value(field, escaped):
-    update, calls = make_update(f"troubleshooter:code_edit_field:{field}")
+    update, calls = make_update(f"turbine:code_edit_field:{field}")
     context, _ = make_context(user_data={"code_edit_buffer": dict(CODE, **TRICKY)})
 
     await admin_codes.button_code_edit_field(update, context)

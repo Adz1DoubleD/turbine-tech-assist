@@ -2,8 +2,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from turbine_troubleshooter.blocks.admin import changes, users
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist
+from turbine_tech_assist.actions import users as user_actions
+from turbine_tech_assist.blocks.admin import changes, users
+from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 123
 OTHER = 456
@@ -23,7 +25,7 @@ def db(monkeypatch):
             calls.append((name, *args))
             return True
 
-        monkeypatch.setattr(users, name, call)
+        monkeypatch.setattr(user_actions, name, call)
 
     for name in (
         "admin_add",
@@ -43,7 +45,9 @@ def notes(monkeypatch):
     async def fake_notify(**kwargs):
         sent.append(kwargs)
 
-    monkeypatch.setattr(users, "send_notification_troubleshooter", fake_notify)
+    monkeypatch.setattr(
+        user_actions, "send_notification_turbine_tech_assist", fake_notify
+    )
     return sent
 
 
@@ -71,11 +75,18 @@ def make_context(is_admin=True, bot_data=None):
     async def send_message(chat_id, text=None, **kwargs):
         sent.append({"chat_id": chat_id, "text": text, **kwargs})
 
-    return SimpleNamespace(
+    context = SimpleNamespace(
         user_data={"is_admin": is_admin},
         bot_data=bot_data if bot_data is not None else {},
         bot=SimpleNamespace(send_message=send_message, sent=sent),
     )
+    turbine_tech_assist.application.bot = context.bot
+    return context
+
+
+@pytest.fixture(autouse=True)
+def own_bot(monkeypatch):
+    monkeypatch.setattr(turbine_tech_assist, "application", SimpleNamespace(bot=None))
 
 
 def callbacks(edit):
@@ -93,14 +104,14 @@ def labels(edit):
 
 @pytest.mark.asyncio
 async def test_approve_admin_adds_and_messages_target(db):
-    update, calls = make_update("troubleshooter:admin:approve:9")
+    update, calls = make_update("turbine:admin:approve:9")
     context = make_context(bot_data={"pending_admin_requests": {9: "@new_bie"}})
 
     await users.button_admin_approve(update, context)
 
     assert ("admin_add", 9, "new_bie") in db
     assert ("request_remove", 9) in db
-    assert context.bot_data["troubleshooter_admins"] == {9: "@new_bie"}
+    assert context.bot_data["turbine_tech_assist_admins"] == {9: "@new_bie"}
     assert context.bot_data["pending_admin_requests"] == {}
     assert "Approved @new\\_bie" in calls["edits"][0]["text"]
     assert [s["chat_id"] for s in context.bot.sent] == [9]
@@ -111,7 +122,7 @@ async def test_approve_admin_without_pending_looks_up_name(db):
     async def get_chat(chat_id):
         return SimpleNamespace(username="looked_up", first_name="Lou")
 
-    update, _ = make_update("troubleshooter:admin:approve:9")
+    update, _ = make_update("turbine:admin:approve:9")
     context = make_context()
     context.bot.get_chat = get_chat
 
@@ -125,15 +136,15 @@ async def test_approve_admin_db_failure(monkeypatch):
     async def fake_add(user_id, username=None):
         raise RuntimeError("offline")
 
-    monkeypatch.setattr(users, "admin_add", fake_add)
-    update, calls = make_update("troubleshooter:admin:approve:9")
+    monkeypatch.setattr(user_actions, "admin_add", fake_add)
+    update, calls = make_update("turbine:admin:approve:9")
     context = make_context(bot_data={"pending_admin_requests": {9: "@newbie"}})
 
     with pytest.raises(RuntimeError, match="offline"):
         await users.button_admin_approve(update, context)
 
     assert calls["edits"] == []
-    assert "troubleshooter_admins" not in context.bot_data
+    assert "turbine_tech_assist_admins" not in context.bot_data
     assert context.bot.sent == []
 
 
@@ -154,7 +165,7 @@ async def test_approve_deny_reject_non_owner(db, handler):
 
 @pytest.mark.asyncio
 async def test_deny_admin_clears_request_and_tells_user(db):
-    update, calls = make_update("troubleshooter:admin:deny:9")
+    update, calls = make_update("turbine:admin:deny:9")
     context = make_context(bot_data={"pending_admin_requests": {9: "@newbie"}})
 
     await users.button_admin_deny(update, context)
@@ -198,8 +209,8 @@ def roles_context(codes=(), parts=(), pending=None, is_admin=True):
         bot_data={
             "codes": {c["code"]: c for c in codes},
             "parts": list(parts),
-            "troubleshooter_admins": {1: "@alice"},
-            "troubleshooter_approved": {1, 2},
+            "turbine_tech_assist_admins": {1: "@alice"},
+            "turbine_tech_assist_approved": {1, 2},
             "pending_access_requests": dict(pending or {}),
             "pending_admin_requests": {},
         },
@@ -213,7 +224,7 @@ async def test_users_list_shows_badges_and_stats(registered):
         {"code": "E2", "added_by": "@alice", "edits": []},
     ]
     parts = [{"part_no": "PN1", "added_by": "@bob", "edits": [{"by": "@alice"}]}]
-    update, calls = make_update("troubleshooter:user_list")
+    update, calls = make_update("turbine:user_list")
 
     await users.button_users_list(update, roles_context(codes, parts))
 
@@ -225,8 +236,8 @@ async def test_users_list_shows_badges_and_stats(registered):
     assert "✅ @bob · ➕1 ✏️1" in shown
     assert "🔒 ID 3" in shown
     assert "👑 @boss" in shown
-    assert "troubleshooter:user:2" in callbacks(edit)
-    assert "troubleshooter:export:users" not in callbacks(edit)
+    assert "turbine:user:2" in callbacks(edit)
+    assert "turbine:export:users" not in callbacks(edit)
 
 
 @pytest.mark.asyncio
@@ -236,7 +247,7 @@ async def test_users_list_sort_by_added(registered):
         {"part_no": "PN1", "added_by": "@bob"},
         {"part_no": "PN2", "added_by": "@bob"},
     ]
-    update, calls = make_update("troubleshooter:user_list:added:0")
+    update, calls = make_update("turbine:user_list:added:0")
 
     await users.button_users_list(update, roles_context(codes, parts))
 
@@ -256,17 +267,17 @@ async def test_users_list_pages_and_remembers_place(monkeypatch):
 
     monkeypatch.setattr(users, "users_get", fake_users_get)
     context = roles_context()
-    update, calls = make_update("troubleshooter:user_list:name:2")
+    update, calls = make_update("turbine:user_list:name:2")
 
     await users.button_users_list(update, context)
 
     edit = calls["edits"][0]
     assert "Page 3 of 3" in edit["text"]
-    user_buttons = [c for c in callbacks(edit) if c.startswith("troubleshooter:user:")]
+    user_buttons = [c for c in callbacks(edit) if c.startswith("turbine:user:")]
     assert len(user_buttons) == 5
-    assert "troubleshooter:user_list:name:1" in callbacks(edit)
+    assert "turbine:user_list:name:1" in callbacks(edit)
     assert context.user_data["user_list"] == ("name", 2)
-    assert users._users_back(context) == "troubleshooter:user_list:name:2"
+    assert users._users_back(context) == "turbine:user_list:name:2"
 
 
 @pytest.mark.asyncio
@@ -275,7 +286,7 @@ async def test_users_list_empty(monkeypatch):
         return []
 
     monkeypatch.setattr(users, "users_get", fake_users_get)
-    update, calls = make_update("troubleshooter:user_list")
+    update, calls = make_update("turbine:user_list")
 
     await users.button_users_list(update, roles_context())
 
@@ -285,16 +296,16 @@ async def test_users_list_empty(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("user_id,shown", [(OWNER, True), (OTHER, False)])
 async def test_users_list_pending_button_owner_only(registered, user_id, shown):
-    update, calls = make_update("troubleshooter:user_list", user_id=user_id)
+    update, calls = make_update("turbine:user_list", user_id=user_id)
 
     await users.button_users_list(update, roles_context(pending={3: "@new"}))
 
-    assert ("troubleshooter:pending" in callbacks(calls["edits"][0])) is shown
+    assert ("turbine:pending" in callbacks(calls["edits"][0])) is shown
 
 
 @pytest.mark.asyncio
 async def test_users_list_rejects_non_admin(registered):
-    update, calls = make_update("troubleshooter:user_list", user_id=OTHER)
+    update, calls = make_update("turbine:user_list", user_id=OTHER)
 
     await users.button_users_list(update, roles_context(is_admin=False))
 
@@ -316,14 +327,14 @@ async def test_users_list_rejects_non_admin(registered):
     ],
 )
 async def test_card_actions_follow_role(registered, user_id, actions):
-    update, calls = make_update(f"troubleshooter:user:{user_id}")
+    update, calls = make_update(f"turbine:user:{user_id}")
 
     await users.button_user_card(update, roles_context())
 
     shown = [
         c.split(":")[2]
         for c in callbacks(calls["edits"][0])
-        if c.startswith("troubleshooter:user_act:")
+        if c.startswith("turbine:user_act:")
     ]
     assert shown == actions
 
@@ -331,7 +342,7 @@ async def test_card_actions_follow_role(registered, user_id, actions):
 @pytest.mark.asyncio
 async def test_card_shows_details_but_no_actions_to_admin(registered):
     codes = [{"code": "E1", "added_by": "@bob", "edits": []}]
-    update, calls = make_update("troubleshooter:user:2", user_id=OTHER)
+    update, calls = make_update("turbine:user:2", user_id=OTHER)
 
     await users.button_user_card(update, roles_context(codes, pending={2: "@bob"}))
 
@@ -340,7 +351,7 @@ async def test_card_shows_details_but_no_actions_to_admin(registered):
     assert "Role: Approved user" in edit["text"]
     assert "Added: 1" in edit["text"]
     assert "Has asked for access" in edit["text"]
-    assert callbacks(edit) == ["troubleshooter:user_list:name:0"]
+    assert callbacks(edit) == ["turbine:user_list:name:0"]
 
 
 @pytest.mark.asyncio
@@ -349,7 +360,7 @@ async def test_card_escapes_names_and_links_by_id(monkeypatch):
         monkeypatch,
         [{"user_id": 2, "username": "Alex <Ford> & Co", "last_login": None}],
     )
-    update, calls = make_update("troubleshooter:user:2")
+    update, calls = make_update("turbine:user:2")
 
     await users.button_user_card(update, roles_context())
 
@@ -361,15 +372,15 @@ async def test_card_escapes_names_and_links_by_id(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_action_asks_for_confirmation_first(registered, db):
-    update, calls = make_update("troubleshooter:user_act:access_remove:2")
+    update, calls = make_update("turbine:user_act:access_remove:2")
 
     await users.button_user_action(update, roles_context())
 
     edit = calls["edits"][0]
     assert "Remove <b>@bob</b>'s access?" in edit["text"]
     assert callbacks(edit) == [
-        "troubleshooter:user_do:access_remove:2",
-        "troubleshooter:user:2",
+        "turbine:user_do:access_remove:2",
+        "turbine:user:2",
     ]
     assert db == []
 
@@ -377,7 +388,7 @@ async def test_action_asks_for_confirmation_first(registered, db):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("handler", ["button_user_action", "button_user_do"])
 async def test_actions_owner_only(registered, db, handler):
-    update, calls = make_update("troubleshooter:user_do:access_remove:2", OTHER)
+    update, calls = make_update("turbine:user_do:access_remove:2", OTHER)
     context = roles_context()
 
     await getattr(users, handler)(update, context)
@@ -385,32 +396,32 @@ async def test_actions_owner_only(registered, db, handler):
     assert db == []
     assert calls["edits"] == []
     assert "owner" in calls["answers"][0]
-    assert 2 in context.bot_data["troubleshooter_approved"]
+    assert 2 in context.bot_data["turbine_tech_assist_approved"]
 
 
 @pytest.mark.asyncio
 async def test_remove_access_locks_out_and_tells_user(registered, db, notes):
-    update, calls = make_update("troubleshooter:user_do:access_remove:2")
+    update, calls = make_update("turbine:user_do:access_remove:2")
     context = roles_context()
 
     await users.button_user_do(update, context)
 
     assert ("user_revoke", 2) in db
-    assert 2 not in context.bot_data["troubleshooter_approved"]
+    assert 2 not in context.bot_data["turbine_tech_assist_approved"]
     assert notes == [{"action": "access_revoked", "target_id": 2}]
     assert calls["edits"][0]["text"].startswith("✅ Access removed.")
 
 
 @pytest.mark.asyncio
 async def test_remove_access_from_admin_drops_admin_too(registered, db, notes):
-    update, _ = make_update("troubleshooter:user_do:access_remove:1")
+    update, _ = make_update("turbine:user_do:access_remove:1")
     context = roles_context()
 
     await users.button_user_do(update, context)
 
     assert ("admin_remove", 1) in db
-    assert 1 not in context.bot_data["troubleshooter_admins"]
-    assert 1 not in context.bot_data["troubleshooter_approved"]
+    assert 1 not in context.bot_data["turbine_tech_assist_admins"]
+    assert 1 not in context.bot_data["turbine_tech_assist_approved"]
 
 
 @pytest.mark.asyncio
@@ -422,14 +433,14 @@ async def test_remove_admin_keeps_access(
         db.append(("admin_remove", user_id))
         return removed
 
-    monkeypatch.setattr(users, "admin_remove", fake_remove)
-    update, calls = make_update("troubleshooter:user_do:admin_remove:1")
+    monkeypatch.setattr(user_actions, "admin_remove", fake_remove)
+    update, calls = make_update("turbine:user_do:admin_remove:1")
     context = roles_context()
 
     await users.button_user_do(update, context)
 
-    assert 1 not in context.bot_data["troubleshooter_admins"]
-    assert 1 in context.bot_data["troubleshooter_approved"]
+    assert 1 not in context.bot_data["turbine_tech_assist_admins"]
+    assert 1 in context.bot_data["turbine_tech_assist_approved"]
     assert ("user_approve", 1) in db
     assert (notes == [{"action": "admin_revoked", "target_id": 1}]) is notified
     assert "Role: Approved user" in calls["edits"][0]["text"]
@@ -437,33 +448,33 @@ async def test_remove_admin_keeps_access(
 
 @pytest.mark.asyncio
 async def test_make_admin_from_card(registered, db):
-    update, calls = make_update("troubleshooter:user_do:admin_add:2")
+    update, calls = make_update("turbine:user_do:admin_add:2")
     context = roles_context()
 
     await users.button_user_do(update, context)
 
     assert ("admin_add", 2, "bob") in db
-    assert context.bot_data["troubleshooter_admins"][2] == "@bob"
+    assert context.bot_data["turbine_tech_assist_admins"][2] == "@bob"
     assert [s["chat_id"] for s in context.bot.sent] == [2]
     assert "Role: Admin" in calls["edits"][0]["text"]
 
 
 @pytest.mark.asyncio
 async def test_give_access_from_card_clears_request(registered, db):
-    update, _ = make_update("troubleshooter:user_do:access_add:3")
+    update, _ = make_update("turbine:user_do:access_add:3")
     context = roles_context(pending={3: "@new"})
 
     await users.button_user_do(update, context)
 
     assert ("user_approve", 3) in db
     assert ("request_remove", 3) in db
-    assert 3 in context.bot_data["troubleshooter_approved"]
+    assert 3 in context.bot_data["turbine_tech_assist_approved"]
     assert context.bot_data["pending_access_requests"] == {}
 
 
 @pytest.mark.asyncio
 async def test_stale_action_does_nothing(registered, db):
-    update, calls = make_update("troubleshooter:user_do:admin_add:1")
+    update, calls = make_update("turbine:user_do:admin_add:1")
 
     await users.button_user_do(update, roles_context())
 
@@ -478,7 +489,7 @@ async def test_stale_action_does_nothing(registered, db):
 async def test_pending_screen_lists_requests(registered):
     context = roles_context(pending={3: "@new"})
     context.bot_data["pending_admin_requests"] = {2: "@bob"}
-    update, calls = make_update("troubleshooter:pending")
+    update, calls = make_update("turbine:pending")
 
     await changes.button_pending(update, context)
 
@@ -486,17 +497,17 @@ async def test_pending_screen_lists_requests(registered):
     assert "@new wants access" in edit["text"]
     assert "@bob wants admin" in edit["text"]
     assert callbacks(edit) == [
-        "troubleshooter:access:approve:3:p",
-        "troubleshooter:access:deny:3:p",
-        "troubleshooter:admin:approve:2:p",
-        "troubleshooter:admin:deny:2:p",
-        "troubleshooter:admin_menu",
+        "turbine:access:approve:3:p",
+        "turbine:access:deny:3:p",
+        "turbine:admin:approve:2:p",
+        "turbine:admin:deny:2:p",
+        "turbine:admin_panel",
     ]
 
 
 @pytest.mark.asyncio
 async def test_pending_screen_owner_only(registered):
-    update, calls = make_update("troubleshooter:pending", user_id=OTHER)
+    update, calls = make_update("turbine:pending", user_id=OTHER)
 
     await changes.button_pending(update, roles_context(pending={3: "@new"}))
 
@@ -507,7 +518,7 @@ async def test_pending_screen_owner_only(registered):
 @pytest.mark.asyncio
 async def test_approve_from_pending_returns_to_pending(registered, db):
     context = roles_context(pending={3: "@new"})
-    update, calls = make_update("troubleshooter:access:approve:3:p")
+    update, calls = make_update("turbine:access:approve:3:p")
 
     await users.button_access_approve(update, context)
 
@@ -520,7 +531,7 @@ async def test_approve_from_pending_returns_to_pending(registered, db):
 @pytest.mark.asyncio
 async def test_deny_from_pending_returns_to_pending(registered, db):
     context = roles_context(pending={3: "@new"})
-    update, calls = make_update("troubleshooter:access:deny:3:p")
+    update, calls = make_update("turbine:access:deny:3:p")
 
     await users.button_access_deny(update, context)
 
@@ -533,15 +544,15 @@ async def test_deny_from_pending_returns_to_pending(registered, db):
 @pytest.mark.asyncio
 async def test_pending_screen_pages(registered):
     context = roles_context(pending={i: f"@p{i}" for i in range(100, 125)})
-    update, calls = make_update("troubleshooter:pending:2")
+    update, calls = make_update("turbine:pending:2")
 
     await changes.button_pending(update, context)
 
     edit = calls["edits"][0]
     approves = [c for c in callbacks(edit) if ":approve:" in c]
-    assert approves == [f"troubleshooter:access:approve:{i}:p" for i in range(120, 125)]
+    assert approves == [f"turbine:access:approve:{i}:p" for i in range(120, 125)]
     assert "Page 3 of 3" in edit["text"]
-    assert "troubleshooter:pending:1" in callbacks(edit)
+    assert "turbine:pending:1" in callbacks(edit)
     assert context.user_data["pending_page"] == 2
 
 
@@ -549,7 +560,7 @@ async def test_pending_screen_pages(registered):
 async def test_approve_from_pending_stays_on_page(registered, db):
     context = roles_context(pending={i: f"@p{i}" for i in range(100, 125)})
     context.user_data["pending_page"] = 1
-    update, calls = make_update("troubleshooter:access:approve:110:p")
+    update, calls = make_update("turbine:access:approve:110:p")
 
     await users.button_access_approve(update, context)
 
@@ -559,12 +570,12 @@ async def test_approve_from_pending_stays_on_page(registered, db):
 @pytest.mark.asyncio
 async def test_search_prompt_waits_for_text(registered):
     context = roles_context()
-    update, calls = make_update("troubleshooter:user_search")
+    update, calls = make_update("turbine:user_search")
     update.callback_query.message = SimpleNamespace(message_id=77)
 
     await users.button_user_search(update, context)
 
-    assert context.user_data["state"] == "troubleshooter:user_search"
+    assert context.user_data["state"] == "turbine:user_search"
     assert context.user_data["last_msg_id"] == 77
     assert "Find a User" in calls["edits"][0]["text"]
 
@@ -580,15 +591,15 @@ def text_update(user_id=OWNER):
 @pytest.mark.parametrize(
     "search,found",
     [
-        ("BO", ["troubleshooter:user:2", f"troubleshooter:user:{OWNER}"]),
-        ("@alice", ["troubleshooter:user:1"]),
-        ("3", ["troubleshooter:user:3"]),
+        ("BO", ["turbine:user:2", f"turbine:user:{OWNER}"]),
+        ("@alice", ["turbine:user:1"]),
+        ("3", ["turbine:user:3"]),
         ("zzz", []),
     ],
 )
 async def test_search_filters_list(registered, search, found):
     context = roles_context()
-    context.user_data.update(state="troubleshooter:user_search", last_msg_id=77)
+    context.user_data.update(state="turbine:user_search", last_msg_id=77)
     edits = []
 
     async def edit_message_text(**kwargs):
@@ -601,7 +612,7 @@ async def test_search_filters_list(registered, search, found):
     edit = edits[0]
     assert edit["message_id"] == 77
     assert context.user_data["state"] is None
-    shown = [c for c in callbacks(edit) if c.startswith("troubleshooter:user:")]
+    shown = [c for c in callbacks(edit) if c.startswith("turbine:user:")]
     assert shown == found
     assert "✖️ Clear search" in labels(edit)
     if not found:
@@ -613,14 +624,14 @@ async def test_search_kept_while_paging_and_cleared_from_panel(registered):
     context = roles_context()
     context.user_data["user_search"] = "bob"
 
-    update, calls = make_update("troubleshooter:user_list:login:0")
+    update, calls = make_update("turbine:user_list:login:0")
     await users.button_users_list(update, context)
     paged = [c for c in callbacks(calls["edits"][0]) if ":user:" in c]
 
-    update, calls = make_update("troubleshooter:user_list")
+    update, calls = make_update("turbine:user_list")
     await users.button_users_list(update, context)
     fresh = [c for c in callbacks(calls["edits"][0]) if ":user:" in c]
 
-    assert paged == ["troubleshooter:user:2"]
+    assert paged == ["turbine:user:2"]
     assert len(fresh) == 4
     assert "user_search" not in context.user_data

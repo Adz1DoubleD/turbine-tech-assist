@@ -3,11 +3,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import turbine_troubleshooter
-import turbine_troubleshooter.db as db
-from turbine_troubleshooter.blocks import user
-from turbine_troubleshooter.blocks.admin import users as admin_users
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist
+import turbine_tech_assist.db as db
+from turbine_tech_assist.actions import users as user_actions
+from turbine_tech_assist.blocks import user
+from turbine_tech_assist.blocks.admin import users as admin_users
+from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 999
 STRANGER = 123
@@ -21,21 +22,25 @@ def owner(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_db_requests(monkeypatch):
     saved = AsyncMock()
-    monkeypatch.setattr(user, "request_add", saved)
-    monkeypatch.setattr(admin_users, "request_remove", AsyncMock())
+    monkeypatch.setattr(user_actions, "request_add", saved)
+    monkeypatch.setattr(turbine_tech_assist, "application", SimpleNamespace(bot=None))
+    monkeypatch.setattr(user_actions, "request_remove", AsyncMock())
     return saved
 
 
 def make_context(approved=()):
-    return SimpleNamespace(
+    context = SimpleNamespace(
         user_data={},
         bot_data={
-            "is_troubleshooter": True,
-            "troubleshooter_admins": {},
-            "troubleshooter_approved": set(approved),
+            "is_turbine_tech_assist": True,
+            "turbine_tech_assist_admins": {},
+            "turbine_tech_assist_approved": set(approved),
         },
         bot=SimpleNamespace(send_message=AsyncMock()),
     )
+    if turbine_tech_assist.application is not None:
+        turbine_tech_assist.application.bot = context.bot
+    return context
 
 
 def make_query(data, user_id=STRANGER):
@@ -54,37 +59,35 @@ def callbacks(markup):
 
 @pytest.mark.asyncio
 async def test_start_shows_request_access_to_unapproved_user(monkeypatch):
-    monkeypatch.setattr(
-        turbine_troubleshooter, "user_add", AsyncMock(return_value=False)
-    )
+    monkeypatch.setattr(turbine_tech_assist, "register", AsyncMock())
     block = AsyncMock()
-    monkeypatch.setattr(turbine_troubleshooter, "handle_block", block)
+    monkeypatch.setattr(turbine_tech_assist, "handle_block", block)
     message = SimpleNamespace(delete=AsyncMock(), reply_text=AsyncMock())
     update = SimpleNamespace(
         message=message,
         effective_user=SimpleNamespace(id=STRANGER, username="someone"),
     )
 
-    await turbine_troubleshooter._command_handler(update, make_context())
+    await turbine_tech_assist._command_handler(update, make_context())
 
     block.assert_not_awaited()
     text = message.reply_text.await_args.args[0]
     assert "Access is by approval" in text
     markup = message.reply_text.await_args.kwargs["reply_markup"]
-    assert callbacks(markup) == ["troubleshooter:access_request"]
+    assert callbacks(markup) == ["turbine:access_request"]
 
 
 @pytest.mark.parametrize(
     "data",
-    ["troubleshooter:torque", "troubleshooter:code_search", "troubleshooter:home"],
+    ["turbine:torque", "turbine:code_search", "turbine:home"],
 )
 @pytest.mark.asyncio
 async def test_unapproved_user_buttons_show_lock_screen(monkeypatch, data):
     handled = AsyncMock()
-    monkeypatch.setattr(turbine_troubleshooter, "handle_button", handled)
+    monkeypatch.setattr(turbine_tech_assist, "handle_button", handled)
     update, query = make_query(data)
 
-    await turbine_troubleshooter._callback_handler(update, make_context())
+    await turbine_tech_assist._callback_handler(update, make_context())
 
     handled.assert_not_awaited()
     assert "Access is by approval" in query.edit_message_text.await_args.args[0]
@@ -95,10 +98,10 @@ async def test_unapproved_user_buttons_show_lock_screen(monkeypatch, data):
 async def test_approved_user_and_owner_get_through(monkeypatch, approved, owner_id):
     monkeypatch.setattr(SETTINGS, "owner_id", str(owner_id))
     handled = AsyncMock()
-    monkeypatch.setattr(turbine_troubleshooter, "handle_button", handled)
-    update, _ = make_query("troubleshooter:code_search")
+    monkeypatch.setattr(turbine_tech_assist, "handle_button", handled)
+    update, _ = make_query("turbine:code_search")
 
-    await turbine_troubleshooter._callback_handler(update, make_context(approved))
+    await turbine_tech_assist._callback_handler(update, make_context(approved))
 
     handled.assert_awaited_once()
 
@@ -106,10 +109,10 @@ async def test_approved_user_and_owner_get_through(monkeypatch, approved, owner_
 @pytest.mark.asyncio
 async def test_unapproved_user_can_request_access(monkeypatch):
     handled = AsyncMock()
-    monkeypatch.setattr(turbine_troubleshooter, "handle_button", handled)
-    update, _ = make_query("troubleshooter:access_request")
+    monkeypatch.setattr(turbine_tech_assist, "handle_button", handled)
+    update, _ = make_query("turbine:access_request")
 
-    await turbine_troubleshooter._callback_handler(update, make_context())
+    await turbine_tech_assist._callback_handler(update, make_context())
 
     handled.assert_awaited_once()
 
@@ -117,10 +120,10 @@ async def test_unapproved_user_can_request_access(monkeypatch):
 @pytest.mark.asyncio
 async def test_unapproved_user_text_is_ignored(monkeypatch):
     handled = AsyncMock()
-    monkeypatch.setattr(turbine_troubleshooter, "handle_text_input", handled)
+    monkeypatch.setattr(turbine_tech_assist, "handle_text_input", handled)
     update = SimpleNamespace(effective_user=SimpleNamespace(id=STRANGER))
 
-    await turbine_troubleshooter._text_handler(update, make_context())
+    await turbine_tech_assist._text_handler(update, make_context())
 
     handled.assert_not_awaited()
 
@@ -128,7 +131,7 @@ async def test_unapproved_user_text_is_ignored(monkeypatch):
 @pytest.mark.asyncio
 async def test_request_access_notifies_owner_once(no_db_requests):
     context = make_context()
-    update, query = make_query("troubleshooter:access_request")
+    update, query = make_query("turbine:access_request")
 
     await user.button_request_access(update, context)
     await user.button_request_access(update, context)
@@ -139,8 +142,8 @@ async def test_request_access_notifies_owner_once(no_db_requests):
     sent = context.bot.send_message.await_args.kwargs
     assert "Access Request" in sent["text"]
     assert callbacks(sent["reply_markup"]) == [
-        f"troubleshooter:access:deny:{STRANGER}",
-        f"troubleshooter:access:approve:{STRANGER}",
+        f"turbine:access:deny:{STRANGER}",
+        f"turbine:access:approve:{STRANGER}",
     ]
     assert "already waiting" in query.answer.await_args.args[0]
 
@@ -148,17 +151,15 @@ async def test_request_access_notifies_owner_once(no_db_requests):
 @pytest.mark.asyncio
 async def test_owner_approval_grants_access(monkeypatch):
     approve = AsyncMock(return_value=True)
-    monkeypatch.setattr(admin_users, "user_approve", approve)
+    monkeypatch.setattr(user_actions, "user_approve", approve)
     context = make_context()
     context.bot_data["pending_access_requests"] = {STRANGER: "@someone"}
-    update, query = make_query(
-        f"troubleshooter:access:approve:{STRANGER}", user_id=OWNER
-    )
+    update, query = make_query(f"turbine:access:approve:{STRANGER}", user_id=OWNER)
 
     await admin_users.button_access_approve(update, context)
 
     approve.assert_awaited_once_with(STRANGER)
-    assert STRANGER in context.bot_data["troubleshooter_approved"]
+    assert STRANGER in context.bot_data["turbine_tech_assist_approved"]
     assert context.bot.send_message.await_args.args[0] == STRANGER
     assert "access" in query.edit_message_text.await_args.args[0]
 
@@ -167,25 +168,23 @@ async def test_owner_approval_grants_access(monkeypatch):
 @pytest.mark.asyncio
 async def test_only_owner_can_decide_access(monkeypatch, handler):
     approve = AsyncMock()
-    monkeypatch.setattr(admin_users, "user_approve", approve)
+    monkeypatch.setattr(user_actions, "user_approve", approve)
     context = make_context()
-    update, query = make_query(
-        f"troubleshooter:access:approve:{STRANGER}", user_id=STRANGER
-    )
+    update, query = make_query(f"turbine:access:approve:{STRANGER}", user_id=STRANGER)
 
     await getattr(admin_users, handler)(update, context)
 
     approve.assert_not_awaited()
     query.edit_message_text.assert_not_awaited()
-    assert STRANGER not in context.bot_data["troubleshooter_approved"]
+    assert STRANGER not in context.bot_data["turbine_tech_assist_approved"]
 
 
 @pytest.mark.asyncio
 async def test_owner_denial_tells_user(monkeypatch):
     approve = AsyncMock()
-    monkeypatch.setattr(admin_users, "user_approve", approve)
+    monkeypatch.setattr(user_actions, "user_approve", approve)
     context = make_context()
-    update, _ = make_query(f"troubleshooter:access:deny:{STRANGER}", user_id=OWNER)
+    update, _ = make_query(f"turbine:access:deny:{STRANGER}", user_id=OWNER)
 
     await admin_users.button_access_deny(update, context)
 
@@ -203,58 +202,12 @@ async def test_startup_loads_approved_users(monkeypatch, make_cursor, patch_sess
     patch_session(db, cur)
     app = SimpleNamespace(bot_data={})
 
-    await db.init_troubleshooter_db(app)
+    await db.init_turbine_tech_assist_db(app)
 
     sql = [c.args[0] for c in cur.execute.call_args_list]
     assert "SELECT user_id FROM users WHERE is_approved = 1 OR is_admin = 1" in sql
     assert not any("ALTER TABLE" in s for s in sql)
-    assert app.bot_data["troubleshooter_approved"] == {5, 6}
-
-
-@pytest.mark.asyncio
-async def test_startup_adds_the_stock_number_to_an_older_parts_table(
-    monkeypatch, make_cursor, patch_session
-):
-    monkeypatch.setattr(SETTINGS.content, "IO_BOARDS", {})
-    cur = make_cursor(
-        fetchone=[{"t": "codes"}, {"t": "users"}, {"t": "parts"}, None],
-        fetchall=[[], [], [], []],
-    )
-    patch_session(db, cur)
-    app = SimpleNamespace(bot_data={})
-
-    await db.init_troubleshooter_db(app)
-
-    sql = [c.args[0] for c in cur.execute.call_args_list]
-    assert any("ALTER TABLE parts ADD COLUMN stock_no" in s for s in sql)
-
-
-@pytest.mark.asyncio
-async def test_startup_merges_parts_listed_in_several_sections(
-    monkeypatch, make_cursor, patch_session
-):
-    monkeypatch.setattr(SETTINGS.content, "IO_BOARDS", {})
-    cur = make_cursor(
-        fetchone=[
-            {"t": "codes"},
-            {"t": "users"},
-            {"t": "parts"},
-            {"t": "stock_no"},
-            {"t": "section"},
-        ],
-        fetchall=[[], [], [], []],
-    )
-    patch_session(db, cur)
-
-    await db.init_troubleshooter_db(SimpleNamespace(bot_data={}))
-
-    sql = [c.args[0] for c in cur.execute.call_args_list]
-    keep = next(i for i, s in enumerate(sql) if "SET p.stock_no" in s)
-    drop = next(i for i, s in enumerate(sql) if s.startswith("DELETE p FROM parts"))
-    alter = next(i for i, s in enumerate(sql) if "DROP COLUMN section" in s)
-    assert keep < drop < alter
-    assert "ADD COLUMN location" in sql[alter]
-    assert "ADD UNIQUE KEY part_no" in sql[alter]
+    assert app.bot_data["turbine_tech_assist_approved"] == {5, 6}
 
 
 @pytest.mark.asyncio
@@ -280,7 +233,7 @@ async def test_startup_loads_saved_requests(monkeypatch, make_cursor, patch_sess
     patch_session(db, cur)
     app = SimpleNamespace(bot_data={})
 
-    await db.init_troubleshooter_db(app)
+    await db.init_turbine_tech_assist_db(app)
 
     assert app.bot_data["pending_access_requests"] == {5: "@five"}
     assert app.bot_data["pending_admin_requests"] == {6: "6"}
@@ -292,7 +245,7 @@ async def test_requests_table_created_when_missing(make_cursor, patch_session):
     cur = make_cursor()
     patch_session(db, cur)
 
-    await db.init_troubleshooter_db(SimpleNamespace(bot_data={}))
+    await db.init_turbine_tech_assist_db(SimpleNamespace(bot_data={}))
 
     assert any("CREATE TABLE requests" in c[0] for c in cur.calls)
 
@@ -330,9 +283,9 @@ async def test_request_add_and_remove(make_cursor, patch_session):
 @pytest.mark.asyncio
 async def test_request_still_sent_when_db_save_fails(monkeypatch, no_db_requests):
     no_db_requests.side_effect = RuntimeError("offline")
-    monkeypatch.setattr(user.sentry_sdk, "capture_exception", lambda e: None)
+    monkeypatch.setattr(user_actions.sentry_sdk, "capture_exception", lambda e: None)
     context = make_context()
-    update, _ = make_query("troubleshooter:access_request")
+    update, _ = make_query("turbine:access_request")
 
     await user.button_request_access(update, context)
 
@@ -343,12 +296,12 @@ async def test_request_still_sent_when_db_save_fails(monkeypatch, no_db_requests
 @pytest.mark.asyncio
 async def test_revoked_user_is_locked_out_straight_away(monkeypatch):
     handled = AsyncMock()
-    monkeypatch.setattr(turbine_troubleshooter, "handle_button", handled)
+    monkeypatch.setattr(turbine_tech_assist, "handle_button", handled)
     context = make_context(approved={STRANGER})
-    context.bot_data["troubleshooter_approved"].discard(STRANGER)
-    update, query = make_query("troubleshooter:code_search")
+    context.bot_data["turbine_tech_assist_approved"].discard(STRANGER)
+    update, query = make_query("turbine:code_search")
 
-    await turbine_troubleshooter._callback_handler(update, context)
+    await turbine_tech_assist._callback_handler(update, context)
 
     handled.assert_not_awaited()
     assert "Access is by approval" in query.edit_message_text.await_args.args[0]
@@ -357,7 +310,7 @@ async def test_revoked_user_is_locked_out_straight_away(monkeypatch):
 @pytest.mark.parametrize("rowcount, expected", [(1, True), (0, False)])
 @pytest.mark.asyncio
 async def test_user_revoke(make_cursor, patch_session, rowcount, expected):
-    import turbine_troubleshooter.db as ts
+    import turbine_tech_assist.db as ts
 
     cur = make_cursor(rowcount=rowcount)
     patch_session(ts, cur)
@@ -371,36 +324,36 @@ async def test_user_revoke(make_cursor, patch_session, rowcount, expected):
 
 @pytest.mark.asyncio
 async def test_approved_user_is_welcomed_with_an_open_button(monkeypatch):
-    monkeypatch.setattr(admin_users, "user_approve", AsyncMock())
+    monkeypatch.setattr(user_actions, "user_approve", AsyncMock())
     monkeypatch.setattr(SETTINGS, "name", "Site_1")
     context = make_context()
 
-    await admin_users._grant_access(context, STRANGER)
+    await user_actions.grant_access(context.bot_data, STRANGER)
 
     sent = context.bot.send_message.await_args
     assert sent.args[0] == STRANGER
     assert sent.args[1].startswith(
         r"✅ *You're in!* You now have access to the Site\_1 Bot."
     )
-    assert "💬 Feedback" in sent.args[1] and "👤 User Menu" in sent.args[1]
+    assert "💬 Feedback" in sent.args[1] and "👤 Settings" in sent.args[1]
     assert sent.kwargs["parse_mode"] == "Markdown"
-    assert callbacks(sent.kwargs["reply_markup"]) == ["troubleshooter:home", "cancel"]
+    assert callbacks(sent.kwargs["reply_markup"]) == ["turbine:home", "cancel"]
 
 
 @pytest.mark.asyncio
 async def test_new_admin_is_told_what_they_can_do(monkeypatch):
-    monkeypatch.setattr(admin_users, "admin_add", AsyncMock())
+    monkeypatch.setattr(user_actions, "admin_add", AsyncMock())
     context = make_context()
 
-    await admin_users._grant_admin(context, STRANGER, "@someone")
+    await user_actions.grant_admin(context.bot_data, STRANGER, "@someone")
 
     sent = context.bot.send_message.await_args
     assert sent.args[1].startswith("🛡️ *You're now an admin*")
-    assert "menu pages, including photos and PDFs" in sent.args[1]
+    assert "content pages, including photos and PDFs" in sent.args[1]
     assert "Deletes need the owner's OK first." in sent.args[1]
     assert sent.kwargs["parse_mode"] == "Markdown"
     assert callbacks(sent.kwargs["reply_markup"]) == [
-        "troubleshooter:admin_menu",
+        "turbine:admin_panel",
         "cancel",
     ]
 
@@ -410,6 +363,6 @@ async def test_declines_stay_plain_text(monkeypatch):
     context = make_context()
     context.bot_data["pending_access_requests"] = {STRANGER: "@some_one"}
 
-    await admin_users._deny_request(context, STRANGER, "access")
+    await user_actions.decide_request(context.bot_data, "access", False, STRANGER)
 
     assert context.bot.send_message.await_args.kwargs["parse_mode"] is None

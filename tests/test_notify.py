@@ -3,9 +3,9 @@ from types import SimpleNamespace
 import pytest
 from telegram.error import Forbidden, RetryAfter
 
-import turbine_troubleshooter as tb
-import turbine_troubleshooter.notify as notify
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist as tb
+import turbine_tech_assist.notify as notify
+from turbine_tech_assist.settings import SETTINGS
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ async def test_broadcast_counts_success_and_blocked(sent, users):
         ]
     )
 
-    ok, blocked, names = await notify.send_notification_troubleshooter(
+    ok, blocked, names = await notify.send_notification_turbine_tech_assist(
         action="broadcast", message="hello"
     )
 
@@ -75,7 +75,7 @@ async def test_unapproved_users_get_no_notifications(sent, users, action):
         ]
     )
 
-    await notify.send_notification_troubleshooter(
+    await notify.send_notification_turbine_tech_assist(
         action=action, message="hello", code="E1", advice="secret advice"
     )
 
@@ -87,7 +87,7 @@ async def test_unapproved_users_get_no_notifications(sent, users, action):
 async def test_broadcast_does_not_hit_alerts(sent, users):
     users([{"user_id": 1, "username": "alice"}])
 
-    await notify.send_notification_troubleshooter(action="broadcast", message="hi")
+    await notify.send_notification_turbine_tech_assist(action="broadcast", message="hi")
 
     assert SETTINGS.alerts_chat_id not in sent
 
@@ -96,7 +96,7 @@ async def test_broadcast_does_not_hit_alerts(sent, users):
 async def test_broadcast_db_error_returns_zeros(sent, users):
     users(error=RuntimeError("db down"))
 
-    assert await notify.send_notification_troubleshooter(
+    assert await notify.send_notification_turbine_tech_assist(
         action="broadcast", message="hi"
     ) == (0, 0, [])
     assert sent == []
@@ -107,7 +107,7 @@ async def test_new_user_only_sends_to_alerts(sent, users):
     users([{"user_id": 1, "username": "alice"}])
     newbie = SimpleNamespace(id=99, username="newbie", full_name="New Bie")
 
-    result = await notify.send_notification_troubleshooter(newbie)
+    result = await notify.send_notification_turbine_tech_assist(newbie)
 
     assert sent == [SETTINGS.alerts_chat_id]
     assert result == (0, 0, [])
@@ -123,7 +123,7 @@ async def test_code_change_skips_editor_and_hits_alerts(sent, users):
     )
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    ok, blocked, names = await notify.send_notification_troubleshooter(
+    ok, blocked, names = await notify.send_notification_turbine_tech_assist(
         editor, "code_added", "E101", "Check fuse", "Fuse 5A"
     )
 
@@ -147,7 +147,7 @@ async def test_deleted_code_broadcasts_without_advice(sent, users, monkeypatch):
     )
 
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
-    ok, _, _ = await notify.send_notification_troubleshooter(
+    ok, _, _ = await notify.send_notification_turbine_tech_assist(
         editor, "code_deleted", "E101"
     )
 
@@ -162,7 +162,7 @@ async def test_deleted_code_broadcasts_without_advice(sent, users, monkeypatch):
 async def test_other_errors_not_counted_as_blocked(sent, users):
     users([{"user_id": 3, "username": "dave"}])
 
-    assert await notify.send_notification_troubleshooter(
+    assert await notify.send_notification_turbine_tech_assist(
         action="broadcast", message="hi"
     ) == (0, 0, [])
 
@@ -189,7 +189,7 @@ async def test_retry_after_retries_once_then_succeeds(users, monkeypatch):
     )
     monkeypatch.setattr(notify.asyncio, "sleep", record_sleep)
 
-    ok, blocked, names = await notify.send_notification_troubleshooter(
+    ok, blocked, names = await notify.send_notification_turbine_tech_assist(
         action="broadcast", message="hi"
     )
 
@@ -215,7 +215,7 @@ async def test_retry_after_twice_gives_up_without_counting_blocked(users, monkey
     )
     monkeypatch.setattr(notify.asyncio, "sleep", _nosleep)
 
-    assert await notify.send_notification_troubleshooter(
+    assert await notify.send_notification_turbine_tech_assist(
         action="broadcast", message="hi"
     ) == (0, 0, [])
 
@@ -236,7 +236,7 @@ async def test_code_text_is_markdown_escaped(users, monkeypatch):
     )
 
     editor = SimpleNamespace(id=5, username="ed_itor", full_name="Ed Itor")
-    await notify.send_notification_troubleshooter(
+    await notify.send_notification_turbine_tech_assist(
         editor, "code_added", "E_1", "Check *fuse*", "PN_123"
     )
 
@@ -250,7 +250,7 @@ async def test_code_text_is_markdown_escaped(users, monkeypatch):
 async def test_admin_revoked_only_messages_target(sent, users):
     users([{"user_id": 1, "username": "alice"}])
 
-    result = await notify.send_notification_troubleshooter(
+    result = await notify.send_notification_turbine_tech_assist(
         action="admin_revoked", target_id=7
     )
 
@@ -262,7 +262,7 @@ async def test_admin_revoked_only_messages_target(sent, users):
 async def test_admin_revoked_target_blocked_does_not_raise(sent, users):
     users([])
 
-    result = await notify.send_notification_troubleshooter(
+    result = await notify.send_notification_turbine_tech_assist(
         action="admin_revoked", target_id=2
     )
 
@@ -279,7 +279,7 @@ async def test_broadcast_admins_only(sent, users):
         ]
     )
 
-    ok, _, names = await notify.send_notification_troubleshooter(
+    ok, _, names = await notify.send_notification_turbine_tech_assist(
         action="broadcast", message="hi", audience="admins"
     )
 
@@ -296,7 +296,7 @@ async def test_broadcast_single_user(sent, users):
         ]
     )
 
-    ok, _, names = await notify.send_notification_troubleshooter(
+    ok, _, names = await notify.send_notification_turbine_tech_assist(
         action="broadcast", message="hi", audience=4
     )
 
@@ -308,8 +308,8 @@ async def test_broadcast_single_user(sent, users):
 @pytest.mark.parametrize(
     "audience,header",
     [
-        ("all", "Acme Troubleshooter Update"),
-        ("admins", "Acme Troubleshooter Admin Update"),
+        ("all", "Acme Turbine Tech Assist Update"),
+        ("admins", "Acme Turbine Tech Assist Admin Update"),
     ],
 )
 async def test_broadcast_header(users, monkeypatch, audience, header):
@@ -326,7 +326,7 @@ async def test_broadcast_header(users, monkeypatch, audience, header):
         SimpleNamespace(bot=SimpleNamespace(send_message=capture_send)),
     )
 
-    await notify.send_notification_troubleshooter(
+    await notify.send_notification_turbine_tech_assist(
         action="broadcast", message="hello_world", audience=audience
     )
 
@@ -339,7 +339,7 @@ async def test_bot_not_running_returns_zeros(users, monkeypatch):
     users([{"user_id": 1, "username": "alice", "is_admin": 0}])
     monkeypatch.setattr(tb, "application", None)
 
-    assert await notify.send_notification_troubleshooter(
+    assert await notify.send_notification_turbine_tech_assist(
         action="broadcast", message="hi"
     ) == (0, 0, [])
 
@@ -364,7 +364,7 @@ async def test_code_change_notify_setting(
     )
 
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
-    await notify.send_notification_troubleshooter(editor, action, "E101")
+    await notify.send_notification_turbine_tech_assist(editor, action, "E101")
 
     assert sent[0] == SETTINGS.alerts_chat_id
     assert sent[1:] == expected_users
@@ -380,11 +380,11 @@ async def test_opted_out_users_skip_code_changes_but_get_broadcasts(sent, users)
     )
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    await notify.send_notification_troubleshooter(editor, "code_added", "E101")
+    await notify.send_notification_turbine_tech_assist(editor, "code_added", "E101")
     assert sent[1:] == [1]
 
     sent.clear()
-    await notify.send_notification_troubleshooter(action="broadcast", message="hi")
+    await notify.send_notification_turbine_tech_assist(action="broadcast", message="hi")
     assert sent == [1, 4]
 
 
@@ -409,7 +409,7 @@ async def test_opted_out_admin_still_skipped_when_admins_only(sent, users, monke
     monkeypatch.setitem(SETTINGS.notify_settings, "notify_added", 0)
 
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
-    await notify.send_notification_troubleshooter(editor, "code_added", "E101")
+    await notify.send_notification_turbine_tech_assist(editor, "code_added", "E101")
 
     assert sent[1:] == [4]
 
@@ -429,7 +429,7 @@ async def test_broadcast_has_close_button(users, monkeypatch):
         SimpleNamespace(bot=SimpleNamespace(send_message=capture_send)),
     )
 
-    await notify.send_notification_troubleshooter(action="broadcast", message="hi")
+    await notify.send_notification_turbine_tech_assist(action="broadcast", message="hi")
 
     button = markups[0].inline_keyboard[0][0]
     assert button.callback_data == "cancel"
@@ -448,7 +448,7 @@ async def test_part_change_alerts_and_users(sent, users, monkeypatch, action):
     )
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    ok, _, names = await notify.send_notification_troubleshooter(
+    ok, _, names = await notify.send_notification_turbine_tech_assist(
         editor, action, "PN123", "New pump"
     )
 
@@ -467,7 +467,7 @@ async def test_part_change_setting_off_admins_only(sent, users, monkeypatch):
     monkeypatch.setitem(SETTINGS.notify_settings, "notify_added", 0)
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    await notify.send_notification_troubleshooter(
+    await notify.send_notification_turbine_tech_assist(
         editor, "part_added", "PN123", "New pump"
     )
 
@@ -477,7 +477,7 @@ async def test_part_change_setting_off_admins_only(sent, users, monkeypatch):
 @pytest.mark.asyncio
 async def test_unknown_action_raises(sent, users):
     with pytest.raises(ValueError):
-        await notify.send_notification_troubleshooter(action="nope")
+        await notify.send_notification_turbine_tech_assist(action="nope")
 
 
 @pytest.mark.asyncio
@@ -495,13 +495,15 @@ async def test_code_alert_users_get_toggle_but_alerts_chat_does_not(users, monke
     )
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    await notify.send_notification_troubleshooter(editor, "part_added", "PN1", "Pump")
+    await notify.send_notification_turbine_tech_assist(
+        editor, "part_added", "PN1", "Pump"
+    )
 
     def cbs(markup):
         return [b.callback_data for row in markup.inline_keyboard for b in row]
 
     assert cbs(markups[SETTINGS.alerts_chat_id]) == ["cancel"]
-    assert cbs(markups[1]) == ["troubleshooter:notifications:alert", "cancel"]
+    assert cbs(markups[1]) == ["turbine:notifications:alert", "cancel"]
 
 
 @pytest.mark.asyncio
@@ -518,7 +520,7 @@ async def test_broadcast_has_no_toggle(users, monkeypatch):
         SimpleNamespace(bot=SimpleNamespace(send_message=capture_send)),
     )
 
-    await notify.send_notification_troubleshooter(action="broadcast", message="hi")
+    await notify.send_notification_turbine_tech_assist(action="broadcast", message="hi")
 
     assert [b.callback_data for row in markups[0].inline_keyboard for b in row] == [
         "cancel"
@@ -548,7 +550,7 @@ async def test_part_edited_shows_the_change(users, monkeypatch):
     )
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    await notify.send_notification_troubleshooter(
+    await notify.send_notification_turbine_tech_assist(
         editor,
         "part_edited",
         "PN123",
@@ -577,7 +579,7 @@ async def test_part_added_has_no_change_line(users, monkeypatch):
     )
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    await notify.send_notification_troubleshooter(
+    await notify.send_notification_turbine_tech_assist(
         editor, "part_added", "PN123", "New pump"
     )
 
@@ -595,7 +597,7 @@ async def test_part_edited_follows_edited_setting(sent, users, monkeypatch):
     monkeypatch.setitem(SETTINGS.notify_settings, "notify_edited", 0)
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    await notify.send_notification_troubleshooter(
+    await notify.send_notification_turbine_tech_assist(
         editor, "part_edited", "PN123", "New pump", message="Description: a → b"
     )
 
@@ -613,7 +615,7 @@ async def test_edits_tell_only_admins_unless_turned_on(sent, users, monkeypatch)
     )
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    await notify.send_notification_troubleshooter(
+    await notify.send_notification_turbine_tech_assist(
         editor, "code_edited", "E1", "New advice"
     )
 
@@ -624,15 +626,15 @@ async def test_edits_tell_only_admins_unless_turned_on(sent, users, monkeypatch)
 @pytest.mark.parametrize(
     "action,message,told",
     [
-        ("menu_added", None, True),
-        ("menu_edited", "File added", True),
-        ("menu_edited", "File replaced", False),
-        ("menu_edited", "Title: A → B", False),
-        ("menu_deleted", None, False),
+        ("content_added", None, True),
+        ("content_edited", "File added", True),
+        ("content_edited", "File replaced", False),
+        ("content_edited", "Title: A → B", False),
+        ("content_deleted", None, False),
     ],
     ids=["page-added", "file-added", "file-replaced", "edited", "deleted"],
 )
-async def test_users_hear_about_new_menu_pages_and_files(
+async def test_users_hear_about_new_content_pages_and_files(
     sent, users, monkeypatch, action, message, told
 ):
     monkeypatch.setattr(SETTINGS, "notify_settings", {})
@@ -645,7 +647,7 @@ async def test_users_hear_about_new_menu_pages_and_files(
     )
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    await notify.send_notification_troubleshooter(
+    await notify.send_notification_turbine_tech_assist(
         editor, action, "Torque › Hub", message=message
     )
 
@@ -653,7 +655,7 @@ async def test_users_hear_about_new_menu_pages_and_files(
 
 
 @pytest.mark.asyncio
-async def test_new_menu_pages_tell_only_admins_when_added_is_off(
+async def test_new_content_pages_tell_only_admins_when_added_is_off(
     sent, users, monkeypatch
 ):
     monkeypatch.setattr(SETTINGS, "notify_settings", {"notify_added": 0})
@@ -665,6 +667,6 @@ async def test_new_menu_pages_tell_only_admins_when_added_is_off(
     )
     editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
 
-    await notify.send_notification_troubleshooter(editor, "menu_added", "Hub")
+    await notify.send_notification_turbine_tech_assist(editor, "content_added", "Hub")
 
     assert sent == [SETTINGS.alerts_chat_id, 1]

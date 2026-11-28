@@ -1,9 +1,12 @@
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
-from turbine_troubleshooter.blocks import user
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist
+from turbine_tech_assist.actions import users as user_actions
+from turbine_tech_assist.blocks import user
+from turbine_tech_assist.settings import SETTINGS
 
 
 def make_query_update(data, user_id=123, username="tester"):
@@ -60,16 +63,16 @@ def callbacks(markup):
         (0, "🔕 *Off*", "🔔 Turn On Notifications"),
     ],
 )
-async def test_user_menu_shows_current_state(monkeypatch, enabled, status, button):
+async def test_user_panel_shows_current_state(monkeypatch, enabled, status, button):
     async def fake_get(user_id):
         assert user_id == 123
         return enabled
 
     monkeypatch.setattr(user, "user_notifications_get", fake_get)
 
-    update, calls = make_query_update("troubleshooter:user_menu")
+    update, calls = make_query_update("turbine:user_panel")
     context = SimpleNamespace(user_data={"state": "previous"}, bot_data={})
-    await user.button_menu(update, context)
+    await user.button_panel(update, context)
 
     assert context.user_data["state"] is None
     assert status in calls["edits"][0]["text"]
@@ -79,7 +82,7 @@ async def test_user_menu_shows_current_state(monkeypatch, enabled, status, butto
 
 
 @pytest.mark.asyncio
-async def test_user_menu_toggle_flips_and_shows_new_state(monkeypatch):
+async def test_user_panel_toggle_flips_and_shows_new_state(monkeypatch):
     toggled = []
 
     async def fake_toggle(user_id):
@@ -92,9 +95,9 @@ async def test_user_menu_toggle_flips_and_shows_new_state(monkeypatch):
     monkeypatch.setattr(user, "user_notifications_toggle", fake_toggle)
     monkeypatch.setattr(user, "user_notifications_get", fail_get)
 
-    update, calls = make_query_update("troubleshooter:notifications:toggle")
+    update, calls = make_query_update("turbine:notifications:toggle")
     context = SimpleNamespace(user_data={}, bot_data={})
-    await user.button_menu(update, context)
+    await user.button_panel(update, context)
 
     assert toggled == [123]
     assert "🔕 *Off*" in calls["edits"][0]["text"]
@@ -104,16 +107,16 @@ async def test_user_menu_toggle_flips_and_shows_new_state(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_user_menu_db_error_propagates(monkeypatch):
+async def test_user_panel_db_error_propagates(monkeypatch):
     async def broken_get(user_id):
         raise RuntimeError("db down")
 
     monkeypatch.setattr(user, "user_notifications_get", broken_get)
 
-    update, calls = make_query_update("troubleshooter:user_menu")
+    update, calls = make_query_update("turbine:user_panel")
     context = SimpleNamespace(user_data={}, bot_data={})
     with pytest.raises(RuntimeError, match="db down"):
-        await user.button_menu(update, context)
+        await user.button_panel(update, context)
 
     assert calls["edits"] == []
 
@@ -130,7 +133,7 @@ async def test_alert_toggle_updates_buttons(monkeypatch, new_state, toast):
         return new_state
 
     monkeypatch.setattr(user, "user_notifications_toggle", fake_toggle)
-    update, calls = make_query_update("troubleshooter:notifications:alert")
+    update, calls = make_query_update("turbine:notifications:alert")
 
     await user.button_alert_toggle(update, SimpleNamespace(bot_data={}, user_data={}))
 
@@ -138,7 +141,7 @@ async def test_alert_toggle_updates_buttons(monkeypatch, new_state, toast):
     assert calls["answers"] == [toast]
     assert (
         calls["markups"][0].inline_keyboard[0][0].callback_data
-        == "troubleshooter:notifications:alert"
+        == "turbine:notifications:alert"
     )
 
 
@@ -148,18 +151,22 @@ async def test_alert_toggle_updates_buttons(monkeypatch, new_state, toast):
 async def test_request_admin_sends_request_to_alerts(monkeypatch):
     monkeypatch.setattr(SETTINGS, "alerts_chat_id", -100)
     bot, record = bot_recorder()
-    update, calls = make_query_update("troubleshooter:admin:request")
+    update, calls = make_query_update("turbine:admin:request")
     context = SimpleNamespace(
-        bot=bot, user_data={"is_admin": False}, bot_data={"is_troubleshooter": True}
+        bot=bot,
+        user_data={"is_admin": False},
+        bot_data={"is_turbine_tech_assist": True},
     )
+    monkeypatch.setattr(turbine_tech_assist, "application", SimpleNamespace(bot=bot))
+    monkeypatch.setattr(user_actions, "request_add", AsyncMock())
 
     await user.button_request_admin(update, context)
 
     assert context.bot_data["pending_admin_requests"] == {123: "@tester"}
     assert record["sent"][0]["chat_id"] == -100
     assert callbacks(record["sent"][0]["reply_markup"]) == [
-        "troubleshooter:admin:deny:123",
-        "troubleshooter:admin:approve:123",
+        "turbine:admin:deny:123",
+        "turbine:admin:approve:123",
     ]
     assert "sent" in calls["answers"][0]
 
@@ -167,12 +174,12 @@ async def test_request_admin_sends_request_to_alerts(monkeypatch):
 @pytest.mark.asyncio
 async def test_request_admin_already_waiting():
     bot, record = bot_recorder()
-    update, calls = make_query_update("troubleshooter:admin:request")
+    update, calls = make_query_update("turbine:admin:request")
     context = SimpleNamespace(
         bot=bot,
         user_data={"is_admin": False},
         bot_data={
-            "is_troubleshooter": True,
+            "is_turbine_tech_assist": True,
             "pending_admin_requests": {123: "@tester"},
         },
     )
@@ -184,17 +191,17 @@ async def test_request_admin_already_waiting():
 
 
 @pytest.mark.asyncio
-async def test_request_admin_when_already_admin_shows_menu():
+async def test_request_admin_when_already_admin_shows_home():
     bot, record = bot_recorder()
-    update, calls = make_query_update("troubleshooter:admin:request")
+    update, calls = make_query_update("turbine:admin:request")
     context = SimpleNamespace(
         bot=bot,
         user_data={"is_admin": True},
-        bot_data={"is_troubleshooter": True, "codes": {}, "parts": []},
+        bot_data={"is_turbine_tech_assist": True, "codes": {}, "parts": []},
     )
 
     await user.button_request_admin(update, context)
 
     assert record["sent"] == []
     assert "already have admin" in calls["answers"][0]
-    assert "Acme Troubleshooter Bot" in calls["edits"][0]["text"]
+    assert "Acme Turbine Tech Assist Bot" in calls["edits"][0]["text"]

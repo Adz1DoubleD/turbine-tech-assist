@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import turbine_troubleshooter.db as ts
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist.db as ts
+from turbine_tech_assist.settings import SETTINGS
 
 ROWS = [
     {
@@ -51,7 +51,7 @@ async def test_start_loads_boards_and_pins_in_order(make_cursor, patch_session):
     patch_session(ts, tables_db(make_cursor, ROWS))
     app = SimpleNamespace(bot_data={})
 
-    await ts.init_troubleshooter_db(app)
+    await ts.init_turbine_tech_assist_db(app)
 
     assert SETTINGS.content.IO_BOARDS == {
         "io1": {"name": "IO Board 1", "can": "Node 1"},
@@ -71,7 +71,7 @@ async def test_no_rows_means_no_boards(make_cursor, patch_session):
     patch_session(ts, tables_db(make_cursor))
     app = SimpleNamespace(bot_data={})
 
-    await ts.init_troubleshooter_db(app)
+    await ts.init_turbine_tech_assist_db(app)
 
     assert SETTINGS.content.IO_BOARDS == {}
     assert app.bot_data["io_boards"] == {}

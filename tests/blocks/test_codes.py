@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from turbine_troubleshooter.blocks import codes
+from turbine_tech_assist.blocks import codes
 
 CODE = {
     "id": 2,
@@ -61,13 +61,13 @@ def search_context(code_list=None, is_admin=False, last_msg_id=9):
             edit_message_text=edit_message_text, send_chat_action=send_chat_action
         ),
         user_data={
-            "state": "troubleshooter:code_search",
+            "state": "turbine:code_search",
             "last_msg_id": last_msg_id,
             "is_admin": is_admin,
         },
         bot_data={
             "codes": {c["code"]: c for c in (code_list or [dict(CODE)])},
-            "is_troubleshooter": True,
+            "is_turbine_tech_assist": True,
         },
     )
     return context, record
@@ -85,10 +85,10 @@ async def test_code_view_shows_code_and_paging(neighbours):
     assert "Fuse 5A" in text
     assert neighbours == [(2, "codes", "code")]
     assert callbacks(markup) == [
-        "troubleshooter:code_search:1",
-        "troubleshooter:code_search",
-        "troubleshooter:code_search:3",
-        "troubleshooter:home",
+        "turbine:code_search:1",
+        "turbine:code_search",
+        "turbine:code_search:3",
+        "turbine:home",
     ]
 
 
@@ -104,7 +104,7 @@ async def test_code_view_blank_buttons_at_ends(monkeypatch):
     first_row = markup.inline_keyboard[0]
     assert [b.callback_data for b in first_row] == [
         "ignore",
-        "troubleshooter:code_search",
+        "turbine:code_search",
         "ignore",
     ]
 
@@ -125,8 +125,8 @@ async def test_code_view_admin_buttons(admin, shown):
     _, markup = await codes.code_view(dict(CODE), admin=admin)
 
     cbs = callbacks(markup)
-    assert ("troubleshooter:code_edit:14040" in cbs) is shown
-    assert ("troubleshooter:code_confirm_del:14040" in cbs) is shown
+    assert ("turbine:code_edit:14040" in cbs) is shown
+    assert ("turbine:code_confirm_del:14040" in cbs) is shown
 
 
 @pytest.mark.asyncio
@@ -156,19 +156,19 @@ async def test_code_view_no_meta_when_unknown():
 
 @pytest.mark.asyncio
 async def test_button_search_sets_state():
-    update, edits = make_query_update("troubleshooter:code_search")
+    update, edits = make_query_update("turbine:code_search")
     context = SimpleNamespace(user_data={}, bot_data={})
 
     await codes.button_search(update, context)
 
-    assert context.user_data["state"] == "troubleshooter:code_search"
+    assert context.user_data["state"] == "turbine:code_search"
     assert context.user_data["last_msg_id"] == 55
     assert "Fault Code Search" in edits[0]["text"]
 
 
 @pytest.mark.asyncio
 async def test_button_page_shows_code_by_id():
-    update, edits = make_query_update("troubleshooter:code_search:2")
+    update, edits = make_query_update("turbine:code_search:2")
     context = SimpleNamespace(user_data={}, bot_data={"codes": {"14040": dict(CODE)}})
 
     await codes.button_page(update, context)
@@ -178,12 +178,12 @@ async def test_button_page_shows_code_by_id():
 
 @pytest.mark.asyncio
 async def test_button_page_missing_code_goes_back_to_search():
-    update, edits = make_query_update("troubleshooter:code_search:99")
+    update, edits = make_query_update("turbine:code_search:99")
     context = SimpleNamespace(user_data={}, bot_data={"codes": {"14040": dict(CODE)}})
 
     await codes.button_page(update, context)
 
-    assert context.user_data["state"] == "troubleshooter:code_search"
+    assert context.user_data["state"] == "turbine:code_search"
     assert "Fault Code Search" in edits[0]["text"]
 
 
@@ -217,10 +217,10 @@ async def test_handle_search_suggestions(monkeypatch, is_admin, add_shown):
     assert found == ["140"]
     assert "No exact match" in edit["text"]
     cbs = callbacks(edit["reply_markup"])
-    assert cbs[0] == "troubleshooter:code_search:2"
+    assert cbs[0] == "turbine:code_search:2"
     assert "🔧 14040" in labels(edit["reply_markup"])
-    assert ("troubleshooter:code_add" in cbs) is add_shown
-    assert cbs[-1] == "troubleshooter:home"
+    assert ("turbine:code_add" in cbs) is add_shown
+    assert cbs[-1] == "turbine:home"
 
 
 @pytest.mark.asyncio
@@ -230,12 +230,12 @@ async def test_handle_search_suggestions(monkeypatch, is_admin, add_shown):
         (
             True,
             [
-                "troubleshooter:code_search",
-                "troubleshooter:code_add",
-                "troubleshooter:home",
+                "turbine:code_search",
+                "turbine:code_add",
+                "turbine:home",
             ],
         ),
-        (False, ["troubleshooter:code_search", "troubleshooter:home"]),
+        (False, ["turbine:code_search", "turbine:home"]),
     ],
 )
 async def test_handle_search_not_found(monkeypatch, is_admin, expected):

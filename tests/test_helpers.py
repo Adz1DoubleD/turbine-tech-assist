@@ -7,8 +7,8 @@ import pytest
 from telegram import Update
 from telegram.error import BadRequest
 
-import turbine_troubleshooter.helpers as helpers
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist.helpers as helpers
+from turbine_tech_assist.settings import SETTINGS
 
 
 def crashed_update(error):
@@ -82,7 +82,7 @@ def test_escape_markdown():
 
 
 @pytest.mark.asyncio
-async def test_close_message_fallback_reopens_troubleshooter():
+async def test_close_message_fallback_reopens_turbine_tech_assist():
     query = SimpleNamespace(
         message=SimpleNamespace(
             delete=AsyncMock(side_effect=BadRequest("can't delete")), text="hi"
@@ -93,7 +93,7 @@ async def test_close_message_fallback_reopens_troubleshooter():
     await helpers.close_message(query)
 
     markup = query.edit_message_text.await_args.kwargs["reply_markup"]
-    assert markup.inline_keyboard[0][0].callback_data == "troubleshooter:home"
+    assert markup.inline_keyboard[0][0].callback_data == "turbine:home"
 
 
 @pytest.mark.parametrize(
@@ -134,11 +134,11 @@ def node(id, title, parent=None, kind="page", body="", order=1):
     }
 
 
-def test_get_troubleshooter_content_builds_entries(monkeypatch):
+def test_get_turbine_tech_assist_content_builds_entries(monkeypatch):
     monkeypatch.setattr(SETTINGS, "files_dir", "/media")
     monkeypatch.setattr(
         SETTINGS,
-        "menu",
+        "content_items",
         {
             "nodes": [
                 node(1, "Power Board", body="power text"),
@@ -157,9 +157,9 @@ def test_get_troubleshooter_content_builds_entries(monkeypatch):
         },
     )
 
-    content = helpers.get_troubleshooter_content()
+    content = helpers.get_turbine_tech_assist_content()
 
-    assert content["troubleshooter:menu:1"] == {
+    assert content["turbine:content:1"] == {
         "type": "text",
         "title": "Power Board",
         "content": "power text",
@@ -167,20 +167,20 @@ def test_get_troubleshooter_content_builds_entries(monkeypatch):
         "file_ids": [],
         "parent": None,
     }
-    assert content["troubleshooter:menu:2"]["type"] == "photo"
-    assert content["troubleshooter:menu:2"]["file"] == Path("/media") / "images/fan.jpg"
-    assert content["troubleshooter:menu:3"]["type"] == "document"
-    assert content["troubleshooter:menu:3"]["file_ids"] == ["F3"]
-    assert content["troubleshooter:ioboard"] == {"type": "menu", "title": "IO Boards"}
+    assert content["turbine:content:2"]["type"] == "photo"
+    assert content["turbine:content:2"]["file"] == Path("/media") / "images/fan.jpg"
+    assert content["turbine:content:3"]["type"] == "document"
+    assert content["turbine:content:3"]["file_ids"] == ["F3"]
+    assert content["turbine:ioboard"] == {"type": "folder", "title": "IO Boards"}
 
 
-def test_get_troubleshooter_content_builds_submenus(monkeypatch):
+def test_get_turbine_tech_assist_content_builds_folders(monkeypatch):
     monkeypatch.setattr(
         SETTINGS,
-        "menu",
+        "content_items",
         {
             "nodes": [
-                node(1, "Torque", kind="submenu", body=None),
+                node(1, "Torque", kind="folder", body=None),
                 node(3, "T1 Chart", parent=1, order=2),
                 node(2, "Hub", parent=1, body="hub text"),
             ],
@@ -188,44 +188,44 @@ def test_get_troubleshooter_content_builds_submenus(monkeypatch):
         },
     )
 
-    content = helpers.get_troubleshooter_content()
+    content = helpers.get_turbine_tech_assist_content()
 
-    assert content["troubleshooter:menu:1"] == {
-        "type": "menu",
+    assert content["turbine:content:1"] == {
+        "type": "folder",
         "title": "Torque",
-        "items": ["troubleshooter:menu:2", "troubleshooter:menu:3"],
+        "items": ["turbine:content:2", "turbine:content:3"],
         "parent": None,
     }
-    assert content["troubleshooter:menu:2"]["parent"] == "troubleshooter:menu:1"
-    assert content["troubleshooter:menu:2"]["content"] == "hub text"
+    assert content["turbine:content:2"]["parent"] == "turbine:content:1"
+    assert content["turbine:content:2"]["content"] == "hub text"
 
 
-def test_get_troubleshooter_content_sorted_by_title(monkeypatch):
+def test_get_turbine_tech_assist_content_sorted_by_title(monkeypatch):
     monkeypatch.setattr(
         SETTINGS,
-        "menu",
+        "content_items",
         {
             "nodes": [node(1, "zeta"), node(2, "Alpha", order=2), node(3, "mid")],
             "attachments": [],
         },
     )
 
-    titles = [v["title"] for v in helpers.get_troubleshooter_content().values()]
+    titles = [v["title"] for v in helpers.get_turbine_tech_assist_content().values()]
 
     assert titles == sorted(titles, key=str.lower)
 
 
-def test_no_menus_loaded_still_shows_io_boards(monkeypatch):
-    monkeypatch.setattr(SETTINGS, "menu", None)
+def test_no_content_loaded_still_shows_io_boards(monkeypatch):
+    monkeypatch.setattr(SETTINGS, "content_items", None)
 
-    assert list(helpers.get_troubleshooter_content()) == ["troubleshooter:ioboard"]
+    assert list(helpers.get_turbine_tech_assist_content()) == ["turbine:ioboard"]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("user_id,expected", [(123, True), ("123", True), (456, False)])
 async def test_set_user_roles(user_id, expected):
     context = SimpleNamespace(
-        user_data={}, bot_data={"troubleshooter_admins": {123: "admin"}}
+        user_data={}, bot_data={"turbine_tech_assist_admins": {123: "admin"}}
     )
 
     await helpers.set_user_roles(context, user_id)
@@ -256,9 +256,9 @@ async def test_set_user_roles_owner_is_admin(monkeypatch):
 @pytest.mark.parametrize(
     "user_data,bot_data,expected",
     [
-        ({"is_admin": True}, {"is_troubleshooter": True}, True),
-        ({"is_admin": False}, {"is_troubleshooter": True}, False),
-        ({}, {"is_troubleshooter": True}, False),
+        ({"is_admin": True}, {"is_turbine_tech_assist": True}, True),
+        ({"is_admin": False}, {"is_turbine_tech_assist": True}, False),
+        ({}, {"is_turbine_tech_assist": True}, False),
         ({}, {}, True),
     ],
 )
@@ -267,25 +267,25 @@ def test_user_is_admin(user_data, bot_data, expected):
     assert helpers.user_is_admin(context) is expected
 
 
-def test_get_troubleshooter_content_nested_submenus(monkeypatch):
+def test_get_turbine_tech_assist_content_nested_folders(monkeypatch):
     monkeypatch.setattr(
         SETTINGS,
-        "menu",
+        "content_items",
         {
             "nodes": [
-                node(1, "Service", kind="submenu", body=None),
-                node(2, "Torque", parent=1, kind="submenu", body=None),
+                node(1, "Service", kind="folder", body=None),
+                node(2, "Torque", parent=1, kind="folder", body=None),
                 node(3, "Hub", parent=2, body="hub text"),
             ],
             "attachments": [],
         },
     )
 
-    content = helpers.get_troubleshooter_content()
+    content = helpers.get_turbine_tech_assist_content()
 
-    assert content["troubleshooter:menu:1"]["items"] == ["troubleshooter:menu:2"]
-    assert content["troubleshooter:menu:2"]["parent"] == "troubleshooter:menu:1"
-    assert content["troubleshooter:menu:3"]["parent"] == "troubleshooter:menu:2"
+    assert content["turbine:content:1"]["items"] == ["turbine:content:2"]
+    assert content["turbine:content:2"]["parent"] == "turbine:content:1"
+    assert content["turbine:content:3"]["parent"] == "turbine:content:2"
 
 
 CODES = {

@@ -5,9 +5,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import turbine_troubleshooter.db as ts
-from turbine_troubleshooter.blocks import admin
-from turbine_troubleshooter.settings import SETTINGS
+import turbine_tech_assist.db as ts
+from turbine_tech_assist.actions import transfers
+from turbine_tech_assist.blocks import admin
+from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 1
 ADMIN = 5
@@ -16,7 +17,7 @@ NODES = [
     {
         "id": 1,
         "parent_id": None,
-        "type": "submenu",
+        "type": "folder",
         "title": "Torque",
         "body": None,
         "sort_order": 1,
@@ -49,11 +50,11 @@ NODES = [
 
 
 @pytest.mark.asyncio
-async def test_menus_export_reads_the_rows_in_menu_order(make_cursor, patch_session):
+async def test_content_export_reads_the_rows_in_order(make_cursor, patch_session):
     cur = patch_session(
         ts,
         make_cursor(
-            fetchone=[{"t": "menus"}],
+            fetchone=[{"t": "content"}],
             fetchall=[
                 sorted(NODES, key=lambda n: (n["sort_order"], n["id"])),
                 [
@@ -64,7 +65,7 @@ async def test_menus_export_reads_the_rows_in_menu_order(make_cursor, patch_sess
         ),
     )
 
-    rows = await ts.db_tables("menus")
+    rows = await ts.db_tables("content")
 
     assert [(r["path"], r["files"]) for r in rows] == [
         ("Torque", ""),
@@ -88,7 +89,7 @@ async def test_menus_export_reads_the_rows_in_menu_order(make_cursor, patch_sess
 def make(user_id):
     bot = SimpleNamespace(send_document=AsyncMock(), send_message=AsyncMock())
     query = SimpleNamespace(
-        data="troubleshooter:export:all",
+        data="turbine:export:all",
         from_user=SimpleNamespace(id=user_id),
         answer=AsyncMock(),
         edit_message_text=AsyncMock(),
@@ -97,7 +98,7 @@ def make(user_id):
         callback_query=query, effective_chat=SimpleNamespace(id=user_id)
     )
     context = SimpleNamespace(
-        bot=bot, bot_data={"is_troubleshooter": True}, user_data={"is_admin": True}
+        bot=bot, bot_data={"is_turbine_tech_assist": True}, user_data={"is_admin": True}
     )
     return update, context
 
@@ -106,7 +107,7 @@ def make(user_id):
 async def test_owner_gets_everything_in_one_zip(monkeypatch):
     monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
     data = {
-        "menus": [{"id": 1, "path": "Safety"}],
+        "content": [{"id": 1, "path": "Safety"}],
         "io_boards": [{"board": "io1", "pin": "X1"}, {"board": "io1", "pin": "X2"}],
         "wtgs": [{"name": "WTA01", "serial": "1", "ip": "192.0.2.1"}],
         "codes": None,
@@ -116,23 +117,23 @@ async def test_owner_gets_everything_in_one_zip(monkeypatch):
     async def tables(name):
         return data[name]
 
-    monkeypatch.setattr(admin, "db_tables", tables)
+    monkeypatch.setattr(transfers, "db_tables", tables)
     update, context = make(OWNER)
 
     await admin.button_export(update, context)
 
     sent = context.bot.send_document.await_args.kwargs
-    assert sent["filename"].startswith("troubleshooter_content_") and sent[
+    assert sent["filename"].startswith("turbine_tech_assist_content_") and sent[
         "filename"
     ].endswith(".zip")
     with zipfile.ZipFile(io.BytesIO(sent["document"].read())) as z:
         assert sorted(z.namelist()) == [
+            "content.csv",
             "io_boards.csv",
-            "menus.csv",
-            "parts.csv",
-            "wtgs.csv",
+            "spare_parts.csv",
+            "turbines.csv",
         ]
-        assert z.read("wtgs.csv").decode("utf-8-sig").splitlines() == [
+        assert z.read("turbines.csv").decode("utf-8-sig").splitlines() == [
             "name,serial,ip",
             "WTA01,1,192.0.2.1",
         ]
@@ -162,10 +163,10 @@ async def test_everything_button_is_for_the_owner(monkeypatch, who, shown):
     monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
     update, context = make(who)
 
-    await admin.button_export_menu(update, context)
+    await admin.button_export_panel(update, context)
 
     markup = update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
     callbacks = [b.callback_data for row in markup.inline_keyboard for b in row]
     labels = [b.text for row in markup.inline_keyboard for b in row]
-    assert ("troubleshooter:export:all" in callbacks) is shown
-    assert "📤 Menus" in labels
+    assert ("turbine:export:all" in callbacks) is shown
+    assert "📤 Content" in labels

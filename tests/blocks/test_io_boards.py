@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from turbine_troubleshooter.blocks import io_boards
+from turbine_tech_assist.blocks import io_boards
 
 
 def make_update(data):
@@ -23,8 +23,8 @@ def callbacks(markup):
     return [b.callback_data for row in markup.inline_keyboard for b in row]
 
 
-def test_io_board_menu_uses_names():
-    labels = button_labels(io_boards.board_menu())
+def test_io_board_list_uses_names():
+    labels = button_labels(io_boards.board_list())
 
     assert "IO Board 1" in labels
     assert "IO Board 2" in labels
@@ -32,7 +32,7 @@ def test_io_board_menu_uses_names():
 
 @pytest.mark.asyncio
 async def test_io_board_shows_can_line():
-    update, edits = make_update("troubleshooter:ioboard:io1")
+    update, edits = make_update("turbine:ioboard:io1")
     context = SimpleNamespace(
         bot_data={
             "io_boards": {"io1": [{"section": "X1", "pin": "1", "description": "24V"}]}
@@ -48,18 +48,18 @@ async def test_io_board_shows_can_line():
 
 @pytest.mark.asyncio
 async def test_io_board_not_found_has_back_button():
-    update, edits = make_update("troubleshooter:ioboard:io9")
+    update, edits = make_update("turbine:ioboard:io9")
     context = SimpleNamespace(bot_data={"io_boards": {}}, user_data={})
 
     await io_boards.button_board(update, context)
 
     assert "not found" in edits[0]["text"]
-    assert callbacks(edits[0]["reply_markup"]) == ["troubleshooter:ioboard"]
+    assert callbacks(edits[0]["reply_markup"]) == ["turbine:ioboard"]
 
 
 @pytest.mark.asyncio
 async def test_pins_without_a_description_show_just_the_pin():
-    update, edits = make_update("troubleshooter:ioboard:io1")
+    update, edits = make_update("turbine:ioboard:io1")
     context = SimpleNamespace(
         bot_data={
             "io_boards": {
@@ -91,7 +91,7 @@ async def test_pins_without_a_description_show_just_the_pin():
     ids=["no-sections", "some-sections"],
 )
 async def test_section_headings(sections, headings):
-    update, edits = make_update("troubleshooter:ioboard:io1")
+    update, edits = make_update("turbine:ioboard:io1")
     pins = [
         {"section": s, "pin": f"X{i}", "description": None}
         for i, s in enumerate(sections, 1)
