@@ -67,6 +67,10 @@ pre { padding: 10px; overflow-x: auto; white-space: pre-wrap; }
 img { max-width: 100%; height: auto; border-radius: 8px; display: block; }
 .files a.file { display: inline-block; margin: 4px 0; }
 .crumbs { font-size: 0.9rem; margin: 0 0 4px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
 """
 
 

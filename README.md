@@ -173,7 +173,7 @@ app = web.Application()
 add_web_routes(app)
 ```
 
-It sits under `/troubleshooter`, after `start_troubleshooter_bot` has started. It has the fault code and parts searches, and the menus with their text, photos and PDFs. It only reads; adding and editing is still done in the bot.
+It sits under `/troubleshooter`, after `start_troubleshooter_bot` has started. It has the fault code, parts and WTG searches, the IO boards, and the menus with their text, photos and PDFs. It only reads; adding and editing is still done in the bot.
 
 People log in with Telegram's [Login Widget](https://core.telegram.org/widgets/login) and see the site only if the bot has approved them, or they're an admin or the owner. Access is checked on every page, so someone who loses access in the bot loses the site straight away. Unapproved people are pointed to the bot to ask for access. A login lasts 30 days, in a signed cookie.
 

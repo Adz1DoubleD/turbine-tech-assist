@@ -13,7 +13,7 @@ from aiohttp import web
 
 import turbine_troubleshooter
 
-from ..helpers import find_codes, find_parts, is_owner
+from ..helpers import find_codes, find_parts, find_wtg, is_owner
 from ..settings import SETTINGS
 from .pages import markdown, page
 
@@ -41,6 +41,9 @@ def add_web_routes(app: web.Application, prefix: str = "/troubleshooter") -> Non
     site.router.add_get("/codes/{id}", _code)
     site.router.add_get("/parts", _parts)
     site.router.add_get("/menu/{id}", _menu)
+    site.router.add_get("/wtg", _wtg)
+    site.router.add_get("/io", _io_boards)
+    site.router.add_get("/io/{board}", _io_board)
     site.router.add_get("/files/{id}", _file)
     site.on_response_prepare.append(_headers)
 
@@ -210,10 +213,10 @@ async def _logout(request: web.Request) -> web.Response:
 async def _home(request: web.Request) -> web.Response:
     home = request.app[HOME]
     data = _bot_data()
+    wtgs = getattr(SETTINGS.content, "WTG_MAP", None) or {}
     nodes = (SETTINGS.menu or {}).get("nodes", [])
     top = sorted(
-        (n for n in nodes if not n["parent_id"]),
-        key=lambda n: (n["sort_order"], n["id"]),
+        (n for n in nodes if not n["parent_id"]), key=lambda n: n["title"].lower()
     )
     menu = "".join(
         f"<li><a href='{home}menu/{n['id']}'>{html.escape(n['title'])}</a></li>"
@@ -231,7 +234,93 @@ async def _home(request: web.Request) -> web.Response:
         f"<input type='search' name='q' placeholder='Search "
         f"{len(data.get('parts', []))} spare parts' required>"
         "<button type='submit'>Search</button></form>"
+        + (
+            f"<form class='search' action='{home}wtg'>"
+            f"<input type='search' name='q' placeholder='Search {len(wtgs)} WTG "
+            "serials' required><button type='submit'>Search</button></form>"
+            if wtgs
+            else ""
+        )
+        + (
+            f"<ul class='list'><li><a href='{home}io'>🔌 IO Boards</a></li></ul>"
+            if getattr(SETTINGS.content, "IO_BOARDS", None)
+            else ""
+        )
         + (f"<h2>Menus</h2><ul class='list'>{menu}</ul>" if menu else ""),
+    )
+
+
+async def _wtg(request: web.Request) -> web.Response:
+    home = request.app[HOME]
+    text = request.query.get("q", "").strip()
+    wtg, info = (
+        find_wtg(text) if getattr(SETTINGS.content, "WTG_MAP", None) else (None, None)
+    )
+    found = (
+        f"<div class='card'><b>WTG {html.escape(str(wtg))}</b><br>"
+        f"Serial: <code>{html.escape(str(info['serial']))}</code><br>"
+        f"IP: <code>{html.escape(str(info['ip']))}</code></div>"
+        if info
+        else f"<div class='card'>No WTG matches <code>{html.escape(text)}</code>.</div>"
+    )
+    return _html(
+        request,
+        f"WTG: {text}",
+        f"<form class='search' action='{home}wtg'>"
+        f"<input type='search' name='q' value='{html.escape(text)}' required>"
+        f"<button type='submit'>Search</button></form>{found}",
+    )
+
+
+async def _io_boards(request: web.Request) -> web.Response:
+    home = request.app[HOME]
+    boards = getattr(SETTINGS.content, "IO_BOARDS", None) or {}
+    items = "".join(
+        f"<li><a href='{home}io/{quote(b)}'>{html.escape(boards[b]['name'])}</a></li>"
+        for b in sorted(boards)
+    )
+    return _html(
+        request,
+        "IO Boards",
+        f"<p class='crumbs'><a href='{home}'>Home</a></p><h1>IO Boards</h1>"
+        f"<ul class='list'>{items}</ul>",
+    )
+
+
+async def _io_board(request: web.Request) -> web.Response:
+    home = request.app[HOME]
+    name = request.match_info["board"]
+    entries = _bot_data().get("io_boards", {}).get(name)
+    if entries is None:
+        raise web.HTTPNotFound()
+    board = (getattr(SETTINGS.content, "IO_BOARDS", None) or {}).get(
+        name, {"name": name.upper(), "can": ""}
+    )
+    sections: dict[str, list[dict]] = {}
+    for entry in entries:
+        sections.setdefault(entry.get("section") or "General", []).append(entry)
+    headed = any(entry.get("section") for entry in entries)
+    tables = ""
+    for section, rows in sorted(sections.items()):
+        if headed:
+            tables += f"<h2>{html.escape(section)}</h2>"
+        tables += "<div class='card'><table><tr><th>Pin</th><th>Description</th></tr>"
+        for entry in rows:
+            description = str(entry.get("description") or "").strip()
+            if description.lower() == "nan":
+                description = ""
+            tables += (
+                f"<tr><td><code>{html.escape(str(entry.get('pin') or 'N/A'))}</code>"
+                f"</td><td>{html.escape(description)}</td></tr>"
+            )
+        tables += "</table></div>"
+    return _html(
+        request,
+        board["name"],
+        f"<p class='crumbs'><a href='{home}'>Home</a> › "
+        f"<a href='{home}io'>IO Boards</a></p><h1>{html.escape(board['name'])}</h1>"
+        + (f"<p class='muted'>{html.escape(board['can'])}</p>" if board["can"] else "")
+        + tables,
     )
 
 

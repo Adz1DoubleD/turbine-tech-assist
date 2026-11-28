@@ -57,6 +57,12 @@ def site(monkeypatch, tmp_path):
         ],
         "troubleshooter_admins": {},
         "troubleshooter_approved": {APPROVED},
+        "io_boards": {
+            "io1": [
+                {"pin": "X1.1", "description": "24V <supply>", "section": "Power"},
+                {"pin": "X2.1", "description": "nan", "section": "Signals"},
+            ]
+        },
     }
     monkeypatch.setattr(
         turbine_troubleshooter,
@@ -94,7 +100,7 @@ def site(monkeypatch, tmp_path):
                     "type": "content",
                     "title": "Lost",
                     "body": "",
-                    "sort_order": 1,
+                    "sort_order": -1,
                 },
             ],
             "attachments": [
@@ -215,6 +221,7 @@ async def test_home_has_both_searches_and_the_top_menus(client):
     assert "Search 1 spare parts" in text
     assert "/troubleshooter/menu/1'>Gearbox" in text
     assert "Oil change" not in text
+    assert text.index(">Gearbox<") < text.index(">Lost<")
     assert "Log out" in text
 
 
@@ -339,6 +346,65 @@ async def test_pages_are_not_cached_or_framed(client):
 
     assert r.headers["Cache-Control"] == "private, no-store"
     assert r.headers["X-Frame-Options"] == "DENY"
+
+
+async def test_home_links_the_wtg_search_and_io_boards(client):
+    headers = await signed_in(client)
+
+    text = await (await client.get("/troubleshooter/", headers=headers)).text()
+
+    assert "Search 3 WTG serials" in text
+    assert "/troubleshooter/io'>" in text
+
+
+@pytest.mark.parametrize("query", ["A1", "WTA01", "a 01"])
+async def test_a_wtg_shows_its_serial_and_ip(client, monkeypatch, query):
+    monkeypatch.setattr(SETTINGS, "wtg_prefix", "WT")
+    headers = await signed_in(client)
+
+    r = await client.get("/troubleshooter/wtg", params={"q": query}, headers=headers)
+
+    text = await r.text()
+    assert "WTG WTA01" in text
+    assert "<code>1000001</code>" in text
+    assert "<code>192.0.2.11</code>" in text
+
+
+async def test_an_unknown_wtg_says_so(client):
+    headers = await signed_in(client)
+
+    r = await client.get("/troubleshooter/wtg", params={"q": "Z99"}, headers=headers)
+
+    assert "No WTG matches" in await r.text()
+
+
+async def test_the_io_boards_are_listed(client):
+    headers = await signed_in(client)
+
+    text = await (await client.get("/troubleshooter/io", headers=headers)).text()
+
+    assert "/troubleshooter/io/io1'>IO Board 1" in text
+    assert "/troubleshooter/io/io2'>IO Board 2" in text
+
+
+async def test_an_io_board_shows_its_pins_by_section(client):
+    headers = await signed_in(client)
+
+    text = await (await client.get("/troubleshooter/io/io1", headers=headers)).text()
+
+    assert "<h1>IO Board 1</h1>" in text
+    assert "Node 1" in text
+    assert text.index("<h2>Power</h2>") < text.index("<h2>Signals</h2>")
+    assert "<code>X1.1</code></td><td>24V &lt;supply&gt;</td>" in text
+    assert "<code>X2.1</code></td><td></td>" in text
+
+
+async def test_an_unknown_io_board_is_not_found(client):
+    headers = await signed_in(client)
+
+    r = await client.get("/troubleshooter/io/io9", headers=headers)
+
+    assert r.status == 404
 
 
 @pytest.mark.parametrize(
