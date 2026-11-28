@@ -348,6 +348,40 @@ async def test_pages_are_not_cached_or_framed(client):
     assert r.headers["X-Frame-Options"] == "DENY"
 
 
+async def test_users_are_told_the_site_is_read_only_and_how_to_report(client):
+    headers = await signed_in(client)
+
+    text = await (await client.get("/troubleshooter/", headers=headers)).text()
+
+    assert "Tap 💬 Feedback in <a href='https://t.me/ts_bot'>@ts_bot</a>" in text
+    assert "Admin Panel" not in text
+
+
+@pytest.mark.parametrize("user_id", [9999, 4444], ids=["owner", "admin"])
+async def test_admins_are_told_to_edit_in_the_bot(client, site, user_id):
+    site["troubleshooter_admins"][4444] = "admin"
+    headers = await signed_in(client, user_id)
+
+    text = await (await client.get("/troubleshooter/", headers=headers)).text()
+
+    assert "⚙️ Admin Panel in <a href='https://t.me/ts_bot'>@ts_bot</a>" in text
+    assert "Feedback" not in text
+
+
+async def test_every_page_has_the_read_only_footer(client):
+    headers = await signed_in(client)
+
+    text = await (await client.get("/troubleshooter/io", headers=headers)).text()
+
+    assert "<footer>This website is read-only." in text
+
+
+async def test_the_login_page_has_no_footer(client):
+    text = await (await client.get("/troubleshooter/")).text()
+
+    assert "<footer>" not in text
+
+
 async def test_home_links_the_wtg_search_and_io_boards(client):
     headers = await signed_in(client)
 
