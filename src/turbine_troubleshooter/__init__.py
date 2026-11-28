@@ -34,10 +34,12 @@ from .notify import send_notification_troubleshooter
 from .settings import ENV_VARS, SETTINGS, setup
 from .text_input import handle_text_input
 from .weather import get_windquest_service, weather_block
+from .web import add_web_routes
 
 application = None
 
 __all__ = [
+    "add_web_routes",
     "get_windquest_service",
     "handle_button",
     "handle_text_input",
