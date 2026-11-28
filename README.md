@@ -31,6 +31,7 @@ A host can import these from `turbine_troubleshooter` and rely on them between r
 - `troubleshooter_block(context)` is the troubleshooter's main menu as a block, and `handle_button` and `handle_text_input` handle what happens next in the host's bot. Forward any button whose data starts with `troubleshooter:` to `handle_button`.
 - `weather_block(is_tomorrow=False, brief=False, base=..., back=..., close=False)` is the 🌦 Weather screen (sea state and WindQuest wind, lightning and tides), with `brief=True` for a short summary such as a daily message. `base` and `back` set the button data so the host can route them.
 - `await get_windquest_service()` returns `True` when WindQuest answers with a forecast, for a host's own health check.
+- `add_web_routes(app, prefix="/troubleshooter")` adds the troubleshooter website to the host's `aiohttp` web app. See [Website](#website).
 
 On its own (reads a `.env` in the current folder):
 
@@ -159,6 +160,26 @@ Admins change the menus from **Admin Panel → 📋 Edit Menus**, which shows th
 ### Backups
 
 Content lives only in the database, so keep a copy: **Admin Panel → 📤 Export → 📦 Everything (ZIP)** (owner only) sends one ZIP with a CSV each for menus, IO boards, turbines, codes and parts. The turbine and IO board files are in the import format. Photos and PDFs aren't in it; they're the files in `files_dir`, listed in `menus.csv`.
+
+## Website
+
+A host that runs an `aiohttp` web server can show the troubleshooter as a website too:
+
+```python
+from aiohttp import web
+from turbine_troubleshooter import add_web_routes
+
+app = web.Application()
+add_web_routes(app)
+```
+
+It sits under `/troubleshooter`, after `start_troubleshooter_bot` has started. It has the fault code and parts searches, and the menus with their text, photos and PDFs. It only reads; adding and editing is still done in the bot.
+
+People log in with Telegram's [Login Widget](https://core.telegram.org/widgets/login) and see the site only if the bot has approved them, or they're an admin or the owner. Access is checked on every page, so someone who loses access in the bot loses the site straight away. Unapproved people are pointed to the bot to ask for access. A login lasts 30 days, in a signed cookie.
+
+Before the first login, open [@BotFather](https://t.me/BotFather), send `/setdomain`, pick the troubleshooter's bot and send the website's domain. The widget only works on that domain.
+
+Photos and PDFs are served from `files_dir`, only to people who are logged in and approved. A file uploaded in the bot reaches the website once it's in `files_dir`; until then its page says the file isn't on the website yet.
 
 ## Release notes for users
 
