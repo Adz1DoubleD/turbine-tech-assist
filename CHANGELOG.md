@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.0](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/compare/v4.1.0...v4.2.0) (2026-11-28)
+
+
+### Features
+
+* WTG search and IO boards on the website ([#93](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/issues/93)) ([a432d10](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/commit/a432d107cd9c5aee07b6687851ea32070e1bd926))
+
 ## [4.1.0](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/compare/v4.0.0...v4.1.0) (2026-11-28)
 
 
