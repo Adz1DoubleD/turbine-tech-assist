@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.3.0](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/compare/v4.2.0...v4.3.0) (2026-11-28)
+
+
+### Features
+
+* tell website users it's read-only and how to add or fix things ([#95](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/issues/95)) ([7fe85e3](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/commit/7fe85e35a16ccec4f8cc671c268ea09c2eddfa26))
+
 ## [4.2.0](https://github.com/Adz1DoubleD/turbine-troubleshooter-bot/compare/v4.1.0...v4.2.0) (2026-11-28)
 
 
