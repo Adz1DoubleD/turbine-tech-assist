@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v4.3.0...v5.0.0) (2026-11-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* the package, module, settings prefix, button data and website path are renamed, and content lives in the content table with folders stored as type folder.
+
+### Features
+
+* Turbine Tech Assist, with everything on the website ([#97](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/97)) ([1079768](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/10797681dd29af5b90bc870ca37fa897b01663fe))
+
 ## [4.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v4.2.0...v4.3.0) (2026-11-28)
 
 
