@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.0.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v5.0.0...v5.0.1) (2026-11-30)
+
+
+### Dependencies
+
+* **deps-dev:** bump ruff from 0.17.5 to 0.17.6 in the python group ([#99](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/99)) ([005c988](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/005c988db018be18a88225069a971f383899253d))
+* **deps:** update sentry-sdk requirement from &lt;3,&gt;=2 to &gt;=2,&lt;4 ([#100](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/100)) ([16eff6a](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/16eff6a8f94129f7616ffc55b9b5b4500e562836))
+
 ## [5.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v4.3.0...v5.0.0) (2026-11-28)
 
 
