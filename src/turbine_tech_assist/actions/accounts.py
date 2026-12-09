@@ -55,8 +55,8 @@ def link_ok(purpose: str, token: str, stamp: str) -> bool:
 
 
 def allowed_domains() -> list[str]:
-    """The email domains that get access without the owner approving them, from
-    ALLOWED_EMAIL_DOMAINS ("rwe.com, example.org"). Empty: the owner approves."""
+    """The email domains that can sign up, from ALLOWED_EMAIL_DOMAINS
+    ("rwe.com, example.org"). Empty: any email can."""
     return [
         d.strip().lower().lstrip("@")
         for d in str(SETTINGS.allowed_email_domains or "").split(",")

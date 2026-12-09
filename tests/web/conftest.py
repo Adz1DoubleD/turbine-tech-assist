@@ -167,6 +167,17 @@ def accounts(monkeypatch):
         ):
             if hasattr(module, name):
                 monkeypatch.setattr(module, name, fake)
+
+    async def grant_access(bot_data, user_id):
+        turbine_tech_assist.application.bot_data.setdefault(
+            "turbine_tech_assist_approved", set()
+        ).add(user_id)
+
+    async def register(user):
+        return None
+
+    monkeypatch.setattr(web_login, "grant_access", grant_access)
+    monkeypatch.setattr(web_login, "register", register)
     monkeypatch.setattr(web_login, "send_email", send_email)
     monkeypatch.setattr(web_login, "SENT", {})
     return SimpleNamespace(store=store, mail=mail, muted=muted)

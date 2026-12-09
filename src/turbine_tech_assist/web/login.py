@@ -134,12 +134,15 @@ async def signup(request: web.Request) -> web.Response:
         )
         + "<button type='submit'>Create account</button></form>"
         + (
-            "<p class='muted'>Use your work email ("
-            + ", ".join(f"@{d}" for d in allowed_domains())
-            + "). After confirming it, you can log in straight away.</p></div>"
-            if allowed_domains()
-            else "<p class='muted'>After confirming your email, ask for access. The "
-            "owner approves everyone before they can see the content.</p></div>"
+            "<p class='muted'>"
+            + (
+                "Use your work email ("
+                + ", ".join(f"@{d}" for d in allowed_domains())
+                + "). "
+                if allowed_domains()
+                else ""
+            )
+            + "After confirming your email, you can log in straight away.</p></div>"
         )
         + f"<p>Already have an account? <a href='{home}login'>Log in</a></p>",
     )
@@ -161,7 +164,9 @@ async def verify(request: web.Request) -> web.Response:
     user_id = token.split(".")[0]
     account = await account_get(user_id=int(user_id)) if user_id.isdigit() else None
     if account and link_ok("verify", token, account["email"]):
-        if not account["verified"] and domain_allowed(account["email"]):
+        if not account["verified"] and (
+            not allowed_domains() or domain_allowed(account["email"])
+        ):
             await register(
                 SimpleNamespace(
                     id=int(account["user_id"]), username=None, full_name=account["name"]

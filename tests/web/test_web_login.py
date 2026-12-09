@@ -95,8 +95,8 @@ async def test_sign_up_confirm_and_log_in(client, accounts):
     assert r.status == 302
     assert "turbine_tech_assist_session" in r.cookies
     page = await (await client.get(HOME)).text()
-    assert "Not approved yet" in page
-    assert "Request Access" in page
+    assert "Not approved yet" not in page
+    assert "What are you working on?" in page
 
 
 async def test_sign_up_checks_what_was_typed(client, accounts):
@@ -274,17 +274,23 @@ async def test_confirming_a_work_email_gives_access_once(client, accounts, work_
     assert "Email confirmed" in await again.text()
 
 
-async def test_without_allowed_domains_the_owner_still_approves(client, accounts):
+async def test_without_allowed_domains_any_confirmed_email_gets_access(
+    client, accounts, monkeypatch
+):
     import turbine_tech_assist.web.login as web_login
 
-    await sign_up(client, email="sam@gmail.com")
-    granted = AsyncMock()
-    web_login.grant_access, original = granted, web_login.grant_access
-    try:
-        await client.get(
-            f"{HOME}verify", params={"t": link_in(accounts.mail, "verify")}
-        )
-    finally:
-        web_login.grant_access = original
+    granted = []
 
-    granted.assert_not_awaited()
+    async def grant_access(bot_data, user_id):
+        granted.append(user_id)
+
+    monkeypatch.setattr(web_login, "grant_access", grant_access)
+    monkeypatch.setattr(web_login, "register", AsyncMock())
+    page = await (await client.get(f"{HOME}signup")).text()
+    await sign_up(client, email="sam@gmail.com")
+
+    await client.get(f"{HOME}verify", params={"t": link_in(accounts.mail, "verify")})
+
+    assert "Use your work email" not in page
+    assert "you can log in straight away" in page
+    assert granted == [next(iter(accounts.store))]
