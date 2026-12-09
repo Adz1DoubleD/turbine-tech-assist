@@ -15,6 +15,7 @@ from ..db import (
     delete_request_remove,
 )
 from ..helpers import escape_markdown
+from ..mail import email_alert
 from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
 from . import actor_name
@@ -46,6 +47,11 @@ async def request_delete(
         "user_id": user.id,
         "name": name,
     }
+    await email_alert(
+        f"🗑 *Delete request*\n\n{name} wants to delete the {KINDS[kind]}: {label}",
+        path="requests",
+        owner_only=True,
+    )
     try:
         await turbine_tech_assist.application.bot.send_message(
             SETTINGS.alerts_chat_id,

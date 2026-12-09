@@ -8,7 +8,7 @@ from telegram.error import BadRequest
 import turbine_tech_assist
 from turbine_tech_assist.actions import content as content_actions
 from turbine_tech_assist.actions import deletes
-from turbine_tech_assist.blocks.admin import changes
+from turbine_tech_assist.actions import undo as undo_actions
 from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 1
@@ -109,11 +109,11 @@ def db(monkeypatch):
         m.asked.append((kind, target, label))
         return "🗑 Sent to the owner to approve."
 
-    for module in (content_actions, changes, deletes):
+    for module in (content_actions, undo_actions, deletes):
         monkeypatch.setattr(module, "send_notification_turbine_tech_assist", notify)
     for module in (content_actions, deletes):
         monkeypatch.setattr(module, "content_delete", delete)
-    for module in (content_actions, changes):
+    for module in (content_actions, undo_actions):
         monkeypatch.setattr(module, "content_update", update)
     monkeypatch.setattr(content_actions, "content_add", add)
     monkeypatch.setattr(content_actions, "request_delete", ask)

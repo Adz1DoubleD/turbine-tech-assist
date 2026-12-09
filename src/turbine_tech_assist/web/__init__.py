@@ -42,6 +42,7 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
         ("/import", transfers.imports),
         ("/broadcast", people.broadcast),
         ("/notify-users", people.notify_users),
+        (r"/undo/{ref:[a-z_]+:\d+:\d+}", people.undo),
     ):
         site.router.add_get(path, handler)
         site.router.add_post(path, handler)
