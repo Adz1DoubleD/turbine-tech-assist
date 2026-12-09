@@ -7,7 +7,7 @@ from email.message import EmailMessage
 
 import sentry_sdk
 
-from .db import account_get, users_get
+from .db import account_get, email_muted, users_get
 from .helpers import is_owner, is_test_mode
 from .settings import SETTINGS
 
@@ -45,19 +45,22 @@ async def email_alert(
     user_id: int | None = None,
     skip: int | None = None,
     undo: str | None = None,
+    verb: str | None = None,
 ) -> int:
     """Email an alert written in the bot's Markdown: to one person (user_id), or
-    to the owner and admins who have email logins and notifications on. The
-    owner also gets the Undo link. Returns how many were sent."""
+    to the owner and admins who have email logins, leaving out anyone who has
+    turned off emails for that verb (added, edited or deleted). The owner also
+    gets the Undo link. Returns how many were sent."""
     try:
         if user_id is not None:
             people = [user_id]
         else:
+            muted = await email_muted() if verb else {}
             people = [
                 int(r["user_id"])
                 for r in await users_get()
                 if (is_owner(r["user_id"]) or (r.get("is_admin") and not owner_only))
-                and r.get("notifications_enabled", 1)
+                and verb not in muted.get(int(r["user_id"]), set())
                 and int(r["user_id"]) != skip
             ]
         plain = re.sub(r"\\(.)", r"\1", re.sub(r"[*`]", "", text)).strip()

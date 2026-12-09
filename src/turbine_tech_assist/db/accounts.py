@@ -55,3 +55,25 @@ async def account_failed(user_id: int, limit: int = 5, minutes: int = 15) -> Non
             "IF(failed_logins + 1 >= %s, 0, failed_logins + 1) WHERE user_id = %s",
             (limit, minutes, limit, user_id),
         )
+
+
+async def email_muted() -> dict[int, set[str]]:
+    async with db_session() as cur:
+        await cur.execute("SELECT user_id, kind FROM email_muted")
+        muted: dict[int, set[str]] = {}
+        for r in await cur.fetchall():
+            muted.setdefault(int(r["user_id"]), set()).add(r["kind"])
+        return muted
+
+
+async def email_mute_toggle(user_id: int, kind: str) -> bool:
+    async with db_session() as cur:
+        await cur.execute(
+            "DELETE FROM email_muted WHERE user_id = %s AND kind = %s", (user_id, kind)
+        )
+        if cur.rowcount:
+            return True
+        await cur.execute(
+            "INSERT INTO email_muted (user_id, kind) VALUES (%s, %s)", (user_id, kind)
+        )
+        return False

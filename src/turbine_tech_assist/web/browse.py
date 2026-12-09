@@ -129,7 +129,6 @@ async def home(request: web.Request) -> web.Response:
                 f"({len(pending_files())})</a></li>"
                 f"<li><a href='{home}import'>📥 Import</a></li>"
                 f"<li><a href='{home}broadcast'>📢 Broadcast</a></li>"
-                f"<li><a href='{home}notify-users'>🔔 Notify Users</a></li>"
                 if request[OWNER]
                 else ""
             )

@@ -389,6 +389,7 @@ async def test_new_database_starts_empty_without_an_error(
         "wtgs",
         "task_lists",
         "accounts",
+        "email_muted",
     ]
     assert not any("RENAME" in s for s in sql)
     assert SETTINGS.content_items == {"nodes": [], "attachments": []}

@@ -9,7 +9,6 @@ from aiohttp import web
 from ..actions.deletes import KINDS, decide_delete
 from ..actions.undo import undo_change
 from ..actions.users import (
-    NOTIFY_HELP,
     ROLE_BADGES,
     ROLE_CHANGES,
     ROLE_LABELS,
@@ -17,8 +16,6 @@ from ..actions.users import (
     contributions,
     decide_request,
     display_name,
-    flip_notify,
-    notify_switches,
     pending_requests,
     role_changes,
     user_role,
@@ -298,30 +295,4 @@ async def broadcast(request: web.Request) -> web.Response:
             "Preview",
         )
         + "</div>",
-    )
-
-
-async def notify_users(request: web.Request) -> web.Response:
-    """For the owner: whether users hear about added, edited and deleted items."""
-    owner_only(request)
-    home = request.app[HOME]
-    if request.method == "POST":
-        await flip_notify(str((await request.post()).get("verb", "")))
-        raise done(request, "notify-users", "✅ Saved")
-    switches = "".join(
-        "<div class='actions'>"
-        + form(
-            request,
-            f"{home}notify-users",
-            f"<input type='hidden' name='verb' value='{verb}'>",
-            f"{'✅' if on else '❌'} {label}",
-        )
-        + f"<span class='muted'>Users are {'told' if on else 'not told'}</span></div>"
-        for verb, label, on in notify_switches()
-    )
-    return respond(
-        request,
-        "Notify Users",
-        f"<h1>🔔 Notify Users</h1><div class='card'><p>{html.escape(NOTIFY_HELP)}</p>"
-        f"{switches}</div>",
     )

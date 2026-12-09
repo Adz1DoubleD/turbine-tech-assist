@@ -231,21 +231,3 @@ async def test_the_broadcast_form_lists_who_it_can_go_to(client, db):
     assert "<option value='all' selected>Everyone</option>" in text
     assert "<option value='admins'>Admins only</option>" in text
     assert f"<option value='{NEWBIE}'>@new_bie</option>" in text
-
-
-async def test_the_owner_flips_notify_users_switches(client, db, monkeypatch):
-    flipped = []
-
-    async def flip(verb):
-        flipped.append(verb)
-
-    monkeypatch.setattr(people, "flip_notify", flip)
-
-    page = await (await get(client, "notify-users")).text()
-    r = await post(client, "notify-users", OWNER)
-    admin = await get(client, "notify-users", ADMIN)
-
-    assert "✅ ➕ Added" in page and "❌ ✏️ Edited" in page
-    assert "✅ Saved" in await r.text()
-    assert flipped == [""]
-    assert admin.status == 403

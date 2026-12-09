@@ -1,9 +1,7 @@
 import re
-from unittest.mock import AsyncMock
 
 from web_setup import APPROVED
 
-import turbine_tech_assist.web.account as web_account
 from turbine_tech_assist.actions.accounts import (
     check_password,
     hash_password,
@@ -194,12 +192,7 @@ async def test_forms_from_another_site_are_refused(client, accounts):
     assert accounts.store == {}
 
 
-async def test_an_existing_user_linked_by_email_keeps_their_access(
-    client, accounts, monkeypatch
-):
-    monkeypatch.setattr(
-        web_account, "user_notifications_get", AsyncMock(return_value=1)
-    )
+async def test_an_existing_user_linked_by_email_keeps_their_access(client, accounts):
     accounts.store[APPROVED] = {
         "user_id": APPROVED,
         "email": "sam@example.com",

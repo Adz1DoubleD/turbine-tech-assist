@@ -254,6 +254,16 @@ async def init_turbine_tech_assist_db(application: Application) -> None:
                     ) DEFAULT CHARSET=utf8mb4
                 """)
 
+            await cur.execute("SHOW TABLES LIKE 'email_muted'")
+            if not await cur.fetchone():
+                await cur.execute("""
+                    CREATE TABLE email_muted (
+                        user_id BIGINT NOT NULL,
+                        kind VARCHAR(10) NOT NULL,
+                        PRIMARY KEY (user_id, kind)
+                    )
+                """)
+
             await cur.execute(
                 "SELECT id, kind, target, label, user_id, name "
                 "FROM delete_requests ORDER BY id"
