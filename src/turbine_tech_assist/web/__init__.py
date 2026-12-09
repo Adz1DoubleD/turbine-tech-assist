@@ -3,6 +3,7 @@
 from aiohttp import web
 
 from . import account, auth, browse, content, login, manage, people, search, transfers
+from . import app as install
 from .core import HOME
 
 
@@ -16,6 +17,10 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
     site = web.Application(middlewares=[auth.signed_in], client_max_size=25 * 2**20)
     site[HOME] = prefix + "/"
     site.router.add_get("/", browse.home)
+    site.router.add_get("/manifest.webmanifest", install.manifest)
+    site.router.add_get("/sw.js", install.service_worker)
+    for name in install.ICONS:
+        site.router.add_get(f"/{name}", install.icon)
     site.router.add_get("/login", auth.login)
     site.router.add_post("/login", auth.login)
     site.router.add_post("/logout", auth.logout)

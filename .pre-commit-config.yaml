@@ -20,4 +20,4 @@ repos:
         entry: Content files must not be committed
         language: fail
         files: (?i)\.(pdf|png|jpe?g|gif|webp|docx?|xlsx?|pptx?|csv|json|sql|txt|db|sqlite3?)$
-        exclude: ^\.github/
+        exclude: ^(\.github/|src/turbine_tech_assist/web/static/(icon-192|icon-512|apple-touch-icon)\.png$)
