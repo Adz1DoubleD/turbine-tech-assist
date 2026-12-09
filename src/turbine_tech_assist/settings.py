@@ -53,7 +53,6 @@ ENV_VARS = {
     "r2_access_key_id": "R2_ACCESS_KEY_ID",
     "r2_secret_access_key": "R2_SECRET_ACCESS_KEY",
     "r2_bucket": "R2_BUCKET",
-    "moved": "MOVED",
     "allowed_email_domains": "ALLOWED_EMAIL_DOMAINS",
 }
 
@@ -92,7 +91,6 @@ SETTINGS = SimpleNamespace(
     r2_access_key_id=None,
     r2_secret_access_key=None,
     r2_bucket=None,
-    moved=False,
     allowed_email_domains=None,
 )
 
