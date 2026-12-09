@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v5.0.1...v5.1.0) (2026-12-09)
+
+
+### Features
+
+* Task Lists — search, view, add and delete, in the bot and on the website ([#102](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/102)) ([8d4a771](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/8d4a771bc8acd388426fb7d147abe5bbb34c451d))
+
 ## [5.0.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v5.0.0...v5.0.1) (2026-11-30)
 
 
