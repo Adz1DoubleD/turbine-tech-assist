@@ -1,5 +1,7 @@
 import re
+from unittest.mock import AsyncMock
 
+import pytest
 from web_setup import APPROVED
 
 from turbine_tech_assist.actions.accounts import (
@@ -221,3 +223,68 @@ async def test_an_existing_user_linked_by_email_keeps_their_access(client, accou
     assert "What are you working on?" in home
     settings = await (await client.get(f"{HOME}settings")).text()
     assert "<b>Email login:</b> sam@example.com" in settings
+
+
+@pytest.fixture
+def work_domain(monkeypatch):
+    import turbine_tech_assist.web.login as web_login
+    from turbine_tech_assist.settings import SETTINGS
+
+    granted = []
+
+    async def grant_access(bot_data, user_id):
+        granted.append(user_id)
+
+    monkeypatch.setattr(SETTINGS, "allowed_email_domains", "rwe.com, @Example.org")
+    monkeypatch.setattr(web_login, "grant_access", grant_access)
+    monkeypatch.setattr(web_login, "register", AsyncMock())
+    return granted
+
+
+def test_allowed_domains_include_their_subdomains_only(work_domain):
+    from turbine_tech_assist.actions.accounts import allowed_domains, domain_allowed
+
+    assert allowed_domains() == ["rwe.com", "example.org"]
+    assert domain_allowed("sam@rwe.com")
+    assert domain_allowed("sam@uk.RWE.com")
+    assert domain_allowed("sam@example.org")
+    assert not domain_allowed("sam@notrwe.com")
+    assert not domain_allowed("sam@rwe.com.evil.test")
+    assert not domain_allowed("sam@gmail.com")
+
+
+async def test_only_work_emails_can_sign_up(client, accounts, work_domain):
+    page = await (await client.get(f"{HOME}signup")).text()
+    r = await sign_up(client, email="sam@gmail.com")
+
+    assert "Use your work email (@rwe.com, @example.org)" in page
+    assert "Use your work email (@rwe.com, @example.org)." in await r.text()
+    assert accounts.store == {}
+
+
+async def test_confirming_a_work_email_gives_access_once(client, accounts, work_domain):
+    await sign_up(client, email="sam@uk.rwe.com")
+    token = link_in(accounts.mail, "verify")
+
+    await client.get(f"{HOME}verify", params={"t": token})
+    again = await client.get(f"{HOME}verify", params={"t": token})
+
+    (account,) = accounts.store.values()
+    assert work_domain == [account["user_id"]]
+    assert "Email confirmed" in await again.text()
+
+
+async def test_without_allowed_domains_the_owner_still_approves(client, accounts):
+    import turbine_tech_assist.web.login as web_login
+
+    await sign_up(client, email="sam@gmail.com")
+    granted = AsyncMock()
+    web_login.grant_access, original = granted, web_login.grant_access
+    try:
+        await client.get(
+            f"{HOME}verify", params={"t": link_in(accounts.mail, "verify")}
+        )
+    finally:
+        web_login.grant_access = original
+
+    granted.assert_not_awaited()
