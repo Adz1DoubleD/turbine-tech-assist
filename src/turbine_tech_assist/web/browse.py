@@ -555,7 +555,7 @@ async def forecast(request: web.Request) -> web.Response:
         )
         + (
             "<a class='button quiet' href='"
-            + html.escape(weather.CEFAS_PAGE_URL.format(buoy=SETTINGS.cefas_buoy))
+            + html.escape(weather.cefas_page_url() or "")
             + "' rel='noopener noreferrer'>🌍 Cefas Wavenet</a>"
             if SETTINGS.cefas_buoy
             else ""
