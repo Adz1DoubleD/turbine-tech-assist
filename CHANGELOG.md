@@ -1,5 +1,32 @@
 # Changelog
 
+## [6.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v5.1.0...v6.0.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
+* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
+* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
+* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
+* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
+* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
+* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
+* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
+
+### Features
+
+* add the website to your home screen as an app ([#110](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/110)) ([83b97f7](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/83b97f7d9ca22622334f85c6280c534757fe6bb3))
+* alerts and requests by email, with Undo on the website ([#108](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/108)) ([3d113cc](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/3d113cc8abbe8ceb80b0583def4180e938699132))
+* each admin chooses which change emails they get ([#109](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/109)) ([3221e90](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/3221e9074bfbac9d2702aa7ca4ee96e09635af38))
+* get the work weather from the weather-assist package ([#112](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/112)) ([06c5b9c](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/06c5b9c738980b1902b7f83c323ab6408f9b2eff))
+* keep photos and PDFs in Cloudflare R2 ([#107](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/107)) ([4862e47](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/4862e47f3c8dd6088b0d801ffce919bd5626e95b))
+* log in to the website with an email and password ([#106](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/106)) ([fc64af3](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/fc64af3a6aec8c1b9fb4e97d16b98c0558e8ef39))
+* new website look with a light/dark switch and a bottom bar ([#104](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/104)) ([4b973c8](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/4b973c80e8641a7108a206e8be622357b67b4d97))
+* one search across codes, parts and Task Lists, updating as you type ([#105](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/105)) ([610d5b8](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/610d5b8a2a4a1184492635bfa455c5c4f3c958a8))
+* sign up and get straight in; optional work email domains ([#113](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/113)) ([97608db](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/97608db0f2e7531600dd08ffc06b96898d7b0b97))
+* website only, the Telegram bot is removed ([#114](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/114)) ([bdd41b1](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/bdd41b1f46293ab9758d4f6446465de451b1a6b6))
+
 ## [5.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v5.0.1...v5.1.0) (2026-12-09)
 
 
