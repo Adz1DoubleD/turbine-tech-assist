@@ -24,6 +24,9 @@ def people(monkeypatch):
     async def account_get(email=None, user_id=None):
         return {"email": emails[user_id], "verified": 1} if user_id in emails else None
 
+    async def email_muted():
+        return {QUIET: {"edited"}}
+
     async def send_email(to, subject, text):
         sent.append((to, subject, text))
         return True
@@ -31,6 +34,7 @@ def people(monkeypatch):
     monkeypatch.setattr(mail, "users_get", users_get)
     monkeypatch.setattr(mail, "account_get", account_get)
     monkeypatch.setattr(mail, "send_email", send_email)
+    monkeypatch.setattr(mail, "email_muted", email_muted)
     monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
     monkeypatch.setattr(SETTINGS, "website_url", "https://site.test/tta/")
     return sent
@@ -44,6 +48,7 @@ async def test_a_change_goes_to_the_owner_and_admins_with_email_and_undo_to_the_
         "📝 *Turbine Tech Assist Code Edited*\n\n• Code: E\\_100\n\n• By: `Ann`",
         skip=ADMIN,
         undo="code:7:0",
+        verb="edited",
     )
 
     assert count == 1
@@ -56,12 +61,18 @@ async def test_a_change_goes_to_the_owner_and_admins_with_email_and_undo_to_the_
 
 
 @pytest.mark.asyncio
-async def test_admins_get_alerts_without_undo_and_quiet_ones_are_skipped(people):
-    await mail.email_alert("🚨 *New user*\n\n• Sam", undo="code:7:0")
+async def test_admins_get_alerts_without_undo_unless_they_turned_that_kind_off(
+    people,
+):
+    await mail.email_alert("📝 *Code Added*", undo="code:7:0", verb="added")
+    added = sorted(to for to, _, _ in people)
+    assert all("Undo" not in t for to, _, t in people if to != "o@x.test")
+    people.clear()
 
+    await mail.email_alert("📝 *Code Edited*", verb="edited")
+
+    assert added == ["a@x.test", "o@x.test", "q@x.test"]
     assert sorted(to for to, _, _ in people) == ["a@x.test", "o@x.test"]
-    admin_text = next(t for to, _, t in people if to == "a@x.test")
-    assert "Undo" not in admin_text
 
 
 @pytest.mark.asyncio

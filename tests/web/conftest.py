@@ -143,18 +143,33 @@ def accounts(monkeypatch):
         mail.append((to, subject, text))
         return True
 
+    muted: dict[int, set[str]] = {}
+
+    async def email_muted():
+        return muted
+
+    async def email_mute_toggle(user_id, kind):
+        kinds = muted.setdefault(user_id, set())
+        if kind in kinds:
+            kinds.discard(kind)
+            return True
+        kinds.add(kind)
+        return False
+
     for module in (web_auth, web_account, web_login):
         for name, fake in (
             ("account_get", account_get),
             ("account_add", account_add),
             ("account_update", account_update),
             ("account_failed", account_failed),
+            ("email_muted", email_muted),
+            ("email_mute_toggle", email_mute_toggle),
         ):
             if hasattr(module, name):
                 monkeypatch.setattr(module, name, fake)
     monkeypatch.setattr(web_login, "send_email", send_email)
     monkeypatch.setattr(web_login, "SENT", {})
-    return SimpleNamespace(store=store, mail=mail)
+    return SimpleNamespace(store=store, mail=mail, muted=muted)
 
 
 @pytest.fixture

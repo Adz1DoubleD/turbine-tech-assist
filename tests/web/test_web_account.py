@@ -5,7 +5,6 @@ from web_setup import APPROVED, STRANGER, form_token, signed_in
 
 import turbine_tech_assist
 from turbine_tech_assist.actions import users as user_actions
-from turbine_tech_assist.web import account
 
 
 @pytest.fixture
@@ -47,30 +46,43 @@ async def test_empty_feedback_is_not_sent(client, sent):
     sent.assert_not_awaited()
 
 
-async def test_settings_turn_notifications_off_and_on(client, sent, monkeypatch):
-    state = {"on": 1}
+async def test_admins_turn_each_kind_of_email_off_and_on(client, accounts):
+    owner = 9999
+    page = await (
+        await client.get(
+            "/turbine-tech-assist/settings", headers=await signed_in(client, owner)
+        )
+    ).text()
+    assert "Email me when something is…" in page
+    assert page.count("Turn Off") == 3
 
-    async def toggle(user_id):
-        state["on"] = 1 - state["on"]
-        return state["on"]
-
-    async def current(user_id):
-        return state["on"]
-
-    monkeypatch.setattr(account, "user_notifications_toggle", toggle)
-    monkeypatch.setattr(account, "user_notifications_get", current)
-
-    r = await post(client, "settings", {"do": "notifications"})
-
+    r = await post(client, "settings", {"do": "edited"}, owner)
     text = await r.text()
-    assert "🔕 Notifications off" in text
-    assert "<b>Code update notifications:</b> 🔕 Off" in text
-    assert "🔔 Turn On" in text
+
+    assert "Emails when something is edited: off" in text
+    assert accounts.muted == {owner: {"edited"}}
+    assert text.count("Turn Off") == 2 and text.count("Turn On") == 1
+
+    r = await post(client, "settings", {"do": "edited"}, owner)
+    assert "Emails when something is edited: on" in await r.text()
+    assert accounts.muted == {owner: set()}
 
 
-async def test_settings_send_an_admin_request_once(client, site, sent, monkeypatch):
-    monkeypatch.setattr(account, "user_notifications_get", AsyncMock(return_value=1))
+async def test_users_have_no_email_switches(client, accounts):
+    page = await (
+        await client.get(
+            "/turbine-tech-assist/settings", headers=await signed_in(client)
+        )
+    ).text()
+    r = await post(client, "settings", {"do": "edited"})
 
+    assert "Email me when something is" not in page
+    assert "Code update notifications" not in page
+    assert r.status == 400
+    assert accounts.muted == {}
+
+
+async def test_settings_send_an_admin_request_once(client, site, sent):
     first = await post(client, "settings", {"do": "admin"})
     again = await post(client, "settings", {"do": "admin"})
 
@@ -83,8 +95,7 @@ async def test_settings_send_an_admin_request_once(client, site, sent, monkeypat
     )
 
 
-async def test_admins_are_not_offered_admin_rights(client, monkeypatch):
-    monkeypatch.setattr(account, "user_notifications_get", AsyncMock(return_value=1))
+async def test_admins_are_not_offered_admin_rights(client):
     headers = await signed_in(client, 9999)
 
     text = await (

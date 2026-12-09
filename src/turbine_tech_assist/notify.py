@@ -174,8 +174,13 @@ async def send_notification_turbine_tech_assist(
         )
         await email_alert(
             owner_text,
+            owner_only=action == "new_user",
             skip=user.id if user and not is_test_mode() else None,
             undo=undo.split(":", 2)[2] if undo else None,
+            verb=next(
+                (v for v in ("added", "edited", "deleted") if action.endswith(v)),
+                None,
+            ),
         )
 
     if target_id:
