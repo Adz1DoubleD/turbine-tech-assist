@@ -17,7 +17,16 @@ from turbine_tech_assist.helpers import (
 
 from . import weather
 from .blocks import admin as admin_panel
-from .blocks import codes, feedback, handle_block, io_boards, parts, user, wtg
+from .blocks import (
+    codes,
+    feedback,
+    handle_block,
+    io_boards,
+    parts,
+    task_lists,
+    user,
+    wtg,
+)
 from .blocks.admin import broadcast as admin_broadcast
 from .blocks.admin import changes as admin_changes
 from .blocks.admin import codes as admin_codes
@@ -224,6 +233,27 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     elif data == "turbine:wtg_search":
         await wtg.button_search(update, context)
 
+    elif data == "turbine:task_list_menu":
+        await task_lists.button_menu(update, context)
+
+    elif data == "turbine:task_list_search":
+        await task_lists.button_search(update, context)
+
+    elif data == "turbine:task_list_all":
+        await task_lists.button_all(update, context)
+
+    elif admin and data == "turbine:task_list_add":
+        await task_lists.button_add(update, context)
+
+    elif admin and data == "turbine:task_list_add_yes":
+        await task_lists.button_add_yes(update, context)
+
+    elif admin and data == "turbine:task_list_del":
+        await task_lists.button_delete(update, context)
+
+    elif admin and data.startswith("turbine:task_list_del_yes:"):
+        await task_lists.button_delete_yes(update, context)
+
     elif data == "turbine:parts_search":
         await parts.button_search(update, context)
 
@@ -232,6 +262,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     elif admin and data == "turbine:part_add":
         await admin_parts.button_part_add(update, context)
+
+    elif admin and data == "turbine:part_add_yes":
+        await admin_parts.button_part_add_yes(update, context)
 
     elif data in ("turbine:user_panel", "turbine:notifications:toggle"):
         await user.button_panel(update, context)
@@ -341,6 +374,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     elif admin and data == "turbine:code_add":
         await admin_codes.button_code_add(update, context)
+
+    elif admin and data == "turbine:code_add_yes":
+        await admin_codes.button_code_add_yes(update, context)
 
     elif admin and data.startswith("turbine:broadcast"):
         await admin_broadcast.button_broadcast(update, context)

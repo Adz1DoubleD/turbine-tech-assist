@@ -1,6 +1,6 @@
 # turbine-tech-assist
 
-A Telegram bot for field technicians: search fault codes and spare parts, look up turbine info and IO board pin-outs, and browse reference content (text, documents, photos). Access is by approval, with admins who can add and edit codes, parts and content from inside the bot.
+A Telegram bot for field technicians: search fault codes and spare parts, look up turbine info, IO board pin-outs and task lists, and browse reference content (text, documents, photos). Access is by approval, with admins who can add and edit codes, parts and content from inside the bot.
 
 It is a Python package that a host application installs and starts, or that runs on its own. All site-specific content lives in the host's database and files folder; nothing private lives in this repo.
 
@@ -73,7 +73,7 @@ Inside a host (with `share_with`), the same names are read with a `TURBINE_TECH_
 
 ## Database
 
-MySQL, via `DB_URL`, e.g. `mysql://user:pass@host:3306/db`. It's required: the bot won't start without it, and never falls back to a host's own `JAWSDB_URL`, so it can't end up writing to the host's database. Tables are created on first start: `codes`, `parts`, `users`, `content` and `attachments` (the content, below), `io_boards` (every IO board pin-out, below), `wtgs` (turbine serials and IPs, below), `settings`, `requests` (access and admin requests waiting for the owner) and `delete_requests` (deletes by admins waiting for the owner).
+MySQL, via `DB_URL`, e.g. `mysql://user:pass@host:3306/db`. It's required: the bot won't start without it, and never falls back to a host's own `JAWSDB_URL`, so it can't end up writing to the host's database. Tables are created on first start: `codes`, `parts`, `users`, `content` and `attachments` (the content, below), `io_boards` (every IO board pin-out, below), `wtgs` (turbine serials and IPs, below), `task_lists` (the task lists, below), `settings`, `requests` (access and admin requests waiting for the owner) and `delete_requests` (deletes by admins waiting for the owner).
 
 Each spare part has a unique `part_no`, an optional `stock_no` and `location`, and a description. 🔍 Search Spare Parts finds a part by either number, its location or its description, and shows the numbers and location with their labels.
 
@@ -115,9 +115,11 @@ Turbines live in `wtgs`, one row per turbine with its serial and IP, used by **�
 
 IO board pin-outs live in `io_boards`, one row per pin with its board's ID, name and CAN node, in the order they're shown. A new database has no boards; add them with the CSV import below. The **🔌 IO Boards** and **🔍 Search WTG Serials** buttons only appear once there's at least one board or turbine.
 
-### Adding turbines and IO boards
+Task lists live in `task_lists`, one row per task list with its number and name. **🧰 View Task Lists** on the main menu opens its own menu, like the IO boards. In it, **🔍 Search Task Lists** finds one by its number, or lists every task list with a word that matches, best matches first. A word with a typo still matches. **📋 All Task Lists** shows the whole list. Admins add one with **➕ Add Task List** (its number and name) and remove one with **🗑 Delete Task List**, in the bot or on the website's Task Lists page. Both ask "are you sure?" first, like adding or deleting a code or part. A number that's already used is refused, never overwritten, and an admin's delete waits for the owner like any other delete. **🧰 View Task Lists** only appears once there's at least one task list.
 
-Turbines and IO boards aren't edited from the content screens. The owner keeps them up to date with a CSV file: **Admin Panel → 📥 Import** in the Turbine Tech Assist bot, then **🔢 Turbines** or **📋 IO Boards**. To start from what's there now, use **📤 Export**, edit the file in a spreadsheet, and send it back, saved as *CSV UTF-8*. The bot checks every row first and lists any problems with their row numbers, then shows how many are new, changed and removed before you tap **✅ Import**. An import replaces the whole list, so anything not in the file is removed.
+### Adding turbines, IO boards and task lists
+
+Turbines, IO boards and task lists aren't edited from the content screens (single task lists can be added and deleted as above). The owner keeps them up to date with a CSV file: **Admin Panel → 📥 Import** in the Turbine Tech Assist bot, then **🔢 Turbines**, **📋 IO Boards** or **🧰 Task Lists**. To start from what's there now, use **📤 Export**, edit the file in a spreadsheet, and send it back, saved as *CSV UTF-8*. The bot checks every row first and lists any problems with their row numbers, then shows how many are new, changed and removed before you tap **✅ Import**. An import replaces the whole list, so anything not in the file is removed.
 
 **Turbines** (`wtgs`):
 
@@ -156,13 +158,26 @@ io1,IO Board 1,Node 1,Outputs,X2:1,Example relay
 
 Exports also have `id` and `position` columns; the import ignores them and uses the order of the rows.
 
+**Task lists** (`task_lists`):
+
+| Column | Meaning |
+|---|---|
+| `number` | The task list's number, up to 4 digits |
+| `name` | The task list's name, up to 160 characters |
+
+```csv
+number,name
+1,Pump Retrofit
+2,Pump Seals
+```
+
 Content lives in the `content` table, one row per page or folder, with photos and PDFs in `attachments`. Documents and photos are files in `files_dir`, and each attachment row holds its path relative to `files_dir`. On a new database there's no content yet.
 
 Admins change the content from **Admin Panel → 📋 Edit Content**, which shows it as a list to browse; the pages themselves show no editing buttons. In any folder, **➕ Add Here** adds a page (text) or a 📁 folder (more pages) with a title and the text; a folder also has **✏️ Rename** and **🗑 Delete**, and tapping a page shows its text with **✏️ Edit** and **🗑 Delete**. The bot shows a preview before saving, and sends the text back if Telegram can't show its formatting. A folder can only be deleted once it's empty. Titles are up to 60 characters, can't contain `*`, `_`, `` ` `` or `[`, and must differ from the others in the same folder.
 
 ### Backups
 
-Content lives only in the database, so keep a copy: **Admin Panel → 📤 Export → 📦 Everything (ZIP)** (owner only) sends one ZIP with a CSV each for content, IO boards, turbines, fault codes and spare parts. The turbine and IO board files are in the import format. Photos and PDFs aren't in it; they're the files in `files_dir`, listed in `content.csv`.
+Content lives only in the database, so keep a copy: **Admin Panel → 📤 Export → 📦 Everything (ZIP)** (owner only) sends one ZIP with a CSV each for content, IO boards, turbines, task lists, fault codes and spare parts. The turbine, IO board and task list files are in the import format. Photos and PDFs aren't in it; they're the files in `files_dir`, listed in `content.csv`.
 
 ## Website
 
@@ -176,7 +191,7 @@ app = web.Application()
 add_web_routes(app)
 ```
 
-It sits under `/turbine-tech-assist` (pass `prefix=` for another path), after `start_turbine_tech_assist_bot` has started. Everyone approved gets the fault code, parts and WTG searches, the IO boards, the weather, the content with its text, photos and PDFs, **💬 Feedback** and **👤 Settings**. Admins also add, edit and remove fault codes, spare parts and content pages (with a photo or PDF), see the users, and export tables. The owner also changes who has access or admin rights, decides access, admin and delete requests, saves pending files, imports turbines and IO boards, and sends broadcasts.
+It sits under `/turbine-tech-assist` (pass `prefix=` for another path), after `start_turbine_tech_assist_bot` has started. Everyone approved gets the fault code, parts, WTG and task list searches, the IO boards, the weather, the content with its text, photos and PDFs, **💬 Feedback** and **👤 Settings**. Admins also add, edit and remove fault codes, spare parts and content pages (with a photo or PDF), see the users, and export tables. The owner also changes who has access or admin rights, decides access, admin and delete requests, saves pending files, imports turbines, IO boards and task lists, and sends broadcasts.
 
 The bot and the website share the same rules in `turbine_tech_assist.actions`, so an edit on either is checked the same way, keeps the same history, sends the same alerts (with **↩️ Undo** for an admin's change) and needs the owner's approval to delete.
 

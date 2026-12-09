@@ -1,4 +1,4 @@
-"""Importing turbines and IO board pins from CSV, and exporting tables."""
+"""Importing turbines, IO board pins and task lists from CSV, and exporting tables."""
 
 import csv
 import io
@@ -6,7 +6,13 @@ import re
 import zipfile
 from typing import Any
 
-from ..db import db_export, db_tables, io_boards_replace, wtgs_replace
+from ..db import (
+    db_export,
+    db_tables,
+    io_boards_replace,
+    task_lists_replace,
+    wtgs_replace,
+)
 from ..settings import SETTINGS
 
 MAX_IMPORT_BYTES = 1024 * 1024
@@ -18,6 +24,7 @@ IMPORTS = {
         ["section", "can_node", "description"],
         "IO board pin",
     ),
+    "task_lists": ("🧰 Task Lists", ["number", "name"], [], "task list"),
 }
 EXPORTS = {
     "codes": "Fault Codes",
@@ -26,8 +33,9 @@ EXPORTS = {
     "users": "Users",
     "content": "Content",
     "wtgs": "Turbines",
+    "task_lists": "Task Lists",
 }
-EVERYTHING = ("content", "io_boards", "wtgs", "codes", "parts")
+EVERYTHING = ("content", "io_boards", "wtgs", "task_lists", "codes", "parts")
 
 
 def export_name(table: str) -> str:
@@ -76,6 +84,21 @@ def read_import(kind: str, filename: str, data: bytes) -> tuple[list[dict], list
             rows.append(
                 {"wtg": name, "serial": r["serial"] or None, "ip": r["ip"] or None}
             )
+        elif kind == "task_lists":
+            number = r["number"]
+            if not re.fullmatch(r"\d{1,4}", number):
+                errors.append(
+                    f"Row {line}: {number or 'no number'} isn't a task list number."
+                )
+                continue
+            if int(number) in seen:
+                errors.append(
+                    f"Row {line}: task list {int(number)} is also on row {seen[int(number)]}."
+                )
+            elif not r["name"] or len(r["name"]) > 160:
+                errors.append(f"Row {line}: the name is blank or over 160 characters.")
+            seen.setdefault(int(number), line)
+            rows.append({"number": int(number), "name": r["name"]})
         else:
             key = r["board"].lower()
             board = (r["board_name"], r.get("can_node", ""))
@@ -123,6 +146,11 @@ def import_summary(bot_data: dict, kind: str, rows: list[dict]) -> tuple[str, st
             or (old[w].get("ip") or "") != (new[w]["ip"] or "")
         ]
         headline = f"{len(rows)} turbines"
+    elif kind == "task_lists":
+        old = SETTINGS.content.TASK_LISTS
+        new = {r["number"]: r["name"] for r in rows}
+        changed = [n for n in new.keys() & old.keys() if old[n] != new[n]]
+        headline = f"{len(rows)} task lists"
     else:
         old = bot_data.get("io_boards", {})
         new = {}
@@ -144,13 +172,17 @@ def import_summary(bot_data: dict, kind: str, rows: list[dict]) -> tuple[str, st
 
 
 async def save_import(bot_data: dict, kind: str, rows: list[dict]) -> str:
-    """Replace every turbine or every IO board pin with the import's rows."""
+    """Replace every turbine, IO board pin or task list with the import's rows."""
     if kind == "wtgs":
         await wtgs_replace(rows)
         SETTINGS.content.WTG_MAP = {
             r["wtg"]: {"serial": r["serial"], "ip": r["ip"]} for r in rows
         }
         return f"✅ Imported {len(rows)} turbines."
+    if kind == "task_lists":
+        await task_lists_replace(rows)
+        SETTINGS.content.TASK_LISTS = {r["number"]: r["name"] for r in rows}
+        return f"✅ Imported {len(rows)} task lists."
     await io_boards_replace(rows)
     boards: dict[Any, Any] = {}
     pins: dict[Any, Any] = {}

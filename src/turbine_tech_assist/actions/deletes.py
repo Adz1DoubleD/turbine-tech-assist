@@ -20,7 +20,12 @@ from ..settings import SETTINGS
 from . import actor_name
 from .users import tell_user
 
-KINDS = {"code": "code", "part": "part", "content": "content item"}
+KINDS = {
+    "code": "code",
+    "part": "part",
+    "content": "content item",
+    "task_list": "task list",
+}
 
 
 async def request_delete(
@@ -102,6 +107,14 @@ async def decide_delete(bot_data: dict, request_id: int, approve: bool) -> str:
         if done and part:
             await send_notification_turbine_tech_assist(
                 requester, "part_deleted", part["part_no"], part["description"]
+            )
+    elif request["kind"] == "task_list":
+        number = int(request["target"])
+        name = SETTINGS.content.TASK_LISTS.pop(number, None)
+        done = await delete_entry("task_lists", "number", number)
+        if done and name:
+            await send_notification_turbine_tech_assist(
+                requester, "task_list_deleted", str(number), name
             )
     elif request["kind"] == "content" and SETTINGS.content_items is not None:
         nodes = SETTINGS.content_items["nodes"]

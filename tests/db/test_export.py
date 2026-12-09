@@ -110,6 +110,7 @@ async def test_owner_gets_everything_in_one_zip(monkeypatch):
         "content": [{"id": 1, "path": "Safety"}],
         "io_boards": [{"board": "io1", "pin": "X1"}, {"board": "io1", "pin": "X2"}],
         "wtgs": [{"name": "WTA01", "serial": "1", "ip": "192.0.2.1"}],
+        "task_lists": [{"number": 36, "name": "Blade Bolts"}],
         "codes": None,
         "parts": [{"part_no": "PN1"}],
     }
@@ -131,7 +132,12 @@ async def test_owner_gets_everything_in_one_zip(monkeypatch):
             "content.csv",
             "io_boards.csv",
             "spare_parts.csv",
+            "task_lists.csv",
             "turbines.csv",
+        ]
+        assert z.read("task_lists.csv").decode("utf-8-sig").splitlines() == [
+            "number,name",
+            "36,Blade Bolts",
         ]
         assert z.read("turbines.csv").decode("utf-8-sig").splitlines() == [
             "name,serial,ip",

@@ -77,7 +77,7 @@ async def button_code_delete_confirm(
         ]
     ]
     await query.edit_message_text(
-        f"⚠️ *Are you sure?*\n\nYou are about to delete code: `{code_to_del}`"
+        f"⚠️ *Are you sure?*\n\nDelete `{code_to_del}`"
         + ("" if owner else "\n\nThe owner has to approve it before it's removed."),
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup(keyboard),
@@ -219,16 +219,27 @@ async def handle_code_add(
         prompt = "Step 3: Enter the *Suggested Parts* (or type 'None'):"
 
     elif state == "turbine:code_add:parts":
-        entry = user_data.pop("new_entry")
-        _, status = await add_code(
-            context.bot_data,
-            update.effective_user,
-            entry["code"],
-            entry["advice"],
-            text,
-        )
+        user_data["new_entry"]["parts"] = text
         user_data["state"] = None
-        await handle_block(update, context, status=escape_markdown(status))
+        await context.bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=msg_id,
+            text="⚠️ *Are you sure?*\n\n"
+            f"Add `{escape_markdown(user_data['new_entry']['code'])}`",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            "❌ No, Cancel", callback_data="turbine:admin_panel"
+                        ),
+                        InlineKeyboardButton(
+                            "✅ Yes, Add", callback_data="turbine:code_add_yes"
+                        ),
+                    ]
+                ]
+            ),
+        )
         return
 
     if msg_id and prompt:
@@ -294,3 +305,21 @@ async def handle_code_edit(
         reply_markup=InlineKeyboardMarkup(kb),
         parse_mode="Markdown",
     )
+
+
+async def button_code_add_yes(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    assert context.user_data is not None
+    entry = context.user_data.pop("new_entry", None)
+    if entry is None:
+        await handle_block(update, context)
+        return
+    _, status = await add_code(
+        context.bot_data,
+        update.effective_user,
+        entry["code"],
+        entry["advice"],
+        entry["parts"],
+    )
+    await handle_block(update, context, status=escape_markdown(status))

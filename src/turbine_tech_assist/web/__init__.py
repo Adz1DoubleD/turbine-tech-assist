@@ -25,6 +25,8 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
         ("/parts/new", manage.part_new),
         ("/parts/{id}/edit", manage.part_edit),
         ("/parts/{id}/remove", manage.part_remove),
+        ("/task-lists/new", manage.task_list_new),
+        (r"/task-lists/{number:\d{1,4}}/remove", manage.task_list_remove),
         ("/feedback", account.feedback),
         ("/settings", account.settings),
         (r"/users/{id:\d+}/{action}", people.person_change),
@@ -53,6 +55,7 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
     site.router.add_get("/parts", browse.parts)
     site.router.add_get("/content/{id}", browse.content_page)
     site.router.add_get("/wtg", browse.wtg)
+    site.router.add_get("/task-lists", browse.task_lists)
     site.router.add_get("/io", browse.io_boards)
     site.router.add_get("/io/{board}", browse.io_board)
     site.router.add_get("/weather", browse.forecast)

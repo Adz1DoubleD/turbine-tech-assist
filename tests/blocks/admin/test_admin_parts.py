@@ -350,6 +350,15 @@ async def test_part_add_flow(monkeypatch):
     assert added == []
 
     await parts.handle_part_add(update, context, " b016 ", context.user_data["state"])
+    assert bot_edits[-1]["text"] == "⚠️ *Are you sure?*\n\nAdd `PN123` – New pump"
+    assert [
+        b.callback_data
+        for row in bot_edits[-1]["reply_markup"].inline_keyboard
+        for b in row
+    ] == ["turbine:admin_panel", "turbine:part_add_yes"]
+    assert added == []
+
+    await parts.button_part_add_yes(update, context)
 
     assert added == [
         {
@@ -512,5 +521,6 @@ async def test_part_add_uses_full_name_without_username(monkeypatch):
     )
 
     await parts.handle_part_add(update, context, "-", "turbine:part_add:location")
+    await parts.button_part_add_yes(update, context)
 
     assert added == [("Ed Itor", "", "")]

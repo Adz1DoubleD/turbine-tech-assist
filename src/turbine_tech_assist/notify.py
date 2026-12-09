@@ -84,8 +84,10 @@ async def send_notification_turbine_tech_assist(
             | "part_added"
             | "part_edited"
             | "part_deleted"
+            | "task_list_added"
+            | "task_list_deleted"
         ):
-            kind, verb = action.split("_")
+            kind, verb = action.rsplit("_", 1)
 
             if kind == "code":
                 text = f"📝 *Turbine Tech Assist Code {verb.capitalize()}*\n\n• Code: {escape_markdown(code)}\n\n"
@@ -93,6 +95,11 @@ async def send_notification_turbine_tech_assist(
                     text += f"• Advice:\n{escape_markdown(advice)}\n\n"
                 if parts:
                     text += f"• Parts:\n{escape_markdown(parts)}\n\n"
+            elif kind == "task_list":
+                text = (
+                    f"🧰 *Task List {verb.capitalize()}*\n\n"
+                    f"• Task list: `{code}` {escape_markdown(advice)}\n\n"
+                )
             else:
                 text = (
                     f"🔩 *Spare Part {verb.capitalize()}*\n\n"

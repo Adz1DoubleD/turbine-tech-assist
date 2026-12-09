@@ -3,7 +3,7 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from .blocks import codes, feedback, parts, wtg
+from .blocks import codes, feedback, parts, task_lists, wtg
 from .blocks.admin import broadcast as admin_broadcast
 from .blocks.admin import codes as admin_codes
 from .blocks.admin import content as admin_content
@@ -56,6 +56,15 @@ async def handle_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     elif state == "turbine:wtg_search":
         await wtg.handle_search(update, context, text)
+
+    elif state == "turbine:task_list_search":
+        await task_lists.handle_search(update, context, text)
+
+    elif admin and state == "turbine:task_list_add":
+        await task_lists.handle_add(update, context, text)
+
+    elif admin and state == "turbine:task_list_delete":
+        await task_lists.handle_delete(update, context, text)
 
     elif state == "turbine:parts_search":
         await parts.handle_search(update, context, text)

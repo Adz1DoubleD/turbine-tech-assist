@@ -57,6 +57,14 @@ async def handle_block(context: ContextTypes.DEFAULT_TYPE) -> dict:
         kb.append(
             [InlineKeyboardButton("🔌 View IO Boards", callback_data="turbine:ioboard")]
         )
+    if getattr(SETTINGS.content, "TASK_LISTS", None):
+        kb.append(
+            [
+                InlineKeyboardButton(
+                    "🧰 View Task Lists", callback_data="turbine:task_list_menu"
+                )
+            ]
+        )
     if weather.is_enabled() and is_turbine_tech_assist:
         kb.append(
             [InlineKeyboardButton("🌦 View Weather", callback_data="turbine:weather")]

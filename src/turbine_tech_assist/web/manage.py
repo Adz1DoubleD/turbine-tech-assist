@@ -1,9 +1,9 @@
-"""Admin pages for fault codes and spare parts: add, edit and remove."""
+"""Admin pages for fault codes, spare parts and task lists: add, edit and remove."""
 
 import html
 from collections.abc import Awaitable, Callable
 from functools import wraps
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from aiohttp import web
 
@@ -13,10 +13,13 @@ from ..actions.parts import (
     PART_FIELDS,
     add_part,
     change_part,
+    clean_part_value,
     find_part,
     part_label,
     remove_part,
 )
+from ..actions.task_lists import add_task_list, check_task_list, remove_task_list
+from ..settings import SETTINGS
 from .core import ACTOR, ADMIN, HOME, OWNER, bot_data, done, field, form, respond
 
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
@@ -71,6 +74,30 @@ def remove_page(
     )
 
 
+def add_page(
+    request: web.Request, what: str, action: str, values: dict[str, str]
+) -> web.Response:
+    """Ask before adding something, with what was typed kept for Cancel."""
+    home = request.app[HOME]
+    return respond(
+        request,
+        "Add?",
+        f"<h1>Add {html.escape(what)}?</h1><div class='card'><div class='actions'>"
+        + form(
+            request,
+            f"{home}{action}",
+            "".join(
+                f"<input type='hidden' name='{k}' value='{html.escape(v)}'>"
+                for k, v in values.items()
+            )
+            + "<input type='hidden' name='confirm' value='1'>",
+            "Yes, Add",
+        )
+        + f"<a class='button quiet' href='{home}{action}?{urlencode(values)}'>"
+        "Cancel</a></div></div>",
+    )
+
+
 @admins_only
 async def code_new(request: web.Request) -> web.Response:
     """Add a fault code."""
@@ -79,6 +106,14 @@ async def code_new(request: web.Request) -> web.Response:
     code, advice, parts = (str(sent.get(k, "")) for k in ("code", "advice", "parts"))
     problem = ""
     if request.method == "POST":
+        new = code.strip() and code.strip() not in bot_data().get("codes", {})
+        if new and not sent.get("confirm"):
+            return add_page(
+                request,
+                f"fault code {code.strip()}",
+                "codes/new",
+                {"code": code, "advice": advice, "parts": parts},
+            )
         entry, status = await add_code(bot_data(), request[ACTOR], code, advice, parts)
         if entry:
             raise done(request, f"codes/{entry['id']}", status)
@@ -167,6 +202,19 @@ async def part_new(request: web.Request) -> web.Response:
     values = {name: str(sent.get(name, "")) for name in PART_FIELDS}
     problem = ""
     if request.method == "POST":
+        part_no = clean_part_value("part_no", values["part_no"])
+        new = (
+            part_no
+            and clean_part_value("description", values["description"])
+            and not any(p["part_no"] == part_no for p in bot_data().get("parts", []))
+        )
+        if new and not sent.get("confirm"):
+            return add_page(
+                request,
+                f"{part_no} – {values['description'].strip()}",
+                "parts/new",
+                values,
+            )
         part, status = await add_part(bot_data(), request[ACTOR], **values)
         if part:
             raise done(request, f"parts?q={quote(part['part_no'])}", status)
@@ -223,4 +271,56 @@ async def part_remove(request: web.Request) -> web.Response:
         f"{part['part_no']} – {part['description']}",
         f"parts/{part['id']}/edit",
         f"parts/{part['id']}/remove",
+    )
+
+
+@admins_only
+async def task_list_new(request: web.Request) -> web.Response:
+    """Add a task list after "are you sure?". A number that's already used is refused."""
+    home = request.app[HOME]
+    sent = await request.post() if request.method == "POST" else request.query
+    number, name = str(sent.get("number", "")), str(sent.get("name", ""))
+    fields = field(
+        "Task list number", "number", number, inputmode="numeric", required=True
+    )
+    fields += field("Name", "name", name, maxlength=160, required=True)
+    problem = ""
+    if request.method == "POST":
+        checked, status = check_task_list(number, name)
+        if checked is not None and sent.get("confirm"):
+            added, status = await add_task_list(request[ACTOR], number, name)
+            if added:
+                raise done(request, "task-lists", status)
+        elif checked is not None:
+            return add_page(
+                request,
+                f"task list {checked} {status}",
+                "task-lists/new",
+                {"number": number, "name": name},
+            )
+        problem = f"<div class='card note'>{html.escape(status)}</div>"
+    return respond(
+        request,
+        "Add Task List",
+        f"<h1>➕ Add Task List</h1>{problem}<div class='card'>"
+        + form(request, f"{home}task-lists/new", fields, "Add Task List")
+        + "</div>",
+    )
+
+
+@admins_only
+async def task_list_remove(request: web.Request) -> web.Response:
+    """Remove a task list, or ask the owner to."""
+    number = int(request.match_info["number"])
+    name = SETTINGS.content.TASK_LISTS.get(number)
+    if name is None:
+        raise web.HTTPNotFound()
+    if request.method == "POST":
+        status = await remove_task_list(bot_data(), request[ACTOR], number)
+        raise done(request, "task-lists", status)
+    return remove_page(
+        request,
+        f"task list {number} {name}",
+        "task-lists",
+        f"task-lists/{number}/remove",
     )
