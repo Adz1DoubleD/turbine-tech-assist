@@ -5,7 +5,7 @@ import html
 from aiohttp import web
 
 from ..actions.users import MAX_FEEDBACK, request_role, send_feedback
-from ..db import user_notifications_get, user_notifications_toggle
+from ..db import account_get, user_notifications_get, user_notifications_toggle
 from .core import ACTOR, ADMIN, HOME, USER, bot_data, done, field, form, respond
 
 
@@ -52,6 +52,15 @@ async def settings(request: web.Request) -> web.Response:
         raise done(request, "settings", status)
 
     enabled = await user_notifications_get(request[USER])
+    account = await account_get(user_id=request[USER])
+    email_login = (
+        "<div class='card'><p><b>Email login:</b> "
+        f"{html.escape(account['email'])}"
+        + ("" if account["verified"] else " (not confirmed yet)")
+        + f"</p><a href='{home}forgot'>Change your password</a></div>"
+        if account
+        else ""
+    )
     return respond(
         request,
         "Settings",
@@ -66,6 +75,7 @@ async def settings(request: web.Request) -> web.Response:
             "🔕 Turn Off" if enabled else "🔔 Turn On",
         )
         + "</div>"
+        + email_login
         + (
             ""
             if request[ADMIN]

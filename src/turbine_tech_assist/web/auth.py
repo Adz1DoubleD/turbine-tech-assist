@@ -1,20 +1,23 @@
-"""Logging in with Telegram, the session cookie and the checks on every request."""
+"""Logging in with an email and password, the session cookie and the checks on
+every request."""
 
 import base64
-import hashlib
 import hmac
 import html
 import json
 import time
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
+from urllib.parse import urlparse
 
 import sentry_sdk
 from aiohttp import web
 
 import turbine_tech_assist
 
+from ..actions.accounts import check_password
 from ..actions.users import register
+from ..db import account_failed, account_get, account_update
 from ..helpers import is_owner
 from ..settings import SETTINGS
 from .core import (
@@ -22,7 +25,6 @@ from .core import (
     ADMIN,
     BOT,
     HOME,
-    LOGIN_MAX_AGE,
     OPEN_PATHS,
     OWNER,
     SESSION_COOKIE,
@@ -121,30 +123,36 @@ async def headers(request: web.Request, response: web.StreamResponse) -> None:
 
 
 async def login(request: web.Request) -> web.Response:
-    """The Telegram login button, and the page Telegram sends people back to."""
+    """Log in with an email and password."""
     home = request.app[HOME]
-    params = dict(request.query)
-    given = params.pop("hash", "")
-    if given:
-        check = "\n".join(f"{k}={params[k]}" for k in sorted(params))
-        expected = hmac.new(
-            hashlib.sha256((SETTINGS.token or "").encode()).digest(),
-            check.encode(),
-            hashlib.sha256,
-        ).hexdigest()
-        auth_date = params.get("auth_date", "")
-        if (
-            hmac.compare_digest(expected, given)
-            and params.get("id", "").isdigit()
-            and auth_date.isdigit()
-            and time.time() - int(auth_date) < LOGIN_MAX_AGE
-        ):
+    failed = ""
+    email = ""
+    if request.method == "POST" and request.path == f"{home}login":
+        origin = request.headers.get("Origin")
+        if origin and urlparse(origin).netloc != request.host:
+            raise web.HTTPForbidden(
+                text="This form has expired. Go back and try again."
+            )
+        sent = await request.post()
+        email = str(sent.get("email", "")).strip().lower()[:255]
+        account = await account_get(email=email) if email else None
+        ok = check_password(
+            str(sent.get("password", ""))[:200],
+            account["password_hash"] if account and not account["locked"] else None,
+        )
+        if account and account["locked"]:
+            failed = "Too many wrong passwords. Wait 15 minutes and try again."
+        elif account and ok and not account["verified"]:
+            failed = (
+                "Confirm your email first: open the link we sent you."
+                f"<form method='post' action='{home}verify'>"
+                f"<input type='hidden' name='email' value='{html.escape(email)}'>"
+                "<button class='quiet' type='submit'>Send the link again</button></form>"
+            )
+        elif account and ok:
+            await account_update(account["user_id"], failed_logins=0)
             user = SimpleNamespace(
-                id=int(params["id"]),
-                username=params.get("username") or None,
-                full_name=" ".join(
-                    filter(None, (params.get("first_name"), params.get("last_name")))
-                ),
+                id=int(account["user_id"]), username=None, full_name=account["name"]
             )
             await register(user)
             name = base64.urlsafe_b64encode(
@@ -163,25 +171,24 @@ async def login(request: web.Request) -> web.Response:
                 samesite="Lax",
             )
             raise response
+        else:
+            if account:
+                await account_failed(account["user_id"])
+            failed = "That email and password don't match."
 
-    bot = turbine_tech_assist.application
-    name = bot.bot.username if bot is not None else ""
-    proto = request.headers.get("X-Forwarded-Proto", request.scheme)
-    auth_url = f"{proto}://{request.host}{home}login"
-    failed = (
-        "<p class='muted'>That login didn't work or has expired. Please try again.</p>"
-        if given
-        else ""
-    )
     return respond(
         request,
         f"{SETTINGS.name} login",
-        f"<h1>Log in</h1><div class='card'><p>Log in with your Telegram account. "
-        "You'll see the same things you can see in the bot.</p>"
-        f"{failed}"
-        "<script async src='https://telegram.org/js/telegram-widget.js?22' "
-        f"data-telegram-login='{html.escape(name)}' data-size='large' "
-        f"data-auth-url='{html.escape(auth_url)}'></script></div>",
+        "<h1>Log in</h1>"
+        + (f"<div class='card note'>{failed}</div>" if failed else "")
+        + f"<div class='card'><form method='post' action='{home}login'>"
+        "<label>Email<input type='email' name='email' autocomplete='email' "
+        f"value='{html.escape(email)}' required></label>"
+        "<label>Password<input type='password' name='password' "
+        "autocomplete='current-password' required></label>"
+        "<button type='submit'>Log in</button></form>"
+        f"<p><a href='{home}forgot'>Forgot your password?</a></p>"
+        f"<p>New here? <a href='{home}signup'>Create an account</a></p></div>",
     )
 
 

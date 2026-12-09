@@ -1,6 +1,6 @@
 """The Turbine Tech Assist's Telegram screens, starting with the main menu."""
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LoginUrl
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 
 from .. import weather
@@ -73,15 +73,7 @@ async def handle_block(context: ContextTypes.DEFAULT_TYPE) -> dict:
         kb.append(buttons[i : i + 2])
     if SETTINGS.website_url:
         address = SETTINGS.website_url.rstrip("/")
-        kb.append(
-            [
-                InlineKeyboardButton(
-                    "🌐 Open Website", login_url=LoginUrl(f"{address}/login")
-                )
-                if is_turbine_tech_assist
-                else InlineKeyboardButton("🌐 Open Website", url=address)
-            ]
-        )
+        kb.append([InlineKeyboardButton("🌐 Open Website", url=address)])
 
     admin_panel = InlineKeyboardButton(
         "⚙️ Admin Panel", callback_data="turbine:admin_panel"

@@ -195,7 +195,19 @@ It sits under `/turbine-tech-assist` (pass `prefix=` for another path), after `s
 
 The bot and the website share the same rules in `turbine_tech_assist.actions`, so an edit on either is checked the same way, keeps the same history, sends the same alerts (with **↩️ Undo** for an admin's change) and needs the owner's approval to delete.
 
-People log in with Telegram's [Login Widget](https://core.telegram.org/widgets/login), and logging in registers them like starting the bot does. They see the site only if the bot has approved them, or they're an admin or the owner; anyone else can ask for access from the website. Access is checked on every page, so someone who loses access loses the site straight away. A login lasts 30 days, in a signed cookie, and every form carries a token so other sites can't submit it.
+People log in with an email and password. **Create an account** asks for a name, email and password, then emails a link to confirm the email (valid 48 hours); after that they log in and ask for access. They see the site only once the owner has approved them, or they're an admin or the owner. **Forgot your password?** emails a link to choose a new one (valid 1 hour, works once). Five wrong passwords lock an account for 15 minutes. Passwords are stored with scrypt in the `accounts` table; accounts made on the website get user IDs from 10¹⁵ up, so they never clash with Telegram IDs. To carry an existing Telegram user over, add a row to `accounts` with their Telegram ID as `user_id`, `verified = 1` and any `password_hash` that isn't a real one, and they set a password with **Forgot your password?**.
+
+Access is checked on every page, so someone who loses access loses the site straight away. A login lasts 30 days, in a signed cookie, and every form carries a token so other sites can't submit it.
+
+Emails are sent through SMTP; with Gmail, create an [app password](https://myaccount.google.com/apppasswords) and set:
+
+| Variable | What it is |
+|---|---|
+| `SMTP_USER` | The Gmail address the emails come from |
+| `SMTP_PASSWORD` | Its 16-letter app password, without spaces |
+| `SMTP_HOST`, `SMTP_PORT` | Only for another provider (default `smtp.gmail.com`, `587`) |
+
+In test mode without these, emails are printed instead of sent.
 
 To put it online, see [Hosting the website](#hosting-the-website).
 
@@ -203,16 +215,13 @@ Photos and PDFs are served from `files_dir`, only to people who are logged in an
 
 ### Hosting the website
 
-The website needs a public address with HTTPS: Telegram's login only works on a real domain, never on `localhost` or a bare IP. Hosts like Heroku give you one.
+The website needs a public address with HTTPS, so its login cookie is safe. Hosts like Heroku give you one.
 
 - **Inside a host:** call `add_web_routes(app)` on the host's own `aiohttp` app, as above. The site is at `/turbine-tech-assist` on the host's address.
 - **On its own:** set `PORT` and `python -m turbine_tech_assist` serves the website on that port as well as running the bot. Heroku sets `PORT` for you. The site is at `/turbine-tech-assist`, and `/` goes there.
 - **Behind a proxy:** the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its login cookie is only sent over HTTPS. Heroku and most proxies set it.
 
-Then:
-
-1. In [@BotFather](https://t.me/BotFather), send `/setdomain`, pick the bot and send the domain on its own, such as `example.com`.
-2. Set `WEBSITE_URL` to the site's full address, such as `https://example.com/turbine-tech-assist`. The bot's main menu gets **🌐 Open Website**, which opens the website already logged in (a Telegram login button, so there's no login page). When another bot shows the menu, the button is a plain link to the login page instead, because only the bot linked to the domain can log people in.
+Then set `WEBSITE_URL` to the site's full address, such as `https://example.com/turbine-tech-assist`. The bot's main menu gets **🌐 Open Website**, a link to it.
 
 ## Release notes for users
 

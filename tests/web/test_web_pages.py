@@ -2,62 +2,41 @@ import io
 import time
 
 import pytest
-from web_setup import APPROVED, STRANGER, form_token, login_query, signed_in
+from web_setup import APPROVED, STRANGER, form_token, signed_in
 
 import turbine_tech_assist.weather as weather_module
 from turbine_tech_assist.settings import SETTINGS
 from turbine_tech_assist.web.pages import markdown
 
 
-async def test_without_a_login_the_telegram_button_is_shown(client):
+async def test_without_a_login_the_login_form_is_shown(client):
     r = await client.get("/turbine-tech-assist/codes", params={"q": "E100"})
 
     text = await r.text()
-    assert "telegram-widget.js" in text
-    assert "data-telegram-login='ts_bot'" in text
-    assert "/turbine-tech-assist/login" in text
+    assert "<form method='post' action='/turbine-tech-assist/login'>" in text
+    assert "telegram" not in text.lower()
     assert "Reset" not in text
 
 
-async def test_a_good_login_sets_a_session_cookie(client):
-    r = await client.get(
-        "/turbine-tech-assist/login", params=login_query(), allow_redirects=False
-    )
-
-    assert r.status == 302
-    assert r.headers["Location"] == "/turbine-tech-assist/"
-    cookie = r.cookies["turbine_tech_assist_session"]
-    assert cookie["httponly"]
-    assert cookie["path"] == "/turbine-tech-assist/"
-    assert cookie.value.startswith(f"{APPROVED}.")
-
-
-@pytest.mark.parametrize(
-    "query",
-    [
-        login_query(token="999:other-bot"),
-        login_query(auth_date=time.time() - 2 * 86400),
-        {**login_query(), "id": str(STRANGER)},
-    ],
-    ids=["wrong-bot", "too-old", "edited"],
-)
-async def test_a_bad_login_is_refused(client, query):
-    r = await client.get(
-        "/turbine-tech-assist/login", params=query, allow_redirects=False
-    )
-
-    assert r.status == 200
-    assert "turbine_tech_assist_session" not in r.cookies
-    assert "didn't work" in await r.text()
-
-
-async def test_a_forged_cookie_is_ignored(client):
+@pytest.mark.parametrize("tamper", ["signature", "expired", "user"])
+async def test_a_forged_or_old_session_is_refused(client, tamper):
     headers = await signed_in(client)
-    forged = headers["Cookie"].replace(f"={APPROVED}.", f"={STRANGER}.")
+    value = headers["Cookie"].split("=", 1)[1]
+    uid, expires, who, sig = value.split(".")
+    if tamper == "signature":
+        value = f"{uid}.{expires}.{who}.{'0' * len(sig)}"
+    elif tamper == "expired":
+        value = f"{uid}.{int(time.time()) - 10}.{who}.{sig}"
+    else:
+        value = f"{STRANGER}.{expires}.{who}.{sig}"
 
-    r = await client.get("/turbine-tech-assist/", headers={"Cookie": forged})
+    r = await client.get(
+        "/turbine-tech-assist/codes",
+        params={"q": "E100"},
+        headers={"Cookie": f"turbine_tech_assist_session={value}"},
+    )
 
-    assert "telegram-widget.js" in await r.text()
+    assert "action='/turbine-tech-assist/login'" in await r.text()
 
 
 async def test_someone_the_bot_has_not_approved_is_kept_out(client):
@@ -202,7 +181,7 @@ async def test_files_need_a_login(client):
     r = await client.get("/turbine-tech-assist/files/10")
 
     assert await r.read() != b"jpeg-bytes"
-    assert "telegram-widget.js" in await r.text()
+    assert "action='/turbine-tech-assist/login'" in await r.text()
 
 
 async def test_a_file_outside_the_files_folder_is_never_served(client):

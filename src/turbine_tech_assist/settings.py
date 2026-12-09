@@ -45,6 +45,10 @@ ENV_VARS = {
     "files_repo": "FILES_REPO",
     "files_repo_branch": "FILES_REPO_BRANCH",
     "files_repo_token": "FILES_REPO_TOKEN",
+    "smtp_user": "SMTP_USER",
+    "smtp_password": "SMTP_PASSWORD",
+    "smtp_host": "SMTP_HOST",
+    "smtp_port": "SMTP_PORT",
 }
 
 SETTINGS = SimpleNamespace(
@@ -74,6 +78,10 @@ SETTINGS = SimpleNamespace(
     files_repo=None,
     files_repo_branch="main",
     files_repo_token=None,
+    smtp_user=None,
+    smtp_password=None,
+    smtp_host="smtp.gmail.com",
+    smtp_port="587",
 )
 
 NOTIFY_DEFAULTS = {"added": 1, "edited": 0, "deleted": 1}

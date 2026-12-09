@@ -7,8 +7,10 @@ from aiohttp.test_utils import TestClient, TestServer
 from web_setup import APPROVED, TOKEN
 
 import turbine_tech_assist
+import turbine_tech_assist.web.account as web_account
 import turbine_tech_assist.web.auth as web_auth
 import turbine_tech_assist.web.browse as web_browse
+import turbine_tech_assist.web.login as web_login
 from turbine_tech_assist import add_web_routes
 from turbine_tech_assist.settings import SETTINGS
 
@@ -95,6 +97,64 @@ def site(monkeypatch, tmp_path):
         },
     )
     return data
+
+
+@pytest.fixture(autouse=True)
+def accounts(monkeypatch):
+    store: dict[int, dict] = {}
+    mail: list[tuple[str, str, str]] = []
+
+    async def account_get(email=None, user_id=None):
+        found = next(
+            (
+                a
+                for a in store.values()
+                if (email is not None and a["email"] == email)
+                or (email is None and a["user_id"] == user_id)
+            ),
+            None,
+        )
+        return dict(found, locked=found.get("locked", 0)) if found else None
+
+    async def account_add(email, name, password_hash, user_id=None):
+        if any(a["email"] == email for a in store.values()):
+            return None
+        user_id = user_id or max([10**15, *store]) + 1
+        store[user_id] = {
+            "user_id": user_id,
+            "email": email,
+            "name": name,
+            "password_hash": password_hash,
+            "verified": 0,
+            "failed_logins": 0,
+        }
+        return user_id
+
+    async def account_update(user_id, **fields):
+        store[user_id].update(fields)
+
+    async def account_failed(user_id, limit=5, minutes=15):
+        a = store[user_id]
+        a["failed_logins"] += 1
+        if a["failed_logins"] >= limit:
+            a["failed_logins"], a["locked"] = 0, 1
+
+    async def send_email(to, subject, text):
+        mail.append((to, subject, text))
+        return True
+
+    for module in (web_auth, web_account, web_login):
+        for name, fake in (
+            ("account_get", account_get),
+            ("account_add", account_add),
+            ("account_update", account_update),
+            ("account_failed", account_failed),
+        ):
+            if hasattr(module, name):
+                monkeypatch.setattr(module, name, fake)
+    monkeypatch.setattr(web_login, "send_email", send_email)
+    monkeypatch.setattr(web_login, "SENT", {})
+    return SimpleNamespace(store=store, mail=mail)
 
 
 @pytest.fixture
