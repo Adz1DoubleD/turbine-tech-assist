@@ -1,5 +1,12 @@
 """The Turbine Tech Assist's database: codes, parts, content, users and settings."""
 
+from .accounts import (
+    WEB_IDS,
+    account_add,
+    account_failed,
+    account_get,
+    account_update,
+)
 from .codes import (
     fault_code_add,
 )
@@ -63,6 +70,11 @@ from .wtgs import (
 )
 
 __all__ = [
+    "WEB_IDS",
+    "account_add",
+    "account_failed",
+    "account_get",
+    "account_update",
     "fault_code_add",
     "close_db",
     "db_session",

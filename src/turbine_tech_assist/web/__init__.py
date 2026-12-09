@@ -2,7 +2,7 @@
 
 from aiohttp import web
 
-from . import account, auth, browse, content, manage, people, search, transfers
+from . import account, auth, browse, content, login, manage, people, search, transfers
 from .core import HOME
 
 
@@ -17,8 +17,14 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
     site[HOME] = prefix + "/"
     site.router.add_get("/", browse.home)
     site.router.add_get("/login", auth.login)
+    site.router.add_post("/login", auth.login)
     site.router.add_post("/logout", auth.logout)
+    site.router.add_post("/settings/email", login.add_email)
     for path, handler in (
+        ("/signup", login.signup),
+        ("/verify", login.verify),
+        ("/forgot", login.forgot),
+        ("/reset", login.reset),
         ("/codes/new", manage.code_new),
         ("/codes/{id}/edit", manage.code_edit),
         ("/codes/{id}/remove", manage.code_remove),

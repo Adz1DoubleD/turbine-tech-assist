@@ -4,8 +4,9 @@ import html
 
 from aiohttp import web
 
+from ..actions.accounts import MIN_PASSWORD
 from ..actions.users import MAX_FEEDBACK, request_role, send_feedback
-from ..db import user_notifications_get, user_notifications_toggle
+from ..db import WEB_IDS, account_get, user_notifications_get, user_notifications_toggle
 from .core import ACTOR, ADMIN, HOME, USER, bot_data, done, field, form, respond
 
 
@@ -52,6 +53,33 @@ async def settings(request: web.Request) -> web.Response:
         raise done(request, "settings", status)
 
     enabled = await user_notifications_get(request[USER])
+    account = await account_get(user_id=request[USER])
+    email_login = (
+        "<div class='card'><p><b>Email login:</b> "
+        f"{html.escape(account['email'])}"
+        + ("" if account["verified"] else " (not confirmed yet)")
+        + f"</p><a href='{home}forgot'>Change your password</a></div>"
+        if account
+        else ""
+        if request[USER] >= WEB_IDS
+        else "<div class='card'><p><b>Add an email login</b><br><span class='muted'>"
+        "So you can log in without Telegram. Your access stays the same.</span></p>"
+        + form(
+            request,
+            f"{home}settings/email",
+            field("Email", "email", kind="email", autocomplete="email", required=True)
+            + field(
+                f"Password (at least {MIN_PASSWORD} characters)",
+                "password",
+                kind="password",
+                autocomplete="new-password",
+                minlength=MIN_PASSWORD,
+                required=True,
+            ),
+            "📧 Add Email Login",
+        )
+        + "</div>"
+    )
     return respond(
         request,
         "Settings",
@@ -66,6 +94,7 @@ async def settings(request: web.Request) -> web.Response:
             "🔕 Turn Off" if enabled else "🔔 Turn On",
         )
         + "</div>"
+        + email_login
         + (
             ""
             if request[ADMIN]

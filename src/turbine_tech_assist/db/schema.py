@@ -239,6 +239,21 @@ async def init_turbine_tech_assist_db(application: Application) -> None:
                     ) DEFAULT CHARSET=utf8mb4
                 """)
 
+            await cur.execute("SHOW TABLES LIKE 'accounts'")
+            if not await cur.fetchone():
+                await cur.execute("""
+                    CREATE TABLE accounts (
+                        user_id BIGINT PRIMARY KEY,
+                        email VARCHAR(255) NOT NULL UNIQUE,
+                        name VARCHAR(100) NOT NULL,
+                        password_hash VARCHAR(255) NOT NULL,
+                        verified TINYINT NOT NULL DEFAULT 0,
+                        failed_logins INT NOT NULL DEFAULT 0,
+                        locked_until DATETIME NULL,
+                        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    ) DEFAULT CHARSET=utf8mb4
+                """)
+
             await cur.execute(
                 "SELECT id, kind, target, label, user_id, name "
                 "FROM delete_requests ORDER BY id"
