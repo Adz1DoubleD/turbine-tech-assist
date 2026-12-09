@@ -665,3 +665,34 @@ async def test_only_the_owner_undoes_a_file(undo_db):
     query.answer.assert_awaited_once_with(
         "⚠️ Only the owner can do that.", show_alert=True
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("works", [True, False], ids=["stored", "r2-down"])
+async def test_with_r2_a_file_is_stored_straight_away(db, monkeypatch, works):
+    monkeypatch.setattr(SETTINGS, "r2_bucket", "files")
+    stored, statuses = [], []
+
+    async def r2(method, key, data=b"", kind=""):
+        stored.append((method, key, data, kind))
+        return b"ok" if works else None
+
+    async def attachment_status(attachment_id, status):
+        statuses.append((attachment_id, status))
+
+    monkeypatch.setattr(content_actions, "r2", r2)
+    monkeypatch.setattr(content_actions, "attachment_status", attachment_status)
+    user, context = make()
+    download = SimpleNamespace(download_as_bytearray=AsyncMock(return_value=b"%PDF"))
+    context.bot.get_file = AsyncMock(return_value=download)
+
+    await press("turbine:content_edit:file:3", user, context)
+    await upload(user, context)
+    await press("turbine:content_edit:save", user, context)
+
+    assert stored == [("PUT", "pdf/safety.pdf", b"%PDF", "application/pdf")]
+    assert statuses == ([(70, "saved")] if works else [])
+    assert SETTINGS.content_items["attachments"][-1]["status"] == (
+        "saved" if works else "pending"
+    )
+    assert context.bot.send_document.await_count == (0 if works else 1)

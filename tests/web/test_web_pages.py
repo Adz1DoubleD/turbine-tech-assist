@@ -506,3 +506,37 @@ async def test_an_empty_search_shows_just_the_search_box(client, path, heading):
     assert f"<h1>{heading}</h1>" in text
     assert "autofocus" in text
     assert "No " not in text.split("<main>", 1)[1]
+
+
+async def test_with_r2_files_come_from_r2_and_fall_back_to_the_folder(
+    client, monkeypatch
+):
+    import turbine_tech_assist.web.browse as web_browse
+
+    monkeypatch.setattr(SETTINGS, "r2_bucket", "files")
+    for a in SETTINGS.content_items["attachments"]:
+        a["status"] = "saved"
+    asked = []
+
+    async def r2(method, key, data=b"", kind=""):
+        asked.append((method, key))
+        return b"%PDF-from-r2" if key == "pdf/gone.pdf" else None
+
+    monkeypatch.setattr(web_browse, "r2", r2)
+    headers = await signed_in(client)
+
+    from_r2 = await client.get("/turbine-tech-assist/files/11", headers=headers)
+    from_folder = await client.get("/turbine-tech-assist/files/10", headers=headers)
+    page = await (
+        await client.get("/turbine-tech-assist/content/3", headers=headers)
+    ).text()
+
+    assert await from_r2.read() == b"%PDF-from-r2"
+    assert from_r2.headers["Content-Type"] == "application/pdf"
+    assert from_r2.headers["Cache-Control"] == "private, max-age=3600"
+    assert await from_folder.read() == b"jpeg-bytes"
+    assert asked == [("GET", "pdf/gone.pdf"), ("GET", "images/pump.jpg")]
+    assert "isn't on the website yet" not in page
+    assert (
+        await client.get("/turbine-tech-assist/files/12", headers=headers)
+    ).status == 404

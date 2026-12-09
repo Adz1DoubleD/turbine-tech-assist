@@ -2,6 +2,7 @@
 
 import base64
 import html
+import mimetypes
 from pathlib import Path
 from urllib.parse import quote
 
@@ -13,6 +14,7 @@ from ..actions.users import pending_requests
 from ..db import get_neighbours
 from ..helpers import find_codes, find_parts, find_task_lists, find_wtg
 from ..settings import SETTINGS
+from ..storage import r2
 from .core import ADMIN, HOME, OWNER, bot_data, respond
 from .pages import PATHS, SVG, markdown
 
@@ -471,7 +473,10 @@ async def content_page(request: web.Request) -> web.Response:
         if a["node_id"] != node["id"]:
             continue
         on_disk = SETTINGS.files_dir and a["path"]
-        if not (on_disk and (Path(SETTINGS.files_dir) / a["path"]).is_file()):
+        in_r2 = SETTINGS.r2_bucket and a["path"] and a.get("status") == "saved"
+        if not (
+            in_r2 or (on_disk and (Path(SETTINGS.files_dir) / a["path"]).is_file())
+        ):
             files.append("<p class='muted'>📄 This file isn't on the website yet.</p>")
         elif a["type"] == "photo":
             files.append(
@@ -488,7 +493,7 @@ async def content_page(request: web.Request) -> web.Response:
     return respond(request, node["title"], body + admin)
 
 
-async def file(request: web.Request) -> web.FileResponse:
+async def file(request: web.Request) -> web.StreamResponse:
     attachment = next(
         (
             a
@@ -497,7 +502,21 @@ async def file(request: web.Request) -> web.FileResponse:
         ),
         None,
     )
-    if not attachment or not attachment["path"] or not SETTINGS.files_dir:
+    if not attachment or not attachment["path"] or ".." in attachment["path"]:
+        raise web.HTTPNotFound()
+    stored = await r2("GET", attachment["path"]) if SETTINGS.r2_bucket else None
+    if stored is not None:
+        return web.Response(
+            body=stored,
+            content_type=mimetypes.guess_type(attachment["path"])[0]
+            or "application/octet-stream",
+            headers={
+                "Cache-Control": "private, max-age=3600",
+                "Content-Disposition": "inline; filename="
+                f'"{quote(Path(attachment["path"]).name)}"',
+            },
+        )
+    if not SETTINGS.files_dir:
         raise web.HTTPNotFound()
     base = Path(SETTINGS.files_dir).resolve()
     path = (base / attachment["path"]).resolve()

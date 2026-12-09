@@ -49,6 +49,10 @@ ENV_VARS = {
     "smtp_password": "SMTP_PASSWORD",
     "smtp_host": "SMTP_HOST",
     "smtp_port": "SMTP_PORT",
+    "r2_account_id": "R2_ACCOUNT_ID",
+    "r2_access_key_id": "R2_ACCESS_KEY_ID",
+    "r2_secret_access_key": "R2_SECRET_ACCESS_KEY",
+    "r2_bucket": "R2_BUCKET",
 }
 
 SETTINGS = SimpleNamespace(
@@ -82,6 +86,10 @@ SETTINGS = SimpleNamespace(
     smtp_password=None,
     smtp_host="smtp.gmail.com",
     smtp_port="587",
+    r2_account_id=None,
+    r2_access_key_id=None,
+    r2_secret_access_key=None,
+    r2_bucket=None,
 )
 
 NOTIFY_DEFAULTS = {"added": 1, "edited": 0, "deleted": 1}

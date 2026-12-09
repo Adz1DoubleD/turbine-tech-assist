@@ -211,7 +211,16 @@ In test mode without these, emails are printed instead of sent.
 
 To put it online, see [Hosting the website](#hosting-the-website).
 
-Photos and PDFs are served from `files_dir`, only to people who are logged in and approved. A file added on the website goes the same way as one sent to the bot: to the alerts chat with **💾 Save**, and into Pending Files until it's in `files_dir`; until then its page says the file isn't on the website yet.
+Photos and PDFs are served only to people who are logged in and approved. With [Cloudflare R2](https://developers.cloudflare.com/r2/) set up, a file added in the bot or on the website goes straight into R2 and is on the website at once, with no saving step; the website reads files from R2 and falls back to `files_dir`. Make a private bucket and an API token with **Object Read & Write** on it, and set:
+
+| Variable | What it is |
+|---|---|
+| `R2_ACCOUNT_ID` | Your Cloudflare account ID (on the R2 overview page) |
+| `R2_ACCESS_KEY_ID` | The token's Access Key ID |
+| `R2_SECRET_ACCESS_KEY` | The token's Secret Access Key |
+| `R2_BUCKET` | The bucket's name |
+
+Files go in the bucket at the same paths as in `files_dir`, such as `pdf/Torque Chart.pdf`, so existing files can be copied in as they are. Without R2, a new file goes to the alerts chat with **💾 Save**, and into Pending Files until it's in `files_dir`; until then its page says the file isn't on the website yet.
 
 ### Hosting the website
 
