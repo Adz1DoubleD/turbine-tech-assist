@@ -53,6 +53,7 @@ ENV_VARS = {
     "r2_access_key_id": "R2_ACCESS_KEY_ID",
     "r2_secret_access_key": "R2_SECRET_ACCESS_KEY",
     "r2_bucket": "R2_BUCKET",
+    "allowed_email_domains": "ALLOWED_EMAIL_DOMAINS",
 }
 
 SETTINGS = SimpleNamespace(
@@ -90,6 +91,7 @@ SETTINGS = SimpleNamespace(
     r2_access_key_id=None,
     r2_secret_access_key=None,
     r2_bucket=None,
+    allowed_email_domains=None,
 )
 
 NOTIFY_DEFAULTS = {"added": 1, "edited": 0, "deleted": 1}

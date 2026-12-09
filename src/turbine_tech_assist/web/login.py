@@ -3,6 +3,7 @@ password when it's forgotten."""
 
 import html
 import time
+from types import SimpleNamespace
 from urllib.parse import urlparse
 
 from aiohttp import web
@@ -10,14 +11,17 @@ from aiohttp import web
 from ..actions.accounts import (
     EMAIL,
     MIN_PASSWORD,
+    allowed_domains,
+    domain_allowed,
     hash_password,
     link_ok,
     link_token,
 )
+from ..actions.users import grant_access, register
 from ..db import account_add, account_get, account_update
 from ..mail import send_email
 from ..settings import SETTINGS
-from .core import HOME, field, respond
+from .core import HOME, bot_data, field, respond
 
 SENT: dict[tuple[str, str], float] = {}
 EMAILS = {
@@ -72,6 +76,12 @@ async def signup(request: web.Request) -> web.Response:
             problem = "Enter your name."
         elif not EMAIL.fullmatch(email):
             problem = "Enter a valid email address."
+        elif allowed_domains() and not domain_allowed(email):
+            problem = (
+                "Use your work email ("
+                + ", ".join(f"@{d}" for d in allowed_domains())
+                + ")."
+            )
         elif len(password) < MIN_PASSWORD:
             problem = f"Use a password of at least {MIN_PASSWORD} characters."
         elif password != sent.get("password2", ""):
@@ -123,9 +133,18 @@ async def signup(request: web.Request) -> web.Response:
             required=True,
         )
         + "<button type='submit'>Create account</button></form>"
-        "<p class='muted'>After confirming your email, ask for access. The owner "
-        "approves everyone before they can see the content.</p></div>"
-        f"<p>Already have an account? <a href='{home}login'>Log in</a></p>",
+        + (
+            "<p class='muted'>"
+            + (
+                "Use your work email ("
+                + ", ".join(f"@{d}" for d in allowed_domains())
+                + "). "
+                if allowed_domains()
+                else ""
+            )
+            + "After confirming your email, you can log in straight away.</p></div>"
+        )
+        + f"<p>Already have an account? <a href='{home}login'>Log in</a></p>",
     )
 
 
@@ -145,6 +164,15 @@ async def verify(request: web.Request) -> web.Response:
     user_id = token.split(".")[0]
     account = await account_get(user_id=int(user_id)) if user_id.isdigit() else None
     if account and link_ok("verify", token, account["email"]):
+        if not account["verified"] and (
+            not allowed_domains() or domain_allowed(account["email"])
+        ):
+            await register(
+                SimpleNamespace(
+                    id=int(account["user_id"]), username=None, full_name=account["name"]
+                )
+            )
+            await grant_access(bot_data(), int(account["user_id"]))
         await account_update(account["user_id"], verified=1)
         return respond(
             request,
