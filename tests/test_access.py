@@ -6,8 +6,6 @@ import pytest
 import turbine_tech_assist
 import turbine_tech_assist.db as db
 from turbine_tech_assist.actions import users as user_actions
-from turbine_tech_assist.blocks import user
-from turbine_tech_assist.blocks.admin import users as admin_users
 from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 999
@@ -55,141 +53,6 @@ def make_query(data, user_id=STRANGER):
 
 def callbacks(markup):
     return [b.callback_data for row in markup.inline_keyboard for b in row]
-
-
-@pytest.mark.asyncio
-async def test_start_shows_request_access_to_unapproved_user(monkeypatch):
-    monkeypatch.setattr(turbine_tech_assist, "register", AsyncMock())
-    block = AsyncMock()
-    monkeypatch.setattr(turbine_tech_assist, "handle_block", block)
-    message = SimpleNamespace(delete=AsyncMock(), reply_text=AsyncMock())
-    update = SimpleNamespace(
-        message=message,
-        effective_user=SimpleNamespace(id=STRANGER, username="someone"),
-    )
-
-    await turbine_tech_assist._command_handler(update, make_context())
-
-    block.assert_not_awaited()
-    text = message.reply_text.await_args.args[0]
-    assert "Access is by approval" in text
-    markup = message.reply_text.await_args.kwargs["reply_markup"]
-    assert callbacks(markup) == ["turbine:access_request"]
-
-
-@pytest.mark.parametrize(
-    "data",
-    ["turbine:torque", "turbine:code_search", "turbine:home"],
-)
-@pytest.mark.asyncio
-async def test_unapproved_user_buttons_show_lock_screen(monkeypatch, data):
-    handled = AsyncMock()
-    monkeypatch.setattr(turbine_tech_assist, "handle_button", handled)
-    update, query = make_query(data)
-
-    await turbine_tech_assist._callback_handler(update, make_context())
-
-    handled.assert_not_awaited()
-    assert "Access is by approval" in query.edit_message_text.await_args.args[0]
-
-
-@pytest.mark.parametrize("approved, owner_id", [({STRANGER}, OWNER), ((), STRANGER)])
-@pytest.mark.asyncio
-async def test_approved_user_and_owner_get_through(monkeypatch, approved, owner_id):
-    monkeypatch.setattr(SETTINGS, "owner_id", str(owner_id))
-    handled = AsyncMock()
-    monkeypatch.setattr(turbine_tech_assist, "handle_button", handled)
-    update, _ = make_query("turbine:code_search")
-
-    await turbine_tech_assist._callback_handler(update, make_context(approved))
-
-    handled.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_unapproved_user_can_request_access(monkeypatch):
-    handled = AsyncMock()
-    monkeypatch.setattr(turbine_tech_assist, "handle_button", handled)
-    update, _ = make_query("turbine:access_request")
-
-    await turbine_tech_assist._callback_handler(update, make_context())
-
-    handled.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_unapproved_user_text_is_ignored(monkeypatch):
-    handled = AsyncMock()
-    monkeypatch.setattr(turbine_tech_assist, "handle_text_input", handled)
-    update = SimpleNamespace(effective_user=SimpleNamespace(id=STRANGER))
-
-    await turbine_tech_assist._text_handler(update, make_context())
-
-    handled.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_request_access_notifies_owner_once(no_db_requests):
-    context = make_context()
-    update, query = make_query("turbine:access_request")
-
-    await user.button_request_access(update, context)
-    await user.button_request_access(update, context)
-
-    no_db_requests.assert_awaited_once_with(STRANGER, "access", "@someone")
-
-    context.bot.send_message.assert_awaited_once()
-    sent = context.bot.send_message.await_args.kwargs
-    assert "Access Request" in sent["text"]
-    assert callbacks(sent["reply_markup"]) == [
-        f"turbine:access:deny:{STRANGER}",
-        f"turbine:access:approve:{STRANGER}",
-    ]
-    assert "already waiting" in query.answer.await_args.args[0]
-
-
-@pytest.mark.asyncio
-async def test_owner_approval_grants_access(monkeypatch):
-    approve = AsyncMock(return_value=True)
-    monkeypatch.setattr(user_actions, "user_approve", approve)
-    context = make_context()
-    context.bot_data["pending_access_requests"] = {STRANGER: "@someone"}
-    update, query = make_query(f"turbine:access:approve:{STRANGER}", user_id=OWNER)
-
-    await admin_users.button_access_approve(update, context)
-
-    approve.assert_awaited_once_with(STRANGER)
-    assert STRANGER in context.bot_data["turbine_tech_assist_approved"]
-    assert context.bot.send_message.await_args.args[0] == STRANGER
-    assert "access" in query.edit_message_text.await_args.args[0]
-
-
-@pytest.mark.parametrize("handler", ["button_access_approve", "button_access_deny"])
-@pytest.mark.asyncio
-async def test_only_owner_can_decide_access(monkeypatch, handler):
-    approve = AsyncMock()
-    monkeypatch.setattr(user_actions, "user_approve", approve)
-    context = make_context()
-    update, query = make_query(f"turbine:access:approve:{STRANGER}", user_id=STRANGER)
-
-    await getattr(admin_users, handler)(update, context)
-
-    approve.assert_not_awaited()
-    query.edit_message_text.assert_not_awaited()
-    assert STRANGER not in context.bot_data["turbine_tech_assist_approved"]
-
-
-@pytest.mark.asyncio
-async def test_owner_denial_tells_user(monkeypatch):
-    approve = AsyncMock()
-    monkeypatch.setattr(user_actions, "user_approve", approve)
-    context = make_context()
-    update, _ = make_query(f"turbine:access:deny:{STRANGER}", user_id=OWNER)
-
-    await admin_users.button_access_deny(update, context)
-
-    approve.assert_not_awaited()
-    assert "declined" in context.bot.send_message.await_args.args[1]
 
 
 @pytest.mark.asyncio
@@ -280,33 +143,6 @@ async def test_request_add_and_remove(make_cursor, patch_session):
     assert cur.calls[1] == ("DELETE FROM requests WHERE user_id = %s", (7,))
 
 
-@pytest.mark.asyncio
-async def test_request_still_sent_when_db_save_fails(monkeypatch, no_db_requests):
-    no_db_requests.side_effect = RuntimeError("offline")
-    monkeypatch.setattr(user_actions.sentry_sdk, "capture_exception", lambda e: None)
-    context = make_context()
-    update, _ = make_query("turbine:access_request")
-
-    await user.button_request_access(update, context)
-
-    context.bot.send_message.assert_awaited_once()
-    assert context.bot_data["pending_access_requests"] == {STRANGER: "@someone"}
-
-
-@pytest.mark.asyncio
-async def test_revoked_user_is_locked_out_straight_away(monkeypatch):
-    handled = AsyncMock()
-    monkeypatch.setattr(turbine_tech_assist, "handle_button", handled)
-    context = make_context(approved={STRANGER})
-    context.bot_data["turbine_tech_assist_approved"].discard(STRANGER)
-    update, query = make_query("turbine:code_search")
-
-    await turbine_tech_assist._callback_handler(update, context)
-
-    handled.assert_not_awaited()
-    assert "Access is by approval" in query.edit_message_text.await_args.args[0]
-
-
 @pytest.mark.parametrize("rowcount, expected", [(1, True), (0, False)])
 @pytest.mark.asyncio
 async def test_user_revoke(make_cursor, patch_session, rowcount, expected):
@@ -320,49 +156,3 @@ async def test_user_revoke(make_cursor, patch_session, rowcount, expected):
         "UPDATE users SET is_approved = 0 WHERE user_id = %s",
         (7,),
     )
-
-
-@pytest.mark.asyncio
-async def test_approved_user_is_welcomed_with_an_open_button(monkeypatch):
-    monkeypatch.setattr(user_actions, "user_approve", AsyncMock())
-    monkeypatch.setattr(SETTINGS, "name", "Site_1")
-    context = make_context()
-
-    await user_actions.grant_access(context.bot_data, STRANGER)
-
-    sent = context.bot.send_message.await_args
-    assert sent.args[0] == STRANGER
-    assert sent.args[1].startswith(
-        r"✅ *You're in!* You now have access to the Site\_1 Bot."
-    )
-    assert "💬 Feedback" in sent.args[1] and "👤 Settings" in sent.args[1]
-    assert sent.kwargs["parse_mode"] == "Markdown"
-    assert callbacks(sent.kwargs["reply_markup"]) == ["turbine:home", "cancel"]
-
-
-@pytest.mark.asyncio
-async def test_new_admin_is_told_what_they_can_do(monkeypatch):
-    monkeypatch.setattr(user_actions, "admin_add", AsyncMock())
-    context = make_context()
-
-    await user_actions.grant_admin(context.bot_data, STRANGER, "@someone")
-
-    sent = context.bot.send_message.await_args
-    assert sent.args[1].startswith("🛡️ *You're now an admin*")
-    assert "content pages, including photos and PDFs" in sent.args[1]
-    assert "Deletes need the owner's OK first." in sent.args[1]
-    assert sent.kwargs["parse_mode"] == "Markdown"
-    assert callbacks(sent.kwargs["reply_markup"]) == [
-        "turbine:admin_panel",
-        "cancel",
-    ]
-
-
-@pytest.mark.asyncio
-async def test_declines_stay_plain_text(monkeypatch):
-    context = make_context()
-    context.bot_data["pending_access_requests"] = {STRANGER: "@some_one"}
-
-    await user_actions.decide_request(context.bot_data, "access", False, STRANGER)
-
-    assert context.bot.send_message.await_args.kwargs["parse_mode"] is None

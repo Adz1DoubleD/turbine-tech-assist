@@ -1,4 +1,4 @@
-"""Website accounts: email, name and password for logging in without Telegram."""
+"""Website accounts: email, name and password for logging in."""
 
 from typing import Any
 

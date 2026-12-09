@@ -34,7 +34,7 @@ def check_password(password: str, stored: str | None) -> bool:
 
 def link_token(purpose: str, user_id: int, stamp: str) -> str:
     expires = int(time.time()) + LINK_HOURS[purpose] * 3600
-    key = hashlib.sha256(f"Turbine Tech Assist-accounts:{SETTINGS.token}".encode())
+    key = hashlib.sha256(f"Turbine Tech Assist-accounts:{SETTINGS.secret_key}".encode())
     sig = hmac.new(
         key.digest(), f"{purpose}:{user_id}:{expires}:{stamp}".encode(), "sha256"
     ).hexdigest()
@@ -47,7 +47,7 @@ def link_ok(purpose: str, token: str, stamp: str) -> bool:
         return False
     if int(parts[1]) < time.time():
         return False
-    key = hashlib.sha256(f"Turbine Tech Assist-accounts:{SETTINGS.token}".encode())
+    key = hashlib.sha256(f"Turbine Tech Assist-accounts:{SETTINGS.secret_key}".encode())
     sig = hmac.new(
         key.digest(), f"{purpose}:{parts[0]}:{parts[1]}:{stamp}".encode(), "sha256"
     ).hexdigest()

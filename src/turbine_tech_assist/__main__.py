@@ -1,4 +1,4 @@
-"""Run the Turbine Tech Assist on its own with `python -m turbine_tech_assist`."""
+"""Run the Turbine Tech Assist website on its own with `python -m turbine_tech_assist`."""
 
 import asyncio
 import os
@@ -10,8 +10,8 @@ from dotenv import find_dotenv, load_dotenv
 
 from turbine_tech_assist import (
     add_web_routes,
-    start_turbine_tech_assist_bot,
-    stop_turbine_tech_assist_bot,
+    start_turbine_tech_assist,
+    stop_turbine_tech_assist,
 )
 
 
@@ -19,31 +19,29 @@ async def main() -> None:
     load_dotenv(find_dotenv(usecwd=True))
     sentry_sdk.init(dsn=os.environ.get("SENTRY_DSN"))
     try:
-        await start_turbine_tech_assist_bot(
+        await start_turbine_tech_assist(
             files_dir=Path(os.environ.get("FILES_DIR") or "media"),
         )
     except ValueError as e:
         print(f"❌ {e}. Add them to .env (see .env.example).")
         return
-    runner = None
-    if os.environ.get("PORT"):
-        app = web.Application()
-        add_web_routes(app)
+    app = web.Application()
+    add_web_routes(app)
 
-        async def to_site(request: web.Request) -> web.Response:
-            raise web.HTTPFound("/turbine-tech-assist/")
+    async def to_site(request: web.Request) -> web.Response:
+        raise web.HTTPFound("/turbine-tech-assist/")
 
-        app.router.add_get("/", to_site)
-        runner = web.AppRunner(app)
-        await runner.setup()
-        await web.TCPSite(runner, "0.0.0.0", int(os.environ["PORT"])).start()
-        print(f"🌐 Website running on port {os.environ['PORT']}")
+    app.router.add_get("/", to_site)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.environ.get("PORT") or 8080)
+    await web.TCPSite(runner, "0.0.0.0", port).start()
+    print(f"🌐 Website running on port {port}")
     try:
         await asyncio.Event().wait()
     finally:
-        if runner is not None:
-            await runner.cleanup()
-        await stop_turbine_tech_assist_bot()
+        await runner.cleanup()
+        await stop_turbine_tech_assist()
 
 
 if __name__ == "__main__":

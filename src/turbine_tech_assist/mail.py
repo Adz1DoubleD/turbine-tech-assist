@@ -47,7 +47,7 @@ async def email_alert(
     undo: str | None = None,
     verb: str | None = None,
 ) -> int:
-    """Email an alert written in the bot's Markdown: to one person (user_id), or
+    """Email an alert written in Markdown (*bold*, `code`): to one person (user_id), or
     to the owner and admins who have email logins, leaving out anyone who has
     turned off emails for that verb (added, edited or deleted). The owner also
     gets the Undo link. Returns how many were sent."""

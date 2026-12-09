@@ -4,24 +4,20 @@ from collections import Counter
 from typing import Any
 
 import sentry_sdk
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-
-import turbine_tech_assist
 
 from ..db import (
     admin_add,
     admin_remove,
     request_add,
     request_remove,
-    setting_toggle,
     user_add,
     user_approve,
     user_revoke,
 )
-from ..helpers import error_kb, escape_markdown, is_owner
+from ..helpers import escape_markdown, is_owner
 from ..mail import email_alert
 from ..notify import send_notification_turbine_tech_assist
-from ..settings import NOTIFY_DEFAULTS, SETTINGS
+from ..settings import SETTINGS
 from . import actor_name
 
 MAX_FEEDBACK = 1000
@@ -37,7 +33,7 @@ ROLE_LABELS = {
     "locked": "No access",
 }
 ROLE_CHANGES = {
-    "access_add": ("✅ Give access", "Give {name} access to the bot?"),
+    "access_add": ("✅ Give access", "Give {name} access?"),
     "admin_add": (
         "🛡️ Make admin",
         "Make {name} an admin? They'll be able to add, edit and delete "
@@ -49,7 +45,7 @@ ROLE_CHANGES = {
     ),
     "access_remove": (
         "🚫 Remove access",
-        "Remove {name}'s access? They'll be locked out of the bot.",
+        "Remove {name}'s access? They'll be locked out.",
     ),
 }
 DECISIONS = {
@@ -61,7 +57,7 @@ DECISIONS = {
 
 
 def display_name(user: dict[str, Any]) -> str:
-    """A saved user's name: @username for a Telegram username, else the name."""
+    """A saved user's name: @username for a one-word username, else the name."""
     name = user["username"]
     if name and " " not in name:
         name = f"@{name}"
@@ -105,24 +101,9 @@ def contributions(bot_data: dict) -> tuple[Counter, Counter]:
     return added, edited
 
 
-async def tell_user(
-    user_id: int,
-    text: str,
-    reply_markup: InlineKeyboardMarkup | None = None,
-    parse_mode: str | None = None,
-) -> None:
-    """Message someone from the bot and by email; nothing happens if they've
-    blocked the bot or have no email login."""
+async def tell_user(user_id: int, text: str) -> None:
+    """Email someone their own news; nothing happens without an email login."""
     await email_alert(text, user_id=user_id)
-    try:
-        await turbine_tech_assist.application.bot.send_message(
-            user_id,
-            text,
-            reply_markup=reply_markup or error_kb(None),
-            parse_mode=parse_mode,
-        )
-    except Exception:
-        pass
 
 
 def _clear_request(bot_data: dict, user_id: int) -> None:
@@ -138,22 +119,10 @@ async def grant_access(bot_data: dict, user_id: int) -> None:
     await request_remove(user_id)
     await tell_user(
         user_id,
-        f"✅ *You're in!* You now have access to the "
-        f"{escape_markdown(SETTINGS.name)} Bot.\n\n"
-        "• Search fault codes and spare parts\n"
+        f"✅ *You're in!* You now have access to {escape_markdown(SETTINGS.name)}.\n\n"
+        "• Search fault codes, spare parts and Task Lists\n"
         "• Browse the content for guides, photos and PDFs\n"
-        "• Tap 💬 Feedback if something's missing or wrong\n\n"
-        "You'll get a message when something new is added. Turn that off any "
-        "time from 👤 Settings.",
-        InlineKeyboardMarkup(
-            [
-                [
-                    InlineKeyboardButton("🛠 Open", callback_data="turbine:home"),
-                    InlineKeyboardButton("❌ Close", callback_data="cancel"),
-                ]
-            ]
-        ),
-        parse_mode="Markdown",
+        "• Use 💬 Feedback if something's missing or wrong",
     )
 
 
@@ -165,21 +134,10 @@ async def grant_admin(bot_data: dict, user_id: int, name: str) -> None:
     await request_remove(user_id)
     await tell_user(
         user_id,
-        f"🛡️ *You're now an admin* of the {escape_markdown(SETTINGS.name)} Bot.\n\n"
+        f"🛡️ *You're now an admin* of {escape_markdown(SETTINGS.name)}.\n\n"
         "You can add and edit fault codes, spare parts and content pages, including "
         "photos and PDFs. Changes go live straight away. Deletes need the "
         "owner's OK first.",
-        InlineKeyboardMarkup(
-            [
-                [
-                    InlineKeyboardButton(
-                        "⚙️ Admin Panel", callback_data="turbine:admin_panel"
-                    )
-                ],
-                [InlineKeyboardButton("❌ Close", callback_data="cancel")],
-            ]
-        ),
-        parse_mode="Markdown",
     )
 
 
@@ -234,14 +192,8 @@ async def decide_request(
         bot_data.get(f"pending_{kind}_requests", {}).pop(user_id, None)
         await request_remove(user_id)
         what = "admin request" if kind == "admin" else "access request"
-        await tell_user(user_id, f"❌ Your {SETTINGS.name} Bot {what} was declined.")
+        await tell_user(user_id, f"❌ Your {SETTINGS.name} {what} was declined.")
     elif kind == "admin":
-        if not name:
-            try:
-                chat = await turbine_tech_assist.application.bot.get_chat(user_id)
-                name = f"@{chat.username}" if chat.username else chat.first_name
-            except Exception:
-                name = None
         await grant_admin(bot_data, user_id, name or str(user_id))
     else:
         await grant_access(bot_data, user_id)
@@ -249,8 +201,8 @@ async def decide_request(
 
 
 async def register(user: Any) -> None:
-    """Record someone the first time they use the bot or the website, and tell the
-    alerts chat about a new user."""
+    """Record someone the first time they log in, and tell the owner about a new
+    user."""
     if await user_add(user.id, user.username or user.full_name):
         await send_notification_turbine_tech_assist(user)
 
@@ -271,8 +223,8 @@ async def send_feedback(user: Any, text: str) -> str:
 
 
 async def request_role(bot_data: dict, user: Any, kind: str) -> str:
-    """Ask the owner for access or admin rights, with Approve and Deny buttons in
-    the alerts chat. Returns what to tell the person."""
+    """Ask the owner for access or admin rights by email; they decide on the
+    Requests page. Returns what to tell the person."""
     icon, title, pending_key = REQUESTS[kind]
     pending = bot_data.setdefault(pending_key, {})
     if user.id in pending:
@@ -291,54 +243,4 @@ async def request_role(bot_data: dict, user: Any, kind: str) -> str:
         path="requests",
         owner_only=True,
     )
-    await turbine_tech_assist.application.bot.send_message(
-        chat_id=SETTINGS.alerts_chat_id,
-        text=f"{icon} *Turbine Tech Assist {title} Request*\n\n"
-        f"From: {escape_markdown(name)}\nID: `{user.id}`",
-        parse_mode="Markdown",
-        reply_markup=InlineKeyboardMarkup(
-            [
-                [
-                    InlineKeyboardButton(
-                        "❌ Deny", callback_data=f"turbine:{kind}:deny:{user.id}"
-                    ),
-                    InlineKeyboardButton(
-                        "✅ Approve",
-                        callback_data=f"turbine:{kind}:approve:{user.id}",
-                    ),
-                ]
-            ]
-        ),
-    )
-    return "✅ Your request has been sent to the admin."
-
-
-NOTIFY_LABELS = {"added": "➕ Added", "edited": "✏️ Edited", "deleted": "🗑️ Deleted"}
-NOTIFY_HELP = (
-    "When a code or part is added, edited or deleted, users are told if it's ✅. "
-    "If it's ❌, only admins are told. ➕ Added also covers new pages and files."
-)
-
-
-def notify_switches() -> list[tuple[str, str, bool]]:
-    """The owner's Notify Users switches as (name, label, on)."""
-    return [
-        (
-            verb,
-            label,
-            bool(
-                int(
-                    SETTINGS.notify_settings.get(
-                        f"notify_{verb}", NOTIFY_DEFAULTS[verb]
-                    )
-                )
-            ),
-        )
-        for verb, label in NOTIFY_LABELS.items()
-    ]
-
-
-async def flip_notify(verb: str) -> None:
-    """Turn one Notify Users switch on or off."""
-    if verb in NOTIFY_LABELS:
-        await setting_toggle(f"notify_{verb}", NOTIFY_DEFAULTS[verb])
+    return "✅ Your request has been sent to the owner."

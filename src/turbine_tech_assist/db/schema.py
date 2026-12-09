@@ -6,13 +6,12 @@ from types import SimpleNamespace
 from typing import Any
 
 import sentry_sdk
-from telegram.ext import Application
 
 from ..settings import SETTINGS
 from .core import db_session
 
 
-async def init_turbine_tech_assist_db(application: Application) -> None:
+async def init_turbine_tech_assist_db(application: Any) -> None:
     codes = {}
     io_boards: dict[Any, Any] = {}
     admins = {}
@@ -112,20 +111,6 @@ async def init_turbine_tech_assist_db(application: Application) -> None:
                 }
                 for r in await cur.fetchall()
             ]
-
-            await cur.execute("SHOW TABLES LIKE 'settings'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE settings (
-                        name VARCHAR(64) PRIMARY KEY,
-                        value TINYINT NOT NULL DEFAULT 1
-                    )
-                """)
-
-            await cur.execute("SELECT name, value FROM settings")
-            SETTINGS.notify_settings = {
-                r["name"]: int(r["value"]) for r in await cur.fetchall()
-            }
 
             await cur.execute("SHOW TABLES LIKE 'requests'")
             if not await cur.fetchone():

@@ -21,9 +21,7 @@ from ..actions.users import (
     user_role,
 )
 from ..db import user_get, users_get
-from ..notify import send_notification_turbine_tech_assist
-from ..settings import SETTINGS
-from .core import ACTOR, HOME, OWNER, bot_data, done, field, form, respond
+from .core import ACTOR, HOME, OWNER, bot_data, done, form, respond
 from .manage import admins_only
 
 SORTS = {
@@ -42,7 +40,7 @@ def owner_only(request: web.Request) -> None:
 
 @admins_only
 async def users(request: web.Request) -> web.Response:
-    """Everyone who has used the bot or the website, with their role."""
+    """Everyone who has used the website, with their role."""
     home = request.app[HOME]
     data = bot_data()
     search = request.query.get("q", "").strip().lower().lstrip("@")
@@ -221,78 +219,5 @@ async def undo(request: web.Request) -> web.Response:
         "there before the change in the alert email. If it's been changed again "
         "since, nothing is undone.</p>"
         + form(request, f"{request.app[HOME]}undo/{html.escape(ref)}", "", "↩️ Undo")
-        + "</div>",
-    )
-
-
-async def broadcast(request: web.Request) -> web.Response:
-    """For the owner: send a message to everyone, the admins or one person, after
-    a preview, the same way the bot's broadcast does."""
-    owner_only(request)
-    home = request.app[HOME]
-    people = sorted(await users_get(), key=lambda u: (display_name(u) or "").lower())
-    choices = {"all": "Everyone", "admins": "Admins only"} | {
-        str(u["user_id"]): display_name(u) or f"ID {u['user_id']}" for u in people
-    }
-    sent = await request.post() if request.method == "POST" else {}
-    audience = str(sent.get("audience", "all"))
-    message = str(sent.get("message", "")).strip()
-    if audience not in choices:
-        raise web.HTTPBadRequest(text="Pick who to send it to.")
-
-    if sent.get("confirm") and message:
-        success, blocked, names = await send_notification_turbine_tech_assist(
-            action="broadcast",
-            message=message,
-            audience=audience if audience in ("all", "admins") else int(audience),
-        )
-        shown = ", ".join(names[:20]) + (
-            f" and {len(names) - 20} more" if len(names) > 20 else ""
-        )
-        return respond(
-            request,
-            "Broadcast sent",
-            "<h1>📢 Broadcast sent</h1><div class='card'>"
-            f"Sent: <b>{success}</b><br>Blocked the bot: <b>{blocked}</b><br>"
-            f"Recipients: {html.escape(shown or 'none')}</div>"
-            f"<a class='button quiet' href='{home}'>Home</a>",
-        )
-
-    if message:
-        return respond(
-            request,
-            "Check the broadcast",
-            f"<h1>📢 Send to {html.escape(choices[audience])}?</h1>"
-            f"<div class='card'><b>{html.escape(SETTINGS.name)} Update</b>"
-            f"<div class='text'>{html.escape(message)}</div></div><div class='actions'>"
-            + form(
-                request,
-                f"{home}broadcast",
-                f"<input type='hidden' name='audience' value='{html.escape(audience)}'>"
-                f"<input type='hidden' name='message' value='{html.escape(message)}'>"
-                "<input type='hidden' name='confirm' value='1'>",
-                "📢 Send",
-            )
-            + f"<a class='button quiet' href='{home}broadcast'>Change it</a></div>",
-        )
-
-    options = "".join(
-        f"<option value='{html.escape(key)}'"
-        f"{' selected' if key == audience else ''}>{html.escape(label)}</option>"
-        for key, label in choices.items()
-    )
-    return respond(
-        request,
-        "Broadcast",
-        "<h1>📢 Broadcast</h1><div class='card'><p>Send a message to the bot's "
-        "users. It arrives in Telegram from the bot, the same as a broadcast sent "
-        "from the bot. You'll see it before it goes.</p>"
-        + form(
-            request,
-            f"{home}broadcast",
-            f"<label>Send to<select name='audience'>{options}</select></label>"
-            + field("Message", "message", "", "textarea", required=True),
-            "Preview",
-        )
         + "</div>",
     )

@@ -19,38 +19,28 @@ Thanks for helping. To get a copy running, follow [Run it yourself](README.md#ru
    - `docs:`, `test:`, `ci:`, `chore:` or `refactor:` for anything that doesn't need a release
 5. Open a pull request saying what changed and why. CI runs the same checks and must pass before merging.
 
-Tests mock the database and Telegram, so they need no `.env`, network or MySQL.
+Tests mock the database and email, so they need no `.env`, network or MySQL.
 
 ## Feature or content?
 
-Before writing a new button, check which kind it is:
+Before writing a new page, check which kind it is:
 
-- **A feature** makes the bot do something new: a search, an export, a new admin screen. That's code, and a pull request is welcome.
-- **Content** shows information: a new content page, a document, a photo, a torque table, a procedure. Content belongs to whoever hosts the bot: page text lives in their database and documents in their files folder, never in this repo. Don't open a pull request for it; ask an admin of the bot you use to add it.
+- **A feature** makes the site do something new: a search, an export, a new admin page. That's code, and a pull request is welcome.
+- **Content** shows information: a new content page, a document, a photo, a torque table, a procedure. Content belongs to whoever hosts the site: page text lives in their database and documents in their file storage, never in this repo. Don't open a pull request for it; ask an admin of the site you use to add it.
 
 If a test needs example data, add made-up entries to `tests/example_content.py`.
 
-## The bot and the website
+## Actions and pages
 
-Anything that changes data has its rules in `src/turbine_tech_assist/actions/`: checking what was typed, saving it, keeping the loaded data and edit history up to date, sending the alerts, and asking the owner before a delete. The bot's screens in `blocks/` and the website's pages in `web/` both call those functions and only deal with how things look, so a rule is written once and both stay the same. Add a new rule there first, test it, then call it from a bot screen and a website page.
+Anything that changes data has its rules in `src/turbine_tech_assist/actions/`: checking what was typed, saving it, keeping the loaded data and edit history up to date, sending the alert emails, and asking the owner before a delete. The pages in `web/` call those functions and only deal with how things look. Add a new rule there first, test it, then call it from a page.
 
-On the website, every page that changes something uses `form()` from `web/core.py`, so it carries the anti-forgery token, and admin-only pages are wrapped in `admins_only`.
-
-## Adding a button
-
-1. **The handler** goes in `src/turbine_tech_assist/blocks/` (or `blocks/admin/` for admin screens). It edits the current message rather than sending a new one, and gives every screen a 🔙 Back button.
-2. **The callback data** starts with `turbine:` and stays under Telegram's 64-byte limit, IDs included.
-3. **The route** goes in `handle_button` in `src/turbine_tech_assist/buttons.py`. Admin screens go behind `admin and ...`; owner-only actions also check `is_owner()` inside the handler, because admins pass the route.
-4. **Typed input**: set `context.user_data["state"]` and `last_msg_id`, then add the state to `handle_text_input`.
-5. **Lists that grow** (users, codes, parts, requests) are paged, because Telegram rejects a message with more than about 100 buttons.
-6. **Changes that remove access or delete data** ask for confirmation first.
-7. **Tests**: add the callback to the routing tests in `tests/test_buttons.py` (the admin-only list if it's an admin screen), and test the handler with made-up data.
+Every page that changes something uses `form()` from `web/core.py`, so it carries the anti-forgery token, and admin-only pages are wrapped in `admins_only`. Changes that remove access or delete data ask for confirmation first. Lay pages out for phones first, and check them at phone width.
 
 ## Rules for this repo
 
-- **No site content in the repo.** Fault codes, parts, turbine maps, IO board pin-outs, documents and photos live in the database and the host's files folder, never in git. CI rejects documents, images, spreadsheets and data files (`.json`, `.sql`, `.txt`, `.csv`, database files). Use made-up data in tests and in `tests/example_content.py`; tests check that it stays small and uses placeholder names and documentation-only IP addresses.
+- **No site content in the repo.** Fault codes, parts, turbine maps, IO board pin-outs, documents and photos live in the database and file storage, never in git. CI rejects documents, images, spreadsheets and data files (`.json`, `.sql`, `.txt`, `.csv`, database files). Use made-up data in tests and in `tests/example_content.py`; tests check that it stays small and uses placeholder names and documentation-only IP addresses.
 - **No imports from a host application.** The package must work on its own; a test fails if it imports `bot`, `config`, `services`, `media` or `main`.
-- **Errors go to Sentry**, never to a Telegram chat. Only catch an exception where there is a real fallback, and report it there with `sentry_sdk.capture_exception`; otherwise let it reach the error handler.
+- **Errors go to Sentry**, never into an email or a page. Only catch an exception where there is a real fallback, and report it there with `sentry_sdk.capture_exception`.
 - **Settings come from `settings.py`.** A new setting gets a default in `SETTINGS`, an environment variable in `ENV_VARS`, a row in the README table and a line in `.env.example`.
 
 ## Code style
@@ -72,4 +62,4 @@ Releases are prepared by [release-please](https://github.com/googleapis/release-
 
 If a release changes something users will notice, add a short, plain-language note for its version to `src/turbine_tech_assist/whats_new.py` in the same pull request (no code terms; it's broadcast to technicians once the owner approves it).
 
-A version number can only be published once. Pushing a `vX.Y.Z` tag by hand also publishes, as long as it matches `version`. Hosts pin a version, so nothing reaches a live bot until a host moves to the new release.
+A version number can only be published once. Pushing a `vX.Y.Z` tag by hand also publishes, as long as it matches `version`. Hosts pin a version, so nothing reaches a live site until a host moves to the new release.

@@ -1,11 +1,9 @@
 import ast
 import pathlib
-from types import SimpleNamespace
 
 import pytest
 
 import turbine_tech_assist
-from turbine_tech_assist.blocks import handle_block
 from turbine_tech_assist.settings import SETTINGS, setup
 
 PACKAGE = pathlib.Path(turbine_tech_assist.__file__).parent
@@ -54,20 +52,6 @@ def home_callbacks(block):
     ]
 
 
-@pytest.mark.parametrize("buoy, shown", [(None, False), ("BUOY1", True)])
-@pytest.mark.asyncio
-async def test_weather_button_only_when_configured(monkeypatch, buoy, shown):
-    monkeypatch.setattr(SETTINGS, "cefas_buoy", buoy)
-    context = SimpleNamespace(
-        bot_data={"is_turbine_tech_assist": True, "codes": {}, "parts": []},
-        user_data={"is_admin": False},
-    )
-
-    block = await handle_block(context)
-
-    assert ("turbine:weather" in home_callbacks(block)) is shown
-
-
 def test_public_functions_are_documented_and_typed():
     import inspect
 
@@ -79,3 +63,14 @@ def test_public_functions_are_documented_and_typed():
         assert (
             inspect.signature(func).return_annotation is not inspect.Signature.empty
         ), name
+
+
+def test_nothing_uses_telegram_any_more():
+    found = [
+        f"{f.name}: {line.strip()}"
+        for f in sorted(PACKAGE.rglob("*.py"))
+        for line in f.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith(("import telegram", "from telegram"))
+    ]
+
+    assert found == []

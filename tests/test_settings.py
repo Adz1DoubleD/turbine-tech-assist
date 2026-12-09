@@ -3,7 +3,6 @@ import pytest
 from turbine_tech_assist.helpers import is_test_mode
 from turbine_tech_assist.settings import (
     ENV_VARS,
-    NOISE_FILTERS,
     SETTINGS,
     setup,
 )
@@ -19,57 +18,49 @@ def clean_env(monkeypatch):
 
 def test_setup_reads_its_own_environment(monkeypatch):
     for var, value in {
-        "BOT_NAME": "Site Turbine Tech Assist",
+        "SITE_NAME": "Site Turbine Tech Assist",
         "WTG_PREFIX": "ST",
-        "BOT_TOKEN": "123:abc",
+        "SECRET_KEY": "s3cret",
         "OWNER_ID": "42",
-        "ALERTS_CHAT_ID": "-100",
+        "OWNER_EMAIL": "boss@example.com",
         "DB_URL": "mysql://u:p@h/ts",
         "TIMEZONE": "UTC",
         "CEFAS_BUOY": "BUOY1",
         "WINDQUEST_LOCATION": "Site 1",
         "WINDQUEST_API_KEY": "key",
         "WINDQUEST_API_TOKEN": "tok",
+        "ALLOWED_EMAIL_DOMAINS": "example.com",
     }.items():
         monkeypatch.setenv(var, value)
 
     setup()
 
     assert (SETTINGS.name, SETTINGS.wtg_prefix) == ("Site Turbine Tech Assist", "ST")
-    assert (SETTINGS.token, SETTINGS.owner_id) == ("123:abc", "42")
-    assert (SETTINGS.alerts_chat_id, SETTINGS.timezone) == ("-100", "UTC")
+    assert (SETTINGS.secret_key, SETTINGS.owner_id) == ("s3cret", "42")
+    assert (SETTINGS.owner_email, SETTINGS.timezone) == ("boss@example.com", "UTC")
     assert SETTINGS.db_url == "mysql://u:p@h/ts"
     assert (SETTINGS.cefas_buoy, SETTINGS.windquest_location) == ("BUOY1", "Site 1")
     assert (SETTINGS.windquest_api_key, SETTINGS.windquest_api_token) == ("key", "tok")
+    assert SETTINGS.allowed_email_domains == "example.com"
 
 
-def test_the_old_names_are_no_longer_read(monkeypatch):
-    monkeypatch.setattr(SETTINGS, "token", None)
-    monkeypatch.setattr(SETTINGS, "name", "Turbine Tech Assist")
-    monkeypatch.setattr(SETTINGS, "windquest_api_key", None)
-    monkeypatch.setenv("TURBINE_TECH_ASSIST_BOT_TOKEN", "123:old")
-    monkeypatch.setenv("TURBINE_TECH_ASSIST_NAME", "Old Name")
-
-    setup()
-
-    assert (SETTINGS.token, SETTINGS.name) == (None, "Turbine Tech Assist")
-
-    monkeypatch.setenv("WINDQUEST_API_KEY", "old-key")
-
-    setup("TURBINE_TECH_ASSIST_")
-
-    assert SETTINGS.windquest_api_key is None
+def test_the_old_bot_settings_are_gone():
+    for name in ("token", "alerts_chat_id", "files_repo", "announce_updates"):
+        assert not hasattr(SETTINGS, name)
+    assert "BOT_TOKEN" not in ENV_VARS.values()
+    with pytest.raises(TypeError, match="Unknown"):
+        setup(token="123:abc")
 
 
 def test_a_host_prefix_reads_only_the_prefixed_names(monkeypatch):
-    monkeypatch.setattr(SETTINGS, "token", None)
+    monkeypatch.setattr(SETTINGS, "secret_key", None)
     monkeypatch.setattr(SETTINGS, "owner_id", None)
-    monkeypatch.setenv("BOT_TOKEN", "123:host-own")
+    monkeypatch.setenv("SECRET_KEY", "host-own")
     monkeypatch.setenv("SITE_OWNER_ID", "42")
 
     setup("SITE_")
 
-    assert SETTINGS.token is None
+    assert SETTINGS.secret_key is None
     assert SETTINGS.owner_id == "42"
     assert SETTINGS.env_prefix == "SITE_"
 
@@ -114,11 +105,6 @@ def test_blank_environment_values_are_ignored(monkeypatch):
     setup()
 
     assert SETTINGS.name == "Kept"
-
-
-def test_default_noise_filters_cover_network_blips():
-    assert "Query is too old" in NOISE_FILTERS
-    assert "Timed out" in NOISE_FILTERS
 
 
 @pytest.mark.parametrize(

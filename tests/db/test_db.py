@@ -380,7 +380,6 @@ async def test_new_database_starts_empty_without_an_error(
         "codes",
         "users",
         "parts",
-        "settings",
         "requests",
         "delete_requests",
         "content",
