@@ -12,10 +12,8 @@ from ..actions.content import (
     file_problem,
     find_node,
     has_file,
-    pending_files,
     remove_file,
     remove_item,
-    save_file,
     set_file,
     where,
 )
@@ -24,7 +22,7 @@ from .core import ACTOR, HOME, OWNER, bot_data, done, field, form, respond
 from .manage import admins_only, remove_page
 
 FORMATTING = (
-    "<p class='muted'>Formatting works as in the bot: *bold*, _italic_, `code` and "
+    "<p class='muted'>Formatting: *bold*, _italic_, `code` and "
     "[link text](https://…).</p>"
 )
 FILE_FIELD = (
@@ -204,42 +202,4 @@ async def item_remove(request: web.Request) -> web.Response:
         where(node["id"]),
         f"content/{node['id']}",
         f"content/{node['id']}/remove",
-    )
-
-
-async def files_waiting(request: web.Request) -> web.Response:
-    """For the owner: files added but not saved to the files folder yet."""
-    if not request[OWNER]:
-        raise web.HTTPForbidden(text="Only the owner can do that.")
-    home = request.app[HOME]
-    if request.method == "POST":
-        chosen = next(
-            (
-                a
-                for a in pending_files()
-                if str(a["id"]) == request.match_info.get("id")
-            ),
-            None,
-        )
-        status = await save_file(chosen) if chosen else "Already saved."
-        raise done(request, "pending-files", status)
-    files = pending_files()
-    items = "".join(
-        f"<div class='card'><b>{html.escape(where(a['node_id']))}</b><br>"
-        f"<code>{html.escape(a['path'])}</code>"
-        + (
-            "<p class='muted'>In the repo, live after the next deploy.</p>"
-            if a["status"] == "committed"
-            else form(request, f"{home}pending-files/{a['id']}", "", "💾 Save")
-        )
-        + "</div>"
-        for a in files
-    )
-    return respond(
-        request,
-        "Pending files",
-        f"<h1>📎 Pending files ({len(files)})</h1>"
-        "<p class='muted'>Photos and PDFs added in the bot or here that aren't in the "
-        "files folder yet. They were also sent to the alerts chat.</p>"
-        + (items or "<div class='card'>Nothing waiting.</div>"),
     )

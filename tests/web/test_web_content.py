@@ -5,10 +5,8 @@ import pytest
 from aiohttp import FormData
 from web_setup import APPROVED, form_token, signed_in
 
-import turbine_tech_assist
 from turbine_tech_assist.actions import content as content_actions
 from turbine_tech_assist.settings import SETTINGS
-from turbine_tech_assist.web import content as web_content
 
 OWNER = 9999
 ADMIN = 4444
@@ -18,7 +16,7 @@ ADMIN = 4444
 def db(monkeypatch, site):
     site["turbine_tech_assist_admins"][ADMIN] = "admin"
     m = SimpleNamespace(
-        added=[], updated=[], deleted=[], attached=[], notes=[], saved=[]
+        added=[], updated=[], deleted=[], attached=[], notes=[], stored=[]
     )
 
     async def node_add(parent, kind, title, body, user_id):
@@ -54,17 +52,13 @@ def db(monkeypatch, site):
     async def notify(*args, **kwargs):
         m.notes.append((args, kwargs))
 
-    async def save(attachment):
-        m.saved.append(attachment["id"])
-        return "💾 Saved to the repo."
+    async def r2(method, key, data=b"", kind=""):
+        m.stored.append((method, key, data, kind))
+        return b"ok"
 
-    sent = SimpleNamespace(
-        document=SimpleNamespace(file_id="DOC", file_unique_id="UDOC"),
-        edit_reply_markup=AsyncMock(),
-    )
-    bot = turbine_tech_assist.application.bot
-    bot.send_document = AsyncMock(return_value=sent)
-    m.sent = sent
+    monkeypatch.setattr(SETTINGS, "r2_bucket", "files")
+    monkeypatch.setattr(content_actions, "r2", r2)
+    monkeypatch.setattr(content_actions, "attachment_status", AsyncMock())
     monkeypatch.setattr(content_actions, "content_add", node_add)
     monkeypatch.setattr(content_actions, "content_update", node_update)
     monkeypatch.setattr(content_actions, "content_delete", node_delete)
@@ -75,7 +69,6 @@ def db(monkeypatch, site):
     monkeypatch.setattr(
         content_actions, "send_notification_turbine_tech_assist", notify
     )
-    monkeypatch.setattr(web_content, "save_file", save)
     monkeypatch.setattr(
         content_actions, "local_now", lambda: SimpleNamespace(strftime=lambda f: "NOW")
     )
@@ -130,11 +123,9 @@ async def test_a_page_can_be_added_with_a_pdf(client, db):
     )
 
     assert "✅ Added · Manual" in await r.text()
-    sent = turbine_tech_assist.application.bot.send_document.await_args
-    assert sent.args[0] == SETTINGS.alerts_chat_id
-    assert sent.args[1].getvalue() == b"%PDF-1"
-    assert db.attached == [(50, "document", "DOC", "pdf/manual.pdf")]
-    assert "content_files:save:70" in str(db.sent.edit_reply_markup.await_args)
+    assert db.stored == [("PUT", "pdf/manual.pdf", b"%PDF-1", "application/pdf")]
+    assert db.attached == [(50, "document", "", "pdf/manual.pdf")]
+    assert SETTINGS.content_items["attachments"][-1]["status"] == "saved"
 
 
 async def test_only_pdfs_and_photos_can_be_uploaded(client, db):
@@ -214,21 +205,6 @@ async def test_the_owner_deletes_a_page_and_goes_back_up(client, db):
     assert db.deleted == [2]
 
 
-async def test_the_owner_saves_pending_files(client, db):
-    SETTINGS.content_items["attachments"][0]["status"] = "pending"
-
-    page = await (
-        await client.get(
-            "/turbine-tech-assist/pending-files", headers=await signed_in(client, OWNER)
-        )
-    ).text()
-    r = await post(client, "pending-files/10", {})
-
-    assert "Gearbox › Oil change" in page
-    assert "💾 Saved to the repo." in await r.text()
-    assert db.saved == [10]
-
-
 @pytest.mark.parametrize(
     "path", ["content/new?parent=1", "content/2/edit", "content/2/remove"]
 )
@@ -237,11 +213,3 @@ async def test_people_who_are_not_admins_are_turned_away(client, db, path):
 
     assert r.status == 403
     assert db.added == db.updated == db.deleted == []
-
-
-async def test_only_the_owner_sees_pending_files(client, db):
-    r = await client.get(
-        "/turbine-tech-assist/pending-files", headers=await signed_in(client, ADMIN)
-    )
-
-    assert r.status == 403

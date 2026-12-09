@@ -1,14 +1,9 @@
-import io
-import zipfile
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 import turbine_tech_assist.db as ts
-from turbine_tech_assist.actions import transfers
-from turbine_tech_assist.blocks import admin
-from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 1
 ADMIN = 5
@@ -104,75 +99,40 @@ def make(user_id):
 
 
 @pytest.mark.asyncio
-async def test_owner_gets_everything_in_one_zip(monkeypatch):
-    monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
+async def test_everything_is_one_zip_with_a_csv_per_table_and_counts(monkeypatch):
+    import io
+    import zipfile
+
+    from turbine_tech_assist.actions import transfers
+
     data = {
         "content": [{"id": 1, "path": "Safety"}],
         "io_boards": [{"board": "io1", "pin": "X1"}, {"board": "io1", "pin": "X2"}],
         "wtgs": [{"name": "WTA01", "serial": "1", "ip": "192.0.2.1"}],
         "task_lists": [{"number": 36, "name": "Blade Bolts"}],
-        "codes": None,
-        "parts": [{"part_no": "PN1"}],
+        "codes": [],
+        "parts": None,
     }
 
-    async def tables(name):
+    async def db_tables(name):
         return data[name]
 
-    monkeypatch.setattr(transfers, "db_tables", tables)
-    update, context = make(OWNER)
+    monkeypatch.setattr(transfers, "db_tables", db_tables)
 
-    await admin.button_export(update, context)
+    archive, counts = await transfers.export_everything()
 
-    sent = context.bot.send_document.await_args.kwargs
-    assert sent["filename"].startswith("turbine_tech_assist_content_") and sent[
-        "filename"
-    ].endswith(".zip")
-    with zipfile.ZipFile(io.BytesIO(sent["document"].read())) as z:
-        assert sorted(z.namelist()) == [
-            "content.csv",
-            "io_boards.csv",
-            "spare_parts.csv",
-            "task_lists.csv",
-            "turbines.csv",
-        ]
-        assert z.read("task_lists.csv").decode("utf-8-sig").splitlines() == [
-            "number,name",
-            "36,Blade Bolts",
-        ]
-        assert z.read("turbines.csv").decode("utf-8-sig").splitlines() == [
-            "name,serial,ip",
-            "WTA01,1,192.0.2.1",
-        ]
-    assert "IO Boards: 2" in sent["caption"] and "Codes: 0" in sent["caption"]
-    assert "Photos and PDFs aren't included" in sent["caption"]
-
-
-@pytest.mark.asyncio
-async def test_only_the_owner_exports_everything(monkeypatch):
-    monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
-    tables = AsyncMock()
-    monkeypatch.setattr(admin, "db_tables", tables)
-    update, context = make(ADMIN)
-
-    await admin.button_export(update, context)
-
-    tables.assert_not_awaited()
-    context.bot.send_document.assert_not_awaited()
-    update.callback_query.answer.assert_awaited_once_with(
-        "⚠️ Only the owner can do that.", show_alert=True
-    )
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("who,shown", [(OWNER, True), (ADMIN, False)])
-async def test_everything_button_is_for_the_owner(monkeypatch, who, shown):
-    monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
-    update, context = make(who)
-
-    await admin.button_export_panel(update, context)
-
-    markup = update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
-    callbacks = [b.callback_data for row in markup.inline_keyboard for b in row]
-    labels = [b.text for row in markup.inline_keyboard for b in row]
-    assert ("turbine:export:all" in callbacks) is shown
-    assert "📤 Content" in labels
+    names = zipfile.ZipFile(io.BytesIO(archive)).namelist()
+    assert sorted(names) == [
+        "content.csv",
+        "io_boards.csv",
+        "task_lists.csv",
+        "turbines.csv",
+    ]
+    assert counts == [
+        "Content: 1",
+        "IO Boards: 2",
+        "Turbines: 1",
+        "Task Lists: 1",
+        "Fault Codes: 0",
+        "Spare Parts: 0",
+    ]

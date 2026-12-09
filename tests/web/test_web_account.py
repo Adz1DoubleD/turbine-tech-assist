@@ -3,7 +3,6 @@ from unittest.mock import AsyncMock
 import pytest
 from web_setup import APPROVED, STRANGER, form_token, signed_in
 
-import turbine_tech_assist
 from turbine_tech_assist.actions import users as user_actions
 
 
@@ -12,7 +11,8 @@ def sent(monkeypatch, site):
     notes = AsyncMock()
     monkeypatch.setattr(user_actions, "send_notification_turbine_tech_assist", notes)
     monkeypatch.setattr(user_actions, "request_add", AsyncMock())
-    turbine_tech_assist.application.bot.send_message = AsyncMock()
+    notes.emails = AsyncMock()
+    monkeypatch.setattr(user_actions, "email_alert", notes.emails)
     return notes
 
 
@@ -86,13 +86,13 @@ async def test_settings_send_an_admin_request_once(client, site, sent):
     first = await post(client, "settings", {"do": "admin"})
     again = await post(client, "settings", {"do": "admin"})
 
-    assert "sent to the admin" in await first.text()
+    assert "sent to the owner" in await first.text()
     assert "already waiting" in await again.text()
     assert site["pending_admin_requests"] == {APPROVED: "Sam"}
-    alert = turbine_tech_assist.application.bot.send_message.await_args.kwargs
-    assert alert["reply_markup"].inline_keyboard[0][1].callback_data == (
-        f"turbine:admin:approve:{APPROVED}"
-    )
+    assert sent.emails.await_count == 1
+    email = sent.emails.await_args
+    assert "Admin Request" in email.args[0]
+    assert email.kwargs == {"path": "requests", "owner_only": True}
 
 
 async def test_admins_are_not_offered_admin_rights(client):
@@ -108,10 +108,9 @@ async def test_admins_are_not_offered_admin_rights(client):
 async def test_someone_not_approved_can_ask_for_access(client, site, sent):
     r = await post(client, "request-access", {}, STRANGER)
 
-    assert "sent to the admin" in await r.text()
+    assert "sent to the owner" in await r.text()
     assert site["pending_access_requests"] == {STRANGER: "Sam"}
-    alert = turbine_tech_assist.application.bot.send_message.await_args.kwargs
-    assert "Access Request" in alert["text"]
+    assert "Access Request" in sent.emails.await_args.args[0]
 
 
 async def test_someone_not_approved_can_do_nothing_else(client, sent):

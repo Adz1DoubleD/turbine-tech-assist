@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in the bot doesn't work as expected
+description: Something on the site doesn't work as expected
 labels: [bug]
 body:
   - type: markdown

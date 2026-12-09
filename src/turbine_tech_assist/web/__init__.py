@@ -43,9 +43,7 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
         ("/content/new", content.item_new),
         (r"/content/{id:\d+}/edit", content.item_edit),
         (r"/content/{id:\d+}/remove", content.item_remove),
-        ("/pending-files", content.files_waiting),
         ("/import", transfers.imports),
-        ("/broadcast", people.broadcast),
         (r"/undo/{ref:[a-z_]+:\d+:\d+}", people.undo),
     ):
         site.router.add_get(path, handler)
@@ -56,7 +54,6 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
     site.router.add_get("/requests", people.requests)
     site.router.add_get("/export", transfers.exports)
     site.router.add_get("/export/{name}", transfers.export_file)
-    site.router.add_post(r"/pending-files/{id:\d+}", content.files_waiting)
     site.router.add_post(
         r"/requests/{kind}/{id:\d+}/{verdict:approve|deny}", people.request_decide
     )

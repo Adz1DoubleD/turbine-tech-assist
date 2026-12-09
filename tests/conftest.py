@@ -1,5 +1,4 @@
 import copy
-import os
 import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -8,17 +7,6 @@ import pytest
 
 import example_content
 from turbine_tech_assist.settings import SETTINGS
-
-os.environ.setdefault("PTB_TIMEDELTA", "1")
-
-NOISE_FILTERS = [
-    "httpx.ReadError",
-    "RemoteProtocolError",
-    "Timed out",
-    "Query is too old",
-    "query id is invalid",
-    "Message is not modified",
-]
 
 
 class FakeCursor:
@@ -104,12 +92,9 @@ def turbine_tech_assist_settings(monkeypatch):
     for name, value in {
         "name": "Acme Turbine Tech Assist",
         "wtg_prefix": "WT",
-        "token": "test-token",
+        "secret_key": "test-secret",
         "owner_id": None,
-        "alerts_chat_id": None,
         "timezone": "Europe/London",
-        "noise_filters": NOISE_FILTERS,
-        "notify_settings": {},
         "content": SimpleNamespace(
             WTG_MAP=copy.deepcopy(example_content.WTG_MAP),
             IO_BOARDS=copy.deepcopy(example_content.IO_BOARDS),
@@ -122,10 +107,15 @@ def turbine_tech_assist_settings(monkeypatch):
         "windquest_api_token": None,
         "windquest_location": None,
         "test_mode": False,
-        "announce_updates": True,
-        "files_repo": None,
-        "files_repo_branch": "main",
-        "files_repo_token": None,
+        "owner_email": None,
+        "allowed_email_domains": None,
+        "website_url": None,
+        "smtp_user": None,
+        "smtp_password": None,
+        "r2_account_id": None,
+        "r2_access_key_id": None,
+        "r2_secret_access_key": None,
+        "r2_bucket": None,
     }.items():
         monkeypatch.setattr(SETTINGS, name, value)
     return SETTINGS

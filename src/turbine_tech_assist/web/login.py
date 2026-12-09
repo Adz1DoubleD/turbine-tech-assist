@@ -1,4 +1,4 @@
-"""Website accounts without Telegram: sign up, confirm the email, and choose a new
+"""Website accounts: sign up, confirm the email, and choose a new
 password when it's forgotten."""
 
 import html
@@ -174,6 +174,12 @@ async def verify(request: web.Request) -> web.Response:
             )
             await grant_access(bot_data(), int(account["user_id"]))
         await account_update(account["user_id"], verified=1)
+        if (
+            SETTINGS.owner_email
+            and not SETTINGS.owner_id
+            and account["email"] == str(SETTINGS.owner_email).strip().lower()
+        ):
+            SETTINGS.owner_id = str(account["user_id"])
         return respond(
             request,
             "Email confirmed",

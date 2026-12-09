@@ -276,12 +276,12 @@ async def test_pages_are_not_cached_or_framed(client):
 def weather_on(monkeypatch):
     calls = []
 
-    async def block(is_tomorrow=False, back=None, **kwargs):
-        calls.append((is_tomorrow, back))
-        return {"text": "🌊 *Sea*\n └ 1.2m", "image": io.BytesIO(b"png")}
+    async def get_weather(tomorrow=False):
+        calls.append((tomorrow, None))
+        return "🌊 *Sea*\n └ 1.2m", io.BytesIO(b"png")
 
     monkeypatch.setattr(SETTINGS, "cefas_buoy", "123")
-    monkeypatch.setattr(weather_module, "weather_block", block)
+    monkeypatch.setattr(weather_module, "get_weather", get_weather)
     return calls
 
 
@@ -416,7 +416,7 @@ async def test_an_unknown_io_board_is_not_found(client):
         "empty",
     ],
 )
-def test_telegram_markdown_becomes_safe_html(text, expected):
+def test_markdown_becomes_safe_html(text, expected):
     assert markdown(text) == expected
 
 

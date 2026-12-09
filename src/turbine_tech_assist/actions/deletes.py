@@ -3,18 +3,12 @@
 from types import SimpleNamespace
 from typing import Any
 
-import sentry_sdk
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-
-import turbine_tech_assist
-
 from ..db import (
     content_delete,
     delete_entry,
     delete_request_add,
     delete_request_remove,
 )
-from ..helpers import escape_markdown
 from ..mail import email_alert
 from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
@@ -32,8 +26,8 @@ KINDS = {
 async def request_delete(
     bot_data: dict, user: Any, kind: str, target: str | int, label: str
 ) -> str:
-    """Ask the owner to delete something, with Delete and Keep buttons in the
-    alerts chat. Returns what to tell the person who asked."""
+    """Ask the owner by email to delete something; they decide on the Requests
+    page. Returns what to tell the person who asked."""
     name = actor_name(user)
     request_id = await delete_request_add(kind, target, label, user.id, name)
     if not request_id:
@@ -52,29 +46,6 @@ async def request_delete(
         path="requests",
         owner_only=True,
     )
-    try:
-        await turbine_tech_assist.application.bot.send_message(
-            SETTINGS.alerts_chat_id,
-            f"🗑 *Delete request*\n\n{escape_markdown(name)} wants to delete the "
-            f"{KINDS[kind]}: {escape_markdown(label)}",
-            parse_mode="Markdown",
-            reply_markup=InlineKeyboardMarkup(
-                [
-                    [
-                        InlineKeyboardButton(
-                            "✅ Delete",
-                            callback_data=f"turbine:delreq:yes:{request_id}",
-                        ),
-                        InlineKeyboardButton(
-                            "❌ Keep",
-                            callback_data=f"turbine:delreq:no:{request_id}",
-                        ),
-                    ]
-                ]
-            ),
-        )
-    except Exception as e:
-        sentry_sdk.capture_exception(e)
     return "🗑 Sent to the owner to approve. It stays until they do."
 
 

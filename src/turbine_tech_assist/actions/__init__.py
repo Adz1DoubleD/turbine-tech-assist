@@ -1,9 +1,8 @@
-"""What admins and users can do, shared by the bot and the website.
+"""What admins and users can do on the website.
 
 Each action checks the change, saves it, keeps the loaded data up to date and
-sends the same alerts, so the bot and the website follow the same rules. Actions
-take the person doing it as any object with id, username and full_name, such as
-a Telegram user.
+sends the alerts. Actions take the person doing it as any object with id,
+username and full_name.
 """
 
 from datetime import datetime

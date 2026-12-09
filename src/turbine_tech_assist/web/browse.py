@@ -9,7 +9,6 @@ from urllib.parse import quote
 from aiohttp import web
 
 from .. import weather
-from ..actions.content import pending_files
 from ..actions.users import pending_requests
 from ..db import get_neighbours
 from ..helpers import find_codes, find_parts, find_task_lists, find_wtg
@@ -125,10 +124,7 @@ async def home(request: web.Request) -> web.Response:
             "<h2>⚙️ Admin Panel</h2><ul class='list'>"
             + (
                 f"<li><a href='{home}requests'>📥 Requests ({waiting})</a></li>"
-                f"<li><a href='{home}pending-files'>📎 Pending files "
-                f"({len(pending_files())})</a></li>"
                 f"<li><a href='{home}import'>📥 Import</a></li>"
-                f"<li><a href='{home}broadcast'>📢 Broadcast</a></li>"
                 if request[OWNER]
                 else ""
             )
@@ -535,17 +531,17 @@ async def forecast(request: web.Request) -> web.Response:
     if not weather.is_enabled():
         raise web.HTTPNotFound()
     tomorrow = request.query.get("day") == "tomorrow"
-    block = await weather.weather_block(is_tomorrow=tomorrow, back=None)
+    text, image = await weather.get_weather(tomorrow=tomorrow)
     chart = ""
-    if block.get("image"):
-        picture = base64.b64encode(block["image"].getvalue()).decode()
+    if image:
+        picture = base64.b64encode(image.getvalue()).decode()
         chart = f"<img src='data:image/png;base64,{picture}' alt='Sea state chart'>"
     return respond(
         request,
         "Weather",
         f"<p class='crumbs'><a href='{home}'>Home</a></p>"
         f"<h1>Weather {'tomorrow' if tomorrow else 'today'}</h1>"
-        f"<div class='card text'>{markdown(block['text'])}</div>"
+        f"<div class='card text'>{markdown(text)}</div>"
         + (f"<div class='card'>{chart}</div>" if chart else "")
         + (
             f"<a class='button' href='{home}weather'>☀️ View Today</a>"

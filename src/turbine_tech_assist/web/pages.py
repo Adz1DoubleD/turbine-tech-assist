@@ -1,9 +1,9 @@
-"""The website's page layout and the Telegram text it shows as HTML."""
+"""The website's page layout, and its Markdown text shown as HTML."""
 
 import html
 import re
 
-TELEGRAM_MARKDOWN = re.compile(
+MARKDOWN = re.compile(
     r"\\([_*`\[\]])"
     r"|```(?:\w*\n)?(.+?)```"
     r"|`([^`\n]+)`"
@@ -224,11 +224,11 @@ PATHS = {
 
 
 def markdown(text: str | None) -> str:
-    """Turn the bot's Telegram Markdown into safe HTML."""
+    """Turn the Markdown text (*bold*, _italic_, `code`, links) into safe HTML."""
     text = text or ""
     out = []
     last = 0
-    for m in TELEGRAM_MARKDOWN.finditer(text):
+    for m in MARKDOWN.finditer(text):
         out.append(html.escape(text[last : m.start()]))
         escaped, pre, code, bold, italic, label, url = m.groups()
         if escaped:

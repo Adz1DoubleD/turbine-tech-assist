@@ -55,7 +55,7 @@ def site(monkeypatch, tmp_path):
         "application",
         SimpleNamespace(bot_data=data, bot=SimpleNamespace(username="ts_bot")),
     )
-    monkeypatch.setattr(SETTINGS, "token", TOKEN)
+    monkeypatch.setattr(SETTINGS, "secret_key", TOKEN)
     monkeypatch.setattr(SETTINGS, "owner_id", "9999")
     monkeypatch.setattr(SETTINGS, "name", "Turbine Tech Assist")
     monkeypatch.setattr(SETTINGS, "files_dir", tmp_path)

@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock
 import pytest
 from web_setup import APPROVED, form_token, signed_in
 
-import turbine_tech_assist
 from turbine_tech_assist.actions import codes as code_actions
 from turbine_tech_assist.actions import deletes
 from turbine_tech_assist.actions import parts as part_actions
@@ -64,7 +63,7 @@ def db(monkeypatch, site):
     monkeypatch.setattr(part_actions, "part_add", part_add)
     monkeypatch.setattr(part_actions, "part_update", part_update)
     monkeypatch.setattr(deletes, "delete_request_add", request_add)
-    turbine_tech_assist.application.bot.send_message = m.sent
+    monkeypatch.setattr(deletes, "email_alert", m.sent)
     return m
 
 
@@ -146,7 +145,8 @@ async def test_an_admin_asks_the_owner_to_remove_a_code(client, site, db):
     assert "Sent to the owner" in await r.text()
     assert "E100" in site["codes"]
     assert db.requests == [("code", "E100", "E100", ADMIN, "Sam")]
-    assert db.sent.await_args.args[0] == turbine_tech_assist.SETTINGS.alerts_chat_id
+    assert "Delete request" in db.sent.await_args.args[0]
+    assert db.sent.await_args.kwargs == {"path": "requests", "owner_only": True}
 
 
 async def test_the_remove_page_says_who_decides(client, db):

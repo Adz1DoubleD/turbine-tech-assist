@@ -13,8 +13,6 @@ from urllib.parse import urlparse
 import sentry_sdk
 from aiohttp import web
 
-import turbine_tech_assist
-
 from ..actions.accounts import check_password
 from ..actions.users import register
 from ..db import account_failed, account_get, account_update
@@ -23,7 +21,6 @@ from ..settings import SETTINGS
 from .core import (
     ACTOR,
     ADMIN,
-    BOT,
     HOME,
     OPEN_PATHS,
     OWNER,
@@ -64,14 +61,12 @@ async def signed_in(
         uid = int(session[0])
         username, full_name = json.loads(base64.urlsafe_b64decode(session[2]))
         data = bot_data()
-        bot = turbine_tech_assist.application
         request[USER] = uid
         request[ACTOR] = SimpleNamespace(id=uid, username=username, full_name=full_name)
         request[OWNER] = is_owner(uid)
         request[ADMIN] = request[OWNER] or uid in data.get(
             "turbine_tech_assist_admins", {}
         )
-        request[BOT] = bot.bot.username if bot is not None else ""
         request[TOKEN] = signature(f"form:{uid}:{session[1]}")
 
         if request.method == "POST":

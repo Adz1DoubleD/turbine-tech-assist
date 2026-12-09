@@ -1,4 +1,4 @@
-"""What every website page shares: request keys, the bot's data, forms and pages."""
+"""What every website page shares: request keys, the loaded data, forms and pages."""
 
 import hashlib
 import hmac
@@ -21,7 +21,6 @@ USER = web.RequestKey("user_id", int)
 ACTOR = web.RequestKey("actor", SimpleNamespace)
 ADMIN = web.RequestKey("is_admin", bool)
 OWNER = web.RequestKey("is_owner", bool)
-BOT = web.RequestKey("bot", str)
 TOKEN = web.RequestKey("form_token", str)
 OPEN_PATHS = (
     "/login",
@@ -39,13 +38,15 @@ OPEN_PATHS = (
 
 def bot_data() -> dict:
     """The Turbine Tech Assist's loaded codes, parts, users and requests."""
-    bot = turbine_tech_assist.application
-    return bot.bot_data if bot is not None else {}
+    site = turbine_tech_assist.application
+    return site.bot_data if site is not None else {}
 
 
 def signature(text: str) -> str:
     """A signature only this server can make, for session cookies and form tokens."""
-    key = hashlib.sha256(f"Turbine Tech Assist-web:{SETTINGS.token}".encode()).digest()
+    key = hashlib.sha256(
+        f"Turbine Tech Assist-web:{SETTINGS.secret_key}".encode()
+    ).digest()
     return hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
 
 

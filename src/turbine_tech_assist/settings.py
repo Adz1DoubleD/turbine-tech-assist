@@ -4,35 +4,15 @@ import os
 from types import SimpleNamespace
 from typing import Any
 
-NOISE_FILTERS = (
-    "httpx.ReadError",
-    "RemoteProtocolError",
-    "Timed out",
-    "Query is too old",
-    "query id is invalid",
-    "Task was destroyed",
-    "Bad Gateway",
-    "Conflict: terminated by other getUpdates",
-    "Service Unavailable",
-    "Network is unreachable",
-    "ConnectError",
-    "Request timeout",
-    "Internal Server Error",
-    "Gateway Timeout",
-    "Message is not modified",
-    "BrokenPipeError",
-    "Broken pipe",
-)
-
 ENV_VARS = {
-    "name": "BOT_NAME",
+    "name": "SITE_NAME",
     "wtg_prefix": "WTG_PREFIX",
     "part_no_label": "PART_NO_LABEL",
     "stock_no_label": "STOCK_NO_LABEL",
     "location_label": "LOCATION_LABEL",
-    "token": "BOT_TOKEN",
     "owner_id": "OWNER_ID",
-    "alerts_chat_id": "ALERTS_CHAT_ID",
+    "owner_email": "OWNER_EMAIL",
+    "secret_key": "SECRET_KEY",
     "db_url": "DB_URL",
     "timezone": "TIMEZONE",
     "cefas_buoy": "CEFAS_BUOY",
@@ -41,10 +21,6 @@ ENV_VARS = {
     "windquest_api_key": "WINDQUEST_API_KEY",
     "windquest_api_token": "WINDQUEST_API_TOKEN",
     "test_mode": "TEST_MODE",
-    "announce_updates": "ANNOUNCE_UPDATES",
-    "files_repo": "FILES_REPO",
-    "files_repo_branch": "FILES_REPO_BRANCH",
-    "files_repo_token": "FILES_REPO_TOKEN",
     "smtp_user": "SMTP_USER",
     "smtp_password": "SMTP_PASSWORD",
     "smtp_host": "SMTP_HOST",
@@ -62,14 +38,12 @@ SETTINGS = SimpleNamespace(
     part_no_label="Part No",
     stock_no_label="Stock No",
     location_label="Location",
-    token=None,
     owner_id=None,
+    owner_email=None,
+    secret_key=None,
     db_url=None,
     env_prefix="",
-    alerts_chat_id=None,
     timezone="Europe/London",
-    noise_filters=NOISE_FILTERS,
-    notify_settings={},
     content=None,
     content_items=None,
     files_dir=None,
@@ -79,10 +53,6 @@ SETTINGS = SimpleNamespace(
     windquest_location=None,
     website_url=None,
     test_mode=False,
-    announce_updates=True,
-    files_repo=None,
-    files_repo_branch="main",
-    files_repo_token=None,
     smtp_user=None,
     smtp_password=None,
     smtp_host="smtp.gmail.com",
@@ -94,12 +64,10 @@ SETTINGS = SimpleNamespace(
     allowed_email_domains=None,
 )
 
-NOTIFY_DEFAULTS = {"added": 1, "edited": 0, "deleted": 1}
-
 
 def setup(env_prefix: str = "", **options: Any) -> None:
     unknown = set(options) - set(vars(SETTINGS)) | (
-        set(options) & {"content", "content_items", "notify_settings", "env_prefix"}
+        set(options) & {"content", "content_items", "env_prefix"}
     )
     if unknown:
         raise TypeError(f"Unknown Turbine Tech Assist settings: {sorted(unknown)}")
