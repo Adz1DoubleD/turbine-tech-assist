@@ -62,15 +62,10 @@ async def home(request: web.Request) -> web.Response:
         request,
         SETTINGS.name,
         "<h1>What are you working on?</h1>"
-        f"<form class='search' action='{home}codes'>"
-        + SVG.format(
-            size=20,
-            width=2,
-            extra="",
-            d="M11 4a7 7 0 100 14 7 7 0 100-14z M20 20l-3.5-3.5",
-        )
-        + f"<input type='search' name='q' aria-label='Search Fault Codes' placeholder='Search "
-        f"{len(data.get('codes', {}))} Fault Codes' required>"
+        f"<form class='search' action='{home}search' role='search'>"
+        + SVG.format(size=20, width=2, extra="", d=PATHS["search"])
+        + "<input type='search' name='q' aria-label='Search codes, parts and Task "
+        "Lists' placeholder='Codes, parts, Task Lists…' required>"
         "<button type='submit'>Search</button></form>"
         "<div class='tiles'>"
         + "".join(

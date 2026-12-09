@@ -169,13 +169,27 @@ table {{ width: 100%; border-collapse: collapse; }}
 th, td {{ text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }}
 th {{ color: var(--muted); font-weight: 600; }}
 tr:last-child td {{ border-bottom: 0; }}
+a.hit {{
+  display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; padding: 14px 16px;
+  background: var(--card); border-radius: 16px; color: var(--text); text-decoration: none;
+}}
+a.hit b {{ font: 700 17px/1.3 "Space Grotesk", Inter, sans-serif; }}
+a.hit span {{ font-size: 14px; line-height: 20px; color: var(--body); }}
+mark {{ background: var(--hl); color: var(--text); border-radius: 3px; padding: 0 2px; }}
+.chips {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }}
+a.chip {{
+  display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px;
+  border-radius: 18px; border: 1px solid var(--line); background: var(--card);
+  color: var(--text); text-decoration: none; font-size: 14px; font-weight: 500;
+}}
+a.chip.on {{ background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }}
 nav.bar {{
   position: fixed; left: 0; right: 0; bottom: 0; background: var(--card);
   border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
 }}
 nav.bar div {{
   max-width: 760px; margin: 0 auto; display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }}
 nav.bar a {{
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0;
@@ -194,6 +208,7 @@ PATHS = {
     "turbine": "M12 8.4V2.5 M13.4 10.8l5.2 3 M10.6 10.8l-5.2 3 M12 11.6V22 M9 22h6 "
     "M10.4 10a1.6 1.6 0 103.2 0 1.6 1.6 0 10-3.2 0",
     "home": "M3 11l9-7 9 7 M5 10v10h14V10",
+    "search": "M11 4a7 7 0 100 14 7 7 0 100-14z M20 20l-3.5-3.5",
     "code": "M12 3l9 16H3z M12 10v4 M12 17h.01",
     "part": "M21 8l-9-5-9 5 9 5z M3 8v8l9 5 9-5V8 M12 13v8",
     "list": "M9 6h11 M9 12h11 M9 18h11 M4 6h.01 M4 12h.01 M4 18h.01",
@@ -256,8 +271,7 @@ def page(
             f"{SVG.format(size=24, width=2, extra='', d=PATHS[kind])}{label}</a>"
             for href, kind, label in (
                 ("", "home", "Home"),
-                ("codes", "code", "Codes"),
-                ("parts", "part", "Parts"),
+                ("search", "search", "Search"),
                 ("task-lists", "list", "Task Lists"),
             )
         )

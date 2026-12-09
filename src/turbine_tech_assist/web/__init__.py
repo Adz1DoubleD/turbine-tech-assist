@@ -2,7 +2,7 @@
 
 from aiohttp import web
 
-from . import account, auth, browse, content, manage, people, transfers
+from . import account, auth, browse, content, manage, people, search, transfers
 from .core import HOME
 
 
@@ -56,6 +56,7 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
     site.router.add_get("/content/{id}", browse.content_page)
     site.router.add_get("/wtg", browse.wtg)
     site.router.add_get("/task-lists", browse.task_lists)
+    site.router.add_get("/search", search.search)
     site.router.add_get("/io", browse.io_boards)
     site.router.add_get("/io/{board}", browse.io_board)
     site.router.add_get("/weather", browse.forecast)

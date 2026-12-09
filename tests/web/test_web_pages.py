@@ -95,7 +95,8 @@ async def test_home_has_the_code_search_tiles_and_the_top_content(client):
 
     text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
 
-    assert "placeholder='Search 2 Fault Codes'" in text
+    assert "action='/turbine-tech-assist/search' role='search'" in text
+    assert "placeholder='Codes, parts, Task Lists…'" in text
     assert "<b>Fault Codes</b><br><span>2 codes</span>" in text
     assert "<b>Spare Parts</b><br><span>1 parts</span>" in text
     assert "<nav class='bar'" in text
@@ -498,7 +499,7 @@ async def test_every_page_has_the_light_dark_switch(client):
 
 
 @pytest.mark.parametrize(
-    ("path", "on"), [("", "Home"), ("codes", "Codes"), ("task-lists", "Task Lists")]
+    ("path", "on"), [("", "Home"), ("search", "Search"), ("task-lists", "Task Lists")]
 )
 async def test_the_bottom_bar_marks_the_page_you_are_on(client, path, on):
     headers = await signed_in(client)
