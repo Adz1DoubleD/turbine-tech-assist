@@ -5,7 +5,7 @@ import os
 from typing import Any
 
 import sentry_sdk
-from telegram import Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
 from telegram.ext import (
     Application,
@@ -51,7 +51,22 @@ __all__ = [
 
 
 async def turbine_tech_assist_block(context: ContextTypes.DEFAULT_TYPE) -> dict:
-    """The Turbine Tech Assist's main menu as a block: {"text": ..., "reply_markup": ...}."""
+    """The Turbine Tech Assist's main menu as a block: {"text": ..., "reply_markup": ...}.
+    Once it has moved to the website, the block only points there."""
+    if str(SETTINGS.moved).lower() in ("1", "true", "yes", "on"):
+        address = (SETTINGS.website_url or "").rstrip("/")
+        return {
+            "text": f"🌐 *{SETTINGS.name} has moved to the website*\n\n"
+            "Everything is there now: codes, parts, Task Lists and content. Create "
+            "an account with your email to keep using it."
+            + (f"\n\n{address}" if address else ""),
+            "reply_markup": InlineKeyboardMarkup(
+                [[InlineKeyboardButton("🌐 Open Website", url=address)]]
+                if address
+                else []
+            ),
+            "parse_mode": "Markdown",
+        }
     return await handle_block(context)
 
 
@@ -106,28 +121,37 @@ async def start_turbine_tech_assist_bot(
         if share_with is not None:
             share_with.bot_data[key] = value
 
-    application.add_handler(CommandHandler("start", _command_handler))
-    application.add_handler(CallbackQueryHandler(_callback_handler))
-    application.add_handler(
-        MessageHandler(
-            filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.CHANNEL_POSTS,
-            _text_handler,
+    moved = str(SETTINGS.moved).lower() in ("1", "true", "yes", "on")
+    if moved:
+        application.add_handler(CallbackQueryHandler(_moved_handler))
+        application.add_handler(
+            MessageHandler(~filters.UpdateType.CHANNEL_POSTS, _moved_handler)
         )
-    )
-    application.add_handler(
-        MessageHandler(
-            (filters.Document.ALL | filters.PHOTO) & ~filters.UpdateType.CHANNEL_POSTS,
-            _file_handler,
+    else:
+        application.add_handler(CommandHandler("start", _command_handler))
+        application.add_handler(CallbackQueryHandler(_callback_handler))
+        application.add_handler(
+            MessageHandler(
+                filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.CHANNEL_POSTS,
+                _text_handler,
+            )
         )
-    )
+        application.add_handler(
+            MessageHandler(
+                (filters.Document.ALL | filters.PHOTO)
+                & ~filters.UpdateType.CHANNEL_POSTS,
+                _file_handler,
+            )
+        )
     application.add_error_handler(error_handler)
 
     await application.initialize()
     await application.start()
-    try:
-        await admin_broadcast.offer_update_note(application)
-    except Exception as e:
-        sentry_sdk.capture_exception(e)
+    if not moved:
+        try:
+            await admin_broadcast.offer_update_note(application)
+        except Exception as e:
+            sentry_sdk.capture_exception(e)
     await application.updater.start_polling(allowed_updates=Update.ALL_TYPES)
     mode = "test mode" if is_test_mode() else "live"
     print(
@@ -148,6 +172,24 @@ async def stop_turbine_tech_assist_bot() -> None:
             await application.shutdown()
         application = None
     await close_db()
+
+
+async def _moved_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    block = await turbine_tech_assist_block(context)
+    if update.callback_query is not None:
+        await update.callback_query.answer()
+        try:
+            await update.callback_query.edit_message_text(
+                block["text"],
+                reply_markup=block["reply_markup"],
+                parse_mode="Markdown",
+            )
+        except BadRequest:
+            pass
+    elif update.effective_message is not None:
+        await update.effective_message.reply_text(
+            block["text"], reply_markup=block["reply_markup"], parse_mode="Markdown"
+        )
 
 
 async def _command_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

@@ -61,6 +61,7 @@ Inside a host (with `share_with`), the same names are read with a `TURBINE_TECH_
 | `timezone` | `TIMEZONE` | Used for edit timestamps and weather. Default `Europe/London` |
 | `test_mode` | `TEST_MODE` | `1` while testing: notifications and broadcasts only reach the owner, and errors print a traceback. Off by default |
 | `announce_updates` | `ANNOUNCE_UPDATES` | `0` to stop the owner being offered each release's *What's new* note. On by default ([release notes](#release-notes-for-users)) |
+| `moved` | `MOVED` | `1` once everyone should use the website instead: the bot (and a host's Turbine menu) then answers everything with a link to `WEBSITE_URL` and does nothing else |
 | `files_repo` | `FILES_REPO` | GitHub repo that holds `files_dir`, as `owner/name`. With a token, **💾 Save** commits new photos and PDFs there instead of to `files_dir` ([details](#photos-and-pdfs-on-content-pages)) |
 | `files_repo_branch` | `FILES_REPO_BRANCH` | Branch to save to. Default `main` |
 | `files_repo_token` | `FILES_REPO_TOKEN` | Fine-grained GitHub token with *Contents: read and write* on that one repo only |
