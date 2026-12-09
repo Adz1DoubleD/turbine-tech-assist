@@ -23,6 +23,7 @@ from ..db import (
 from ..helpers import escape_markdown, is_owner
 from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
+from ..storage import r2
 from . import actor_name, local_now
 from .deletes import request_delete
 
@@ -200,6 +201,8 @@ async def remove_item(bot_data: dict, user: Any, node: dict[str, Any]) -> str:
 
 
 def _file_caption(node: dict[str, Any], path: str) -> str:
+    if SETTINGS.r2_bucket:
+        return f"📎 *File added*\n\nFor: {escape_markdown(where(node['id']))}"
     return (
         f"📎 *File to save*\n\nFor: {escape_markdown(where(node['id']))}\n"
         f"Save it in the files folder as:\n`{path}`"
@@ -247,7 +250,8 @@ async def send_to_owner(attachment: dict[str, Any]) -> None:
 async def attach(
     user: Any, node: dict[str, Any], file: dict[str, Any]
 ) -> dict[str, Any]:
-    """Attach a file to a page and send it to the owner to save.
+    """Attach a file to a page: straight into R2 storage when it's set up, or else
+    to the owner to save.
 
     file has "type" ("photo" or "document") and either Telegram's "file_id" and
     "file_unique_id", or the file's "data" when it was uploaded on the website.
@@ -279,11 +283,38 @@ async def attach(
             "file_unique_id": media.file_unique_id,
         }
 
+    stored = False
+    if SETTINGS.r2_bucket:
+        data = file.get("data")
+        if data is None:
+            try:
+                data = bytes(
+                    await (
+                        await turbine_tech_assist.application.bot.get_file(
+                            file["file_id"]
+                        )
+                    ).download_as_bytearray()
+                )
+            except Exception as e:
+                sentry_sdk.capture_exception(e)
+        stored = data is not None and (
+            await r2(
+                "PUT",
+                path,
+                bytes(data),
+                "application/pdf" if file["type"] == "document" else "image/jpeg",
+            )
+            is not None
+        )
+
     attachment = await attachment_add(
         node["id"], file["type"], file["file_id"], file["file_unique_id"], path, user.id
     )
     SETTINGS.content_items["attachments"].append(attachment)
-    if sent is None:
+    if stored:
+        await attachment_status(attachment["id"], "saved")
+        attachment["status"] = "saved"
+    elif sent is None:
         await send_to_owner(attachment)
     else:
         try:
