@@ -1,7 +1,7 @@
 import re
 from unittest.mock import AsyncMock
 
-from web_setup import APPROVED, form_token, signed_in
+from web_setup import APPROVED
 
 import turbine_tech_assist.web.account as web_account
 from turbine_tech_assist.actions.accounts import (
@@ -59,14 +59,14 @@ def test_links_only_work_for_their_purpose_and_stamp():
     assert not link_ok("reset", "42.1.abc", "old-hash")
 
 
-async def test_the_login_page_has_email_password_and_telegram(client):
+async def test_the_login_page_has_email_and_password_only(client):
     text = await (await client.get(f"{HOME}login")).text()
 
     assert f"<form method='post' action='{HOME}login'>" in text
     assert "autocomplete='current-password'" in text
     assert f"href='{HOME}signup'>Create an account" in text
     assert f"href='{HOME}forgot'>Forgot your password?" in text
-    assert "data-telegram-login='ts_bot'" in text
+    assert "telegram" not in text.lower()
 
 
 async def test_sign_up_confirm_and_log_in(client, accounts):
@@ -192,27 +192,34 @@ async def test_forms_from_another_site_are_refused(client, accounts):
     assert accounts.store == {}
 
 
-async def test_a_telegram_user_adds_an_email_login_and_keeps_their_access(
+async def test_an_existing_user_linked_by_email_keeps_their_access(
     client, accounts, monkeypatch
 ):
     monkeypatch.setattr(
         web_account, "user_notifications_get", AsyncMock(return_value=1)
     )
-    headers = await signed_in(client)
-    settings = await (await client.get(f"{HOME}settings", headers=headers)).text()
-    assert "Add an email login" in settings
+    accounts.store[APPROVED] = {
+        "user_id": APPROVED,
+        "email": "sam@example.com",
+        "name": "Sam",
+        "password_hash": "unset$0000",
+        "verified": 1,
+        "failed_logins": 0,
+    }
+    assert (await log_in(client, password="anything at all")).status == 200
 
-    token = await form_token(client, headers)
+    await client.post(f"{HOME}forgot", data={"email": "sam@example.com"})
+    token = link_in(accounts.mail, "reset")
     await client.post(
-        f"{HOME}settings/email",
-        data={"csrf": token, "email": "Sam@Example.com", "password": "correct horse 1"},
-        headers=headers,
+        f"{HOME}reset",
+        data={
+            "t": token,
+            "password": "correct horse 1",
+            "password2": "correct horse 1",
+        },
     )
-
-    assert accounts.store[APPROVED]["email"] == "sam@example.com"
-    await client.get(f"{HOME}verify", params={"t": link_in(accounts.mail, "verify")})
-    client.session.cookie_jar.clear()
     r = await log_in(client)
+
     assert r.status == 302
     home = await (await client.get(HOME)).text()
     assert "Not approved yet" not in home

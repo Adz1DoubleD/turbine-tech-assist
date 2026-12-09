@@ -163,7 +163,7 @@ async def test_home_menu_layout(monkeypatch, own, admin, bottom):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("own_bot", [True, False], ids=["own-bot", "host-bot"])
-async def test_the_website_button_logs_people_in_from_the_own_bot(monkeypatch, own_bot):
+async def test_the_website_button_is_a_plain_link(monkeypatch, own_bot):
     monkeypatch.setattr(SETTINGS, "website_url", "https://example.com/tta/")
     context = SimpleNamespace(
         bot_data={"is_turbine_tech_assist": own_bot}, user_data={"is_admin": False}
@@ -174,10 +174,8 @@ async def test_the_website_button_logs_people_in_from_the_own_bot(monkeypatch, o
     button = next(
         b for row in markup.inline_keyboard for b in row if b.text == "🌐 Open Website"
     )
-    if own_bot:
-        assert button.login_url.url == "https://example.com/tta/login"
-    else:
-        assert button.url == "https://example.com/tta"
+    assert button.url == "https://example.com/tta"
+    assert button.login_url is None
 
 
 @pytest.mark.asyncio

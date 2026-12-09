@@ -16,7 +16,6 @@ from .pages import page
 
 SESSION_COOKIE = "turbine_tech_assist_session"
 SESSION_DAYS = 30
-LOGIN_MAX_AGE = 86400
 HOME = web.AppKey("home", str)
 USER = web.RequestKey("user_id", int)
 ACTOR = web.RequestKey("actor", SimpleNamespace)

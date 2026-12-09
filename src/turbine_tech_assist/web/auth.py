@@ -1,7 +1,7 @@
-"""Logging in with Telegram, the session cookie and the checks on every request."""
+"""Logging in with an email and password, the session cookie and the checks on
+every request."""
 
 import base64
-import hashlib
 import hmac
 import html
 import json
@@ -25,7 +25,6 @@ from .core import (
     ADMIN,
     BOT,
     HOME,
-    LOGIN_MAX_AGE,
     OPEN_PATHS,
     OWNER,
     SESSION_COOKIE,
@@ -124,14 +123,10 @@ async def headers(request: web.Request, response: web.StreamResponse) -> None:
 
 
 async def login(request: web.Request) -> web.Response:
-    """Log in with an email and password, or with the Telegram button (and the page
-    Telegram sends people back to)."""
+    """Log in with an email and password."""
     home = request.app[HOME]
-    params = dict(request.query)
-    given = params.pop("hash", "")
     failed = ""
     email = ""
-    user = None
     if request.method == "POST" and request.path == f"{home}login":
         origin = request.headers.get("Origin")
         if origin and urlparse(origin).netloc != request.host:
@@ -159,55 +154,28 @@ async def login(request: web.Request) -> web.Response:
             user = SimpleNamespace(
                 id=int(account["user_id"]), username=None, full_name=account["name"]
             )
+            await register(user)
+            name = base64.urlsafe_b64encode(
+                json.dumps([user.username, user.full_name]).encode()
+            ).decode()
+            value = f"{user.id}.{int(time.time()) + SESSION_DAYS * 86400}.{name}"
+            response = web.HTTPFound(home)
+            response.set_cookie(
+                SESSION_COOKIE,
+                f"{value}.{signature(value)}",
+                max_age=SESSION_DAYS * 86400,
+                path=home,
+                httponly=True,
+                secure=request.headers.get("X-Forwarded-Proto", request.scheme)
+                == "https",
+                samesite="Lax",
+            )
+            raise response
         else:
             if account:
                 await account_failed(account["user_id"])
             failed = "That email and password don't match."
-    if given:
-        check = "\n".join(f"{k}={params[k]}" for k in sorted(params))
-        expected = hmac.new(
-            hashlib.sha256((SETTINGS.token or "").encode()).digest(),
-            check.encode(),
-            hashlib.sha256,
-        ).hexdigest()
-        auth_date = params.get("auth_date", "")
-        if (
-            hmac.compare_digest(expected, given)
-            and params.get("id", "").isdigit()
-            and auth_date.isdigit()
-            and time.time() - int(auth_date) < LOGIN_MAX_AGE
-        ):
-            user = SimpleNamespace(
-                id=int(params["id"]),
-                username=params.get("username") or None,
-                full_name=" ".join(
-                    filter(None, (params.get("first_name"), params.get("last_name")))
-                ),
-            )
-        else:
-            failed = "That login didn't work or has expired. Please try again."
-    if user:
-        await register(user)
-        name = base64.urlsafe_b64encode(
-            json.dumps([user.username, user.full_name]).encode()
-        ).decode()
-        value = f"{user.id}.{int(time.time()) + SESSION_DAYS * 86400}.{name}"
-        response = web.HTTPFound(home)
-        response.set_cookie(
-            SESSION_COOKIE,
-            f"{value}.{signature(value)}",
-            max_age=SESSION_DAYS * 86400,
-            path=home,
-            httponly=True,
-            secure=request.headers.get("X-Forwarded-Proto", request.scheme) == "https",
-            samesite="Lax",
-        )
-        raise response
 
-    bot = turbine_tech_assist.application
-    name = bot.bot.username if bot is not None else ""
-    proto = request.headers.get("X-Forwarded-Proto", request.scheme)
-    auth_url = f"{proto}://{request.host}{home}login"
     return respond(
         request,
         f"{SETTINGS.name} login",
@@ -220,15 +188,7 @@ async def login(request: web.Request) -> web.Response:
         "autocomplete='current-password' required></label>"
         "<button type='submit'>Log in</button></form>"
         f"<p><a href='{home}forgot'>Forgot your password?</a></p>"
-        f"<p>New here? <a href='{home}signup'>Create an account</a></p></div>"
-        + (
-            "<h2>Or use Telegram</h2><div class='card'>"
-            "<script async src='https://telegram.org/js/telegram-widget.js?22' "
-            f"data-telegram-login='{html.escape(name)}' data-size='large' "
-            f"data-auth-url='{html.escape(auth_url)}'></script></div>"
-            if name
-            else ""
-        ),
+        f"<p>New here? <a href='{home}signup'>Create an account</a></p></div>",
     )
 
 

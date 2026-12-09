@@ -1,7 +1,7 @@
 """Logging in to the website in tests, and reading its forms."""
 
-import hashlib
-import hmac
+import base64
+import json
 import re
 import time
 
@@ -10,30 +10,14 @@ APPROVED = 1111
 STRANGER = 2222
 
 
-def login_query(user_id=APPROVED, auth_date=None, token=TOKEN, **extra):
-    params = {
-        "id": str(user_id),
-        "first_name": "Sam",
-        "auth_date": str(int(auth_date or time.time())),
-        **extra,
-    }
-    check = "\n".join(f"{k}={params[k]}" for k in sorted(params))
-    params["hash"] = hmac.new(
-        hashlib.sha256(token.encode()).digest(), check.encode(), hashlib.sha256
-    ).hexdigest()
-    return params
+async def signed_in(client, user_id=APPROVED, name="Sam"):
+    """A session cookie like the one a good login sets."""
+    from turbine_tech_assist.web.core import signature
 
-
-async def signed_in(client, user_id=APPROVED):
-    r = await client.get(
-        "/turbine-tech-assist/login",
-        params=login_query(user_id),
-        allow_redirects=False,
-    )
-    assert r.status == 302
-    cookie = r.cookies["turbine_tech_assist_session"]
+    who = base64.urlsafe_b64encode(json.dumps([None, name]).encode()).decode()
+    value = f"{user_id}.{int(time.time()) + 3600}.{who}"
     client.session.cookie_jar.clear()
-    return {"Cookie": f"turbine_tech_assist_session={cookie.value}"}
+    return {"Cookie": f"turbine_tech_assist_session={value}.{signature(value)}"}
 
 
 async def form_token(client, headers):

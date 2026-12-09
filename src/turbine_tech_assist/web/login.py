@@ -14,10 +14,10 @@ from ..actions.accounts import (
     link_ok,
     link_token,
 )
-from ..db import WEB_IDS, account_add, account_get, account_update
+from ..db import account_add, account_get, account_update
 from ..mail import send_email
 from ..settings import SETTINGS
-from .core import ACTOR, HOME, USER, done, field, respond
+from .core import HOME, field, respond
 
 SENT: dict[tuple[str, str], float] = {}
 EMAILS = {
@@ -244,33 +244,4 @@ async def reset(request: web.Request) -> web.Response:
             required=True,
         )
         + "<button type='submit'>Save password</button></form></div>",
-    )
-
-
-async def add_email(request: web.Request) -> web.Response:
-    if request[USER] >= WEB_IDS or await account_get(user_id=request[USER]):
-        raise done(request, "settings", "You already have an email login.")
-    sent = await request.post()
-    email = str(sent.get("email", "")).strip().lower()[:255]
-    password = str(sent.get("password", ""))[:200]
-    if not EMAIL.fullmatch(email):
-        raise done(request, "settings", "⚠️ Enter a valid email address.")
-    if len(password) < MIN_PASSWORD:
-        raise done(
-            request,
-            "settings",
-            f"⚠️ Use a password of at least {MIN_PASSWORD} characters.",
-        )
-    actor = request[ACTOR]
-    name = actor.full_name or actor.username or "Telegram user"
-    if not await account_add(email, name[:100], hash_password(password), request[USER]):
-        raise done(request, "settings", "⚠️ That email is already used.")
-    account = await account_get(user_id=request[USER])
-    ok = await email_link(request, "verify", account)
-    raise done(
-        request,
-        "settings",
-        f"📧 Check {email} for a link to confirm it."
-        if ok
-        else "⚠️ Saved, but email isn't set up yet so the link couldn't be sent.",
     )

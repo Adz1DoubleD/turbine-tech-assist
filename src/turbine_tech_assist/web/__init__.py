@@ -1,4 +1,4 @@
-"""The Turbine Tech Assist as a website, behind Log in with Telegram."""
+"""The Turbine Tech Assist as a website, behind an email and password login."""
 
 from aiohttp import web
 
@@ -9,8 +9,8 @@ from .core import HOME
 def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -> None:
     """Add the Turbine Tech Assist website to a host's aiohttp app, under prefix.
 
-    People log in with Telegram and see it only if the bot has approved them.
-    Link the bot to the site's domain with BotFather's /setdomain first.
+    People log in with an email and password and see it only once the owner has
+    approved them.
     """
     prefix = "/" + prefix.strip("/")
     site = web.Application(middlewares=[auth.signed_in], client_max_size=25 * 2**20)
@@ -19,7 +19,6 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
     site.router.add_get("/login", auth.login)
     site.router.add_post("/login", auth.login)
     site.router.add_post("/logout", auth.logout)
-    site.router.add_post("/settings/email", login.add_email)
     for path, handler in (
         ("/signup", login.signup),
         ("/verify", login.verify),
