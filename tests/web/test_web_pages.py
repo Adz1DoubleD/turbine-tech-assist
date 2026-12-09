@@ -540,3 +540,33 @@ async def test_with_r2_files_come_from_r2_and_fall_back_to_the_folder(
     assert (
         await client.get("/turbine-tech-assist/files/12", headers=headers)
     ).status == 404
+
+
+async def test_the_owner_undoes_a_change_from_the_email_link(client, monkeypatch):
+    import turbine_tech_assist.web.people as web_people
+
+    done = []
+
+    async def undo_change(bot_data, user, ref):
+        done.append((user.id, ref))
+        return "↩️ Undone."
+
+    monkeypatch.setattr(web_people, "undo_change", undo_change)
+    owner = await signed_in(client, 9999)
+
+    page = await (
+        await client.get("/turbine-tech-assist/undo/code:5:0", headers=owner)
+    ).text()
+    assert "<h1>Undo this change?</h1>" in page
+    assert done == []
+
+    token = await form_token(client, owner)
+    r = await client.post(
+        "/turbine-tech-assist/undo/code:5:0", data={"csrf": token}, headers=owner
+    )
+    assert "↩️ Undone." in await r.text()
+    assert done == [(9999, "code:5:0")]
+
+    admin = await signed_in(client)
+    refused = await client.get("/turbine-tech-assist/undo/code:5:0", headers=admin)
+    assert refused.status == 403

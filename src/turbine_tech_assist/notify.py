@@ -11,6 +11,7 @@ from telegram.error import Forbidden, RetryAfter
 import turbine_tech_assist
 from turbine_tech_assist.db import users_get
 from turbine_tech_assist.helpers import escape_markdown, is_owner, is_test_mode
+from turbine_tech_assist.mail import email_alert
 from turbine_tech_assist.settings import NOTIFY_DEFAULTS, SETTINGS
 
 
@@ -170,6 +171,11 @@ async def send_notification_turbine_tech_assist(
             text=owner_text,
             parse_mode=parse_mode,
             reply_markup=owner_markup or reply_markup,
+        )
+        await email_alert(
+            owner_text,
+            skip=user.id if user and not is_test_mode() else None,
+            undo=undo.split(":", 2)[2] if undo else None,
         )
 
     if target_id:

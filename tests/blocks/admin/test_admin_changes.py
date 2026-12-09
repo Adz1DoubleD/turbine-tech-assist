@@ -8,6 +8,7 @@ import turbine_tech_assist.notify as tools
 from turbine_tech_assist.actions import codes as code_actions
 from turbine_tech_assist.actions import deletes
 from turbine_tech_assist.actions import parts as part_actions
+from turbine_tech_assist.actions import undo as undo_actions
 from turbine_tech_assist.blocks.admin import changes
 from turbine_tech_assist.blocks.admin import codes as admin_codes
 from turbine_tech_assist.blocks.admin import parts as admin_parts
@@ -22,7 +23,7 @@ ALERTS = "-100"
 def setup(monkeypatch):
     monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
     monkeypatch.setattr(SETTINGS, "alerts_chat_id", ALERTS)
-    for module in (changes, code_actions, part_actions):
+    for module in (undo_actions, code_actions, part_actions):
         monkeypatch.setattr(
             module, "local_now", lambda: SimpleNamespace(strftime=lambda f: "NOW")
         )
@@ -62,13 +63,13 @@ def db(monkeypatch):
     async def tell(user_id, text, reply_markup=None):
         m.told.append((user_id, text))
 
-    for module in (changes, code_actions, part_actions, deletes):
+    for module in (undo_actions, code_actions, part_actions, deletes):
         monkeypatch.setattr(module, "send_notification_turbine_tech_assist", notify)
     for module in (code_actions, part_actions, deletes):
         monkeypatch.setattr(module, "delete_entry", delete_entry)
-    for module in (changes, code_actions):
+    for module in (undo_actions, code_actions):
         monkeypatch.setattr(module, "fault_code_add", code_add)
-    for module in (changes, part_actions):
+    for module in (undo_actions, part_actions):
         monkeypatch.setattr(module, "part_update", part_update)
     monkeypatch.setattr(deletes, "delete_request_add", request_add)
     monkeypatch.setattr(deletes, "delete_request_remove", request_remove)

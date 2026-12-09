@@ -19,6 +19,7 @@ from ..db import (
     user_revoke,
 )
 from ..helpers import error_kb, escape_markdown, is_owner
+from ..mail import email_alert
 from ..notify import send_notification_turbine_tech_assist
 from ..settings import NOTIFY_DEFAULTS, SETTINGS
 from . import actor_name
@@ -110,7 +111,9 @@ async def tell_user(
     reply_markup: InlineKeyboardMarkup | None = None,
     parse_mode: str | None = None,
 ) -> None:
-    """Message someone from the bot; nothing happens if they've blocked it."""
+    """Message someone from the bot and by email; nothing happens if they've
+    blocked the bot or have no email login."""
+    await email_alert(text, user_id=user_id)
     try:
         await turbine_tech_assist.application.bot.send_message(
             user_id,
@@ -283,6 +286,11 @@ async def request_role(bot_data: dict, user: Any, kind: str) -> str:
         print(f"❌ [DB] Failed to save {kind} request: {e}")
         sentry_sdk.capture_exception(e)
 
+    await email_alert(
+        f"{icon} *Turbine Tech Assist {title} Request*\n\nFrom: {name}",
+        path="requests",
+        owner_only=True,
+    )
     await turbine_tech_assist.application.bot.send_message(
         chat_id=SETTINGS.alerts_chat_id,
         text=f"{icon} *Turbine Tech Assist {title} Request*\n\n"

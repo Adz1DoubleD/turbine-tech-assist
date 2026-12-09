@@ -8,6 +8,7 @@ import pytest
 import turbine_tech_assist
 import turbine_tech_assist.db as ts
 from turbine_tech_assist.actions import content as content_actions
+from turbine_tech_assist.actions import undo as undo_actions
 from turbine_tech_assist.blocks.admin import changes
 from turbine_tech_assist.settings import SETTINGS
 
@@ -594,7 +595,9 @@ async def press_undo(user, data="turbine:undo:file:8:0"):
         answer=AsyncMock(),
         edit_message_reply_markup=AsyncMock(),
     )
-    await changes.button_undo(SimpleNamespace(callback_query=query), None)
+    await changes.button_undo(
+        SimpleNamespace(callback_query=query), SimpleNamespace(bot_data={})
+    )
     return query
 
 
@@ -609,8 +612,8 @@ def undo_db(monkeypatch):
     async def notify(*args, **kwargs):
         m.notes.append((args, kwargs))
 
-    monkeypatch.setattr(changes, "attachments_remove", remove)
-    monkeypatch.setattr(changes, "send_notification_turbine_tech_assist", notify)
+    monkeypatch.setattr(undo_actions, "attachments_remove", remove)
+    monkeypatch.setattr(undo_actions, "send_notification_turbine_tech_assist", notify)
     return m
 
 

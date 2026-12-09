@@ -129,3 +129,17 @@ def turbine_tech_assist_settings(monkeypatch):
     }.items():
         monkeypatch.setattr(SETTINGS, name, value)
     return SETTINGS
+
+
+@pytest.fixture(autouse=True)
+def no_real_email(monkeypatch):
+    import turbine_tech_assist.mail as mail
+
+    async def nobody():
+        return []
+
+    async def no_account(email=None, user_id=None):
+        return None
+
+    monkeypatch.setattr(mail, "users_get", nobody)
+    monkeypatch.setattr(mail, "account_get", no_account)

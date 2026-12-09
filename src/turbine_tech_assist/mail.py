@@ -1,17 +1,19 @@
 """Sending email through the SMTP account in the settings (a Gmail app password)."""
 
 import asyncio
+import re
 import smtplib
 from email.message import EmailMessage
 
 import sentry_sdk
 
-from .helpers import is_test_mode
+from .db import account_get, users_get
+from .helpers import is_owner, is_test_mode
 from .settings import SETTINGS
 
 
 async def send_email(to: str, subject: str, text: str) -> bool:
-    if not (SETTINGS.smtp_user and SETTINGS.smtp_password):
+    if is_test_mode() or not (SETTINGS.smtp_user and SETTINGS.smtp_password):
         if is_test_mode():
             print(f"📧 [test] Email to {to}: {subject}\n{text}", flush=True)
             return True
@@ -34,3 +36,43 @@ async def send_email(to: str, subject: str, text: str) -> bool:
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return False
+
+
+async def email_alert(
+    text: str,
+    path: str = "",
+    owner_only: bool = False,
+    user_id: int | None = None,
+    skip: int | None = None,
+    undo: str | None = None,
+) -> int:
+    """Email an alert written in the bot's Markdown: to one person (user_id), or
+    to the owner and admins who have email logins and notifications on. The
+    owner also gets the Undo link. Returns how many were sent."""
+    try:
+        if user_id is not None:
+            people = [user_id]
+        else:
+            people = [
+                int(r["user_id"])
+                for r in await users_get()
+                if (is_owner(r["user_id"]) or (r.get("is_admin") and not owner_only))
+                and r.get("notifications_enabled", 1)
+                and int(r["user_id"]) != skip
+            ]
+        plain = re.sub(r"\\(.)", r"\1", re.sub(r"[*`]", "", text)).strip()
+        site = (SETTINGS.website_url or "").rstrip("/")
+        sent = 0
+        for person in people:
+            account = await account_get(user_id=person)
+            if not (account and account["verified"]):
+                continue
+            body = plain + (f"\n\nOpen the website: {site}/{path}" if site else "")
+            if undo and site and is_owner(person):
+                body += f"\n\nUndo this change: {site}/undo/{undo}"
+            subject = re.sub(r"^\W+", "", plain.splitlines()[0]) or SETTINGS.name
+            sent += await send_email(account["email"], subject, body)
+        return sent
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        return 0

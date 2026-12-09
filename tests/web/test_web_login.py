@@ -55,7 +55,9 @@ def test_links_only_work_for_their_purpose_and_stamp():
     assert link_ok("reset", token, "old-hash")
     assert not link_ok("reset", token, "new-hash")
     assert not link_ok("verify", token, "old-hash")
-    assert not link_ok("reset", token[:-1] + "0", "old-hash")
+    assert not link_ok(
+        "reset", token[:-1] + ("1" if token[-1] == "0" else "0"), "old-hash"
+    )
     assert not link_ok("reset", "42.1.abc", "old-hash")
 
 

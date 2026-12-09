@@ -7,6 +7,7 @@ from urllib.parse import quote
 from aiohttp import web
 
 from ..actions.deletes import KINDS, decide_delete
+from ..actions.undo import undo_change
 from ..actions.users import (
     NOTIFY_HELP,
     ROLE_BADGES,
@@ -25,7 +26,7 @@ from ..actions.users import (
 from ..db import user_get, users_get
 from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
-from .core import HOME, OWNER, bot_data, done, field, form, respond
+from .core import ACTOR, HOME, OWNER, bot_data, done, field, form, respond
 from .manage import admins_only
 
 SORTS = {
@@ -207,6 +208,24 @@ async def request_decide(request: web.Request) -> web.Response:
     else:
         raise web.HTTPNotFound()
     raise done(request, "requests", status)
+
+
+async def undo(request: web.Request) -> web.Response:
+    """The owner undoes an admin's change from the link in its alert email."""
+    owner_only(request)
+    ref = request.match_info["ref"]
+    if request.method == "POST":
+        status = await undo_change(bot_data(), request[ACTOR], ref)
+        raise done(request, "", status)
+    return respond(
+        request,
+        "Undo this change?",
+        "<h1>Undo this change?</h1><div class='card'><p>This puts back what was "
+        "there before the change in the alert email. If it's been changed again "
+        "since, nothing is undone.</p>"
+        + form(request, f"{request.app[HOME]}undo/{html.escape(ref)}", "", "↩️ Undo")
+        + "</div>",
+    )
 
 
 async def broadcast(request: web.Request) -> web.Response:
