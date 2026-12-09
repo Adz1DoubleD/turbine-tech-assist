@@ -90,13 +90,15 @@ async def test_losing_approval_in_the_bot_locks_the_site_too(client, site):
     assert r.status == 403
 
 
-async def test_home_has_both_searches_and_the_top_content(client):
+async def test_home_has_the_code_search_tiles_and_the_top_content(client):
     headers = await signed_in(client)
 
     text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
 
-    assert "🔍 Search 2 Fault Codes" in text
-    assert "🔍 Search 1 Spare Parts" in text
+    assert "placeholder='Search 2 Fault Codes'" in text
+    assert "<b>Fault Codes</b><br><span>2 codes</span>" in text
+    assert "<b>Spare Parts</b><br><span>1 parts</span>" in text
+    assert "<nav class='bar'" in text
     assert "/turbine-tech-assist/content/1'>Gearbox" in text
     assert "Oil change" not in text
     assert text.index(">Gearbox<") < text.index(">Lost<")
@@ -311,7 +313,8 @@ async def test_the_weather_shows_today_with_its_chart(client, weather_on):
         await client.get("/turbine-tech-assist/weather", headers=headers)
     ).text()
 
-    assert "/turbine-tech-assist/weather'>🌦 View Weather" in home
+    assert "<b>Weather</b>" in home
+    assert "href='/turbine-tech-assist/weather'>" in home
     assert weather_on == [(False, None)]
     assert "<b>Sea</b>" in text
     assert "data:image/png;base64,cG5n" in text
@@ -345,7 +348,7 @@ async def test_home_links_the_wtg_search_and_io_boards(client):
 
     text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
 
-    assert "🔍 Search 3 WTG Serials" in text
+    assert "<b>Turbines</b><br><span>3 WTGs</span>" in text
     assert "/turbine-tech-assist/io'>" in text
 
 
@@ -460,7 +463,8 @@ async def test_home_has_the_task_search(client):
 
     text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
 
-    assert "<a href='/turbine-tech-assist/task-lists'>🧰 View Task Lists</a>" in text
+    assert "<b>Task Lists</b><br><span>3 lists</span>" in text
+    assert text.count("href='/turbine-tech-assist/task-lists'") == 2
     assert "Search 3 Task Lists" not in text
 
 
@@ -481,3 +485,44 @@ async def test_the_task_list_and_a_search(client):
     assert "<code>7</code> Pump Seals<br><code>3</code> Pump Retrofit" in found
     assert "Gearbox" not in found
     assert "No task lists match <b>turbine</b>" in nothing
+
+
+async def test_every_page_has_the_light_dark_switch(client):
+    text = await (await client.get("/turbine-tech-assist/")).text()
+
+    assert "onclick='toggleTheme()'" in text
+    assert "localStorage.getItem('theme')" in text
+    assert ":root[data-theme=dark]" in text
+    assert "@media (prefers-color-scheme: dark)" in text
+    assert "<nav class='bar'" not in text
+
+
+@pytest.mark.parametrize(
+    ("path", "on"), [("", "Home"), ("codes", "Codes"), ("task-lists", "Task Lists")]
+)
+async def test_the_bottom_bar_marks_the_page_you_are_on(client, path, on):
+    headers = await signed_in(client)
+
+    text = await (
+        await client.get(f"/turbine-tech-assist/{path}", headers=headers)
+    ).text()
+
+    assert f"href='/turbine-tech-assist/{path}' class=on>" in text
+    assert text.count(" class=on>") == 1
+    assert text.split(" class=on>", 1)[1].split("</a>", 1)[0].endswith(on)
+
+
+@pytest.mark.parametrize(
+    ("path", "heading"),
+    [("codes", "Fault Codes"), ("parts", "Spare Parts"), ("wtg", "Turbines")],
+)
+async def test_an_empty_search_shows_just_the_search_box(client, path, heading):
+    headers = await signed_in(client)
+
+    text = await (
+        await client.get(f"/turbine-tech-assist/{path}", headers=headers)
+    ).text()
+
+    assert f"<h1>{heading}</h1>" in text
+    assert "autofocus" in text
+    assert "No " not in text.split("<main>", 1)[1]
