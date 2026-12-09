@@ -87,6 +87,7 @@ def respond(
             request.app[HOME],
             SETTINGS.name,
             token=request.get(TOKEN, ""),
+            path=request.path,
         ),
         content_type="text/html",
         status=status,

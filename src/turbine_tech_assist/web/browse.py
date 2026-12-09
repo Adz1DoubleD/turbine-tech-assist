@@ -14,7 +14,7 @@ from ..db import get_neighbours
 from ..helpers import find_codes, find_parts, find_task_lists, find_wtg
 from ..settings import SETTINGS
 from .core import ADMIN, HOME, OWNER, bot_data, respond
-from .pages import markdown
+from .pages import PATHS, SVG, markdown
 
 ADMIN_LINKS = [
     ("codes/new", "➕ Add Fault Code"),
@@ -61,40 +61,64 @@ async def home(request: web.Request) -> web.Response:
     return respond(
         request,
         SETTINGS.name,
-        f"<h1>{html.escape(SETTINGS.name)}</h1>"
+        "<h1>What are you working on?</h1>"
         f"<form class='search' action='{home}codes'>"
-        f"<input type='search' name='q' placeholder='🔍 Search "
+        + SVG.format(
+            size=20,
+            width=2,
+            extra="",
+            d="M11 4a7 7 0 100 14 7 7 0 100-14z M20 20l-3.5-3.5",
+        )
+        + f"<input type='search' name='q' aria-label='Search Fault Codes' placeholder='Search "
         f"{len(data.get('codes', {}))} Fault Codes' required>"
         "<button type='submit'>Search</button></form>"
-        f"<form class='search' action='{home}parts'>"
-        f"<input type='search' name='q' placeholder='🔍 Search "
-        f"{len(data.get('parts', []))} Spare Parts' required>"
-        "<button type='submit'>Search</button></form>"
-        + (
-            f"<form class='search' action='{home}wtg'>"
-            f"<input type='search' name='q' placeholder='🔍 Search {len(wtgs)} WTG "
-            "Serials' required><button type='submit'>Search</button></form>"
-            if wtgs
-            else ""
+        "<div class='tiles'>"
+        + "".join(
+            f"<a href='{home}{href}'>"
+            + SVG.format(size=24, width=1.8, extra="", d=PATHS[kind])
+            + f"<div><b>{title}</b><br><span>{sub}</span></div></a>"
+            for href, kind, title, sub, shown in (
+                (
+                    "codes",
+                    "code",
+                    "Fault Codes",
+                    f"{len(data.get('codes', {})):,} codes",
+                    True,
+                ),
+                (
+                    "parts",
+                    "part",
+                    "Spare Parts",
+                    f"{len(data.get('parts', [])):,} parts",
+                    True,
+                ),
+                (
+                    "task-lists",
+                    "list",
+                    "Task Lists",
+                    f"{len(task_lists)} lists",
+                    bool(task_lists),
+                ),
+                (
+                    "io",
+                    "board",
+                    "IO Boards",
+                    f"{len(getattr(SETTINGS.content, 'IO_BOARDS', None) or {})} boards",
+                    bool(getattr(SETTINGS.content, "IO_BOARDS", None)),
+                ),
+                ("wtg", "wtg", "Turbines", f"{len(wtgs)} WTGs", bool(wtgs)),
+                (
+                    "weather",
+                    "weather",
+                    "Weather",
+                    "Wind and forecast",
+                    weather.is_enabled(),
+                ),
+            )
+            if shown
         )
-        + "<ul class='list'>"
-        + (
-            f"<li><a href='{home}io'>🔌 View IO Boards</a></li>"
-            if getattr(SETTINGS.content, "IO_BOARDS", None)
-            else ""
-        )
-        + (
-            f"<li><a href='{home}task-lists'>🧰 View Task Lists</a></li>"
-            if task_lists
-            else ""
-        )
-        + (
-            f"<li><a href='{home}weather'>🌦 View Weather</a></li>"
-            if weather.is_enabled()
-            else ""
-        )
-        + "</ul>"
-        + (f"<h2>📚 Content</h2><ul class='list'>{top_links}</ul>" if top_links else "")
+        + "</div>"
+        + (f"<h2>Library</h2><ul class='list'>{top_links}</ul>" if top_links else "")
         + (
             f"<a class='button quiet' href='{home}content/new?parent=0'>➕ Add Content</a>"
             if request[ADMIN]
@@ -131,6 +155,15 @@ async def home(request: web.Request) -> web.Response:
 async def wtg(request: web.Request) -> web.Response:
     home = request.app[HOME]
     text = request.query.get("q", "").strip()
+    if not text:
+        return respond(
+            request,
+            "Turbines",
+            f"<h1>Turbines</h1><form class='search' action='{home}wtg'>"
+            "<input type='search' name='q' aria-label='WTG' placeholder="
+            "'Search WTG serials' required autofocus>"
+            "<button type='submit'>Search</button></form>",
+        )
     wtg, info = (
         find_wtg(text) if getattr(SETTINGS.content, "WTG_MAP", None) else (None, None)
     )
@@ -240,6 +273,15 @@ async def codes(request: web.Request) -> web.Response:
     home = request.app[HOME]
     text = request.query.get("q", "").strip()
     codes = bot_data().get("codes", {})
+    if not text:
+        return respond(
+            request,
+            "Fault Codes",
+            f"<h1>Fault Codes</h1><form class='search' action='{home}codes'>"
+            f"<input type='search' name='q' aria-label='Fault code' placeholder="
+            f"'Search {len(codes):,} Fault Codes' required autofocus>"
+            "<button type='submit'>Search</button></form>",
+        )
     match = codes.get(text)
     if match:
         raise web.HTTPFound(f"{home}codes/{match['id']}")
@@ -317,6 +359,20 @@ async def code(request: web.Request) -> web.Response:
 async def parts(request: web.Request) -> web.Response:
     home = request.app[HOME]
     text = request.query.get("q", "").strip()
+    if not text:
+        return respond(
+            request,
+            "Spare Parts",
+            f"<h1>Spare Parts</h1><form class='search' action='{home}parts'>"
+            "<input type='search' name='q' aria-label='Part' placeholder='Search "
+            f"{len(bot_data().get('parts', [])):,} Spare Parts' required autofocus>"
+            "<button type='submit'>Search</button></form>"
+            + (
+                f"<a class='button quiet' href='{home}parts/new'>➕ Add Spare Part</a>"
+                if request[ADMIN]
+                else ""
+            ),
+        )
     results = find_parts(text, bot_data().get("parts", []), limit=20)
     cards = []
     for p in results:
