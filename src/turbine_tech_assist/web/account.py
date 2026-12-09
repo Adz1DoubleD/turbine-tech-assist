@@ -81,6 +81,11 @@ async def settings(request: web.Request) -> web.Response:
             if request[ADMIN]
             else ""
         )
+        + "<h2>📱 Add to your home screen</h2><div class='card'>"
+        "<p><b>iPhone:</b> in Safari, tap Share, then <b>Add to Home Screen</b>.</p>"
+        "<p><b>Android:</b> in Chrome, tap ⋮, then <b>Add to Home screen</b> or "
+        "<b>Install app</b>.</p><p class='muted'>It opens full-screen with its own "
+        "icon, like an app.</p></div>"
         + (
             "<div class='card'><p><b>Email login:</b> "
             f"{html.escape(account['email'])}"

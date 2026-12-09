@@ -50,7 +50,7 @@ where = ["src"]
 include = ["turbine_tech_assist*"]
 
 [tool.setuptools.package-data]
-turbine_tech_assist = ["py.typed"]
+turbine_tech_assist = ["py.typed", "web/static/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

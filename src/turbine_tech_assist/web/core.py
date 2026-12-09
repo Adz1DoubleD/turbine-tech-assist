@@ -23,7 +23,18 @@ ADMIN = web.RequestKey("is_admin", bool)
 OWNER = web.RequestKey("is_owner", bool)
 BOT = web.RequestKey("bot", str)
 TOKEN = web.RequestKey("form_token", str)
-OPEN_PATHS = ("/login", "/signup", "/verify", "/forgot", "/reset")
+OPEN_PATHS = (
+    "/login",
+    "/signup",
+    "/verify",
+    "/forgot",
+    "/reset",
+    "/manifest.webmanifest",
+    "/sw.js",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/apple-touch-icon.png",
+)
 
 
 def bot_data() -> dict:
