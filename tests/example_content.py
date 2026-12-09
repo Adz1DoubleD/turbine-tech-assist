@@ -4,6 +4,11 @@ IO_BOARDS = {
 }
 
 
+TASK_LISTS = {
+    3: "Pump Retrofit",
+    7: "Pump Seals",
+    12: "Gearbox Oil Change",
+}
 WTG_MAP = {
     "WTA01": {"serial": 1000001, "ip": "192.0.2.11"},
     "WTA02": {"serial": 1000002, "ip": "192.0.2.12"},

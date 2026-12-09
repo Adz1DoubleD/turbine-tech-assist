@@ -31,13 +31,23 @@ def setup(monkeypatch):
     monkeypatch.setattr(
         SETTINGS,
         "content",
-        SimpleNamespace(MODULES_MAP={}, WTG_MAP=dict(WTGS), IO_BOARDS=dict(BOARDS)),
+        SimpleNamespace(
+            MODULES_MAP={},
+            WTG_MAP=dict(WTGS),
+            IO_BOARDS=dict(BOARDS),
+            TASK_LISTS={3: "Pump Retrofit"},
+        ),
     )
 
 
 @pytest.fixture
 def db(monkeypatch):
-    m = SimpleNamespace(wtgs=None, pins=None)
+    m = SimpleNamespace(wtgs=None, pins=None, task_lists=None)
+
+    async def task_lists_replace(rows):
+        m.task_lists = rows
+
+    monkeypatch.setattr(transfers, "task_lists_replace", task_lists_replace)
 
     async def wtgs_replace(rows):
         m.wtgs = rows
@@ -403,3 +413,62 @@ async def test_io_board_sections_are_optional(db):
     assert "Nothing was saved" not in preview
     await press("turbine:import:save", user, context)
     assert [(p["pin"], p["section"]) for p in db.pins] == [("P1", None), ("P2", None)]
+
+
+@pytest.mark.asyncio
+async def test_tasks_import_with_a_preview(db):
+    user, context = make()
+    query = await press("turbine:import:task_lists", user, context)
+    assert "`number, name`" in query.edit_message_text.await_args.args[0]
+
+    preview = await send(
+        "number,name\n3,Pump Retrofit Kit\n7,Pump Seals\n", user, context
+    )
+
+    assert preview.startswith("📥 *2 task lists*")
+    assert "1 new, 1 changed, 0 removed." in preview
+    assert db.task_lists is None
+    await press("turbine:import:save", user, context)
+    assert db.task_lists == [
+        {"number": 3, "name": "Pump Retrofit Kit"},
+        {"number": 7, "name": "Pump Seals"},
+    ]
+    assert SETTINGS.content.TASK_LISTS == {3: "Pump Retrofit Kit", 7: "Pump Seals"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "csv_text,problem",
+    [
+        ("number,name\nA1,Pumps\n", "Row 2: A1 isn't a task list number"),
+        ("number,name\n3,Pumps\n3,Seals\n", "Row 3: task list 3 is also on row 2"),
+        ("number,name\n3,\n", "Row 2: the name is blank"),
+        ("number,name\n3," + "x" * 161 + "\n", "over 160 characters"),
+        ("name\nPumps\n", "Missing columns: number"),
+    ],
+    ids=["bad-number", "duplicate", "no-name", "long-name", "missing-column"],
+)
+async def test_bad_task_files_save_nothing(db, csv_text, problem):
+    user, context = make()
+    await press("turbine:import:task_lists", user, context)
+
+    shown = await send(csv_text, user, context)
+
+    assert "Nothing was saved" in shown
+    assert problem in shown.replace("\\", "")
+    assert db.task_lists is None
+
+
+@pytest.mark.asyncio
+async def test_an_exported_task_list_imports_with_no_changes(db):
+    from turbine_tech_assist.db.export import db_export
+
+    user, context = make()
+    task_lists_csv = (
+        db_export([{"number": 3, "name": "Pump Retrofit"}])
+        .getvalue()
+        .decode("utf-8-sig")
+    )
+
+    await press("turbine:import:task_lists", user, context)
+    assert "0 new, 0 changed, 0 removed." in await send(task_lists_csv, user, context)

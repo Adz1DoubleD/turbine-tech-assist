@@ -191,6 +191,15 @@ async def test_add_flow_saves_and_notifies(db):
     await admin_codes.handle_code_add(
         update, context, "Fuse 5A", "turbine:code_add:parts"
     )
+    asked = record["edits"][-1]
+    assert asked["text"] == "⚠️ *Are you sure?*\n\nAdd `E\\_1`"
+    assert callbacks(asked["reply_markup"]) == [
+        "turbine:admin_panel",
+        "turbine:code_add_yes",
+    ]
+    assert db.added == []
+
+    await admin_codes.button_code_add_yes(update, context)
 
     expected = {
         "code": "E_1",
@@ -217,6 +226,7 @@ async def test_add_uses_full_name_without_username(db):
     )
 
     await admin_codes.handle_code_add(update, context, "p", "turbine:code_add:parts")
+    await admin_codes.button_code_add_yes(update, context)
 
     assert db.added[0]["added_by"] == "Ed Itor"
 
@@ -229,10 +239,9 @@ async def test_add_db_error_keeps_code_out(db):
         user_data={"new_entry": {"code": "E1", "advice": "a"}}, code_list=[]
     )
 
+    await admin_codes.handle_code_add(update, context, "p", "turbine:code_add:parts")
     with pytest.raises(RuntimeError, match="offline"):
-        await admin_codes.handle_code_add(
-            update, context, "p", "turbine:code_add:parts"
-        )
+        await admin_codes.button_code_add_yes(update, context)
 
     assert "E1" not in context.bot_data["codes"]
     assert db.blocks == []

@@ -113,6 +113,7 @@ def turbine_tech_assist_settings(monkeypatch):
         "content": SimpleNamespace(
             WTG_MAP=copy.deepcopy(example_content.WTG_MAP),
             IO_BOARDS=copy.deepcopy(example_content.IO_BOARDS),
+            TASK_LISTS=copy.deepcopy(example_content.TASK_LISTS),
         ),
         "content_items": copy.deepcopy(example_content.CONTENT),
         "files_dir": None,

@@ -20,7 +20,7 @@ async def init_turbine_tech_assist_db(application: Application) -> None:
     requests: dict[str, dict[Any, Any]] = {"access": {}, "admin": {}}
     delete_requests = {}
 
-    SETTINGS.content = SimpleNamespace(WTG_MAP={}, IO_BOARDS={})
+    SETTINGS.content = SimpleNamespace(WTG_MAP={}, IO_BOARDS={}, TASK_LISTS={})
 
     try:
         async with db_session() as cur:
@@ -230,6 +230,15 @@ async def init_turbine_tech_assist_db(application: Application) -> None:
                     ) DEFAULT CHARSET=utf8mb4
                 """)
 
+            await cur.execute("SHOW TABLES LIKE 'task_lists'")
+            if not await cur.fetchone():
+                await cur.execute("""
+                    CREATE TABLE task_lists (
+                        number INT PRIMARY KEY,
+                        name VARCHAR(160) NOT NULL
+                    ) DEFAULT CHARSET=utf8mb4
+                """)
+
             await cur.execute(
                 "SELECT id, kind, target, label, user_id, name "
                 "FROM delete_requests ORDER BY id"
@@ -342,11 +351,22 @@ async def init_turbine_tech_assist_db(application: Application) -> None:
             print(f"❌ [DB] Turbine Tech Assist turbines failed to load: {e}")
             sentry_sdk.capture_exception(e)
 
+        try:
+            async with db_session() as cur:
+                await cur.execute("SELECT number, name FROM task_lists ORDER BY number")
+                SETTINGS.content.TASK_LISTS = {
+                    int(r["number"]): r["name"] for r in await cur.fetchall()
+                }
+        except Exception as e:
+            print(f"❌ [DB] Turbine Tech Assist task lists failed to load: {e}")
+            sentry_sdk.capture_exception(e)
+
         print(
             f"✅ Turbine Tech Assist database ready: {len(codes)} codes, "
             f"{len(parts)} parts, "
             f"{len((SETTINGS.content_items or {}).get('nodes', []))} content items, "
             f"{len(io_boards)} IO boards, {len(SETTINGS.content.WTG_MAP)} turbines, "
+            f"{len(SETTINGS.content.TASK_LISTS)} task lists, "
             f"{len(admins)} admins, {len(approved)} approved users"
         )
 

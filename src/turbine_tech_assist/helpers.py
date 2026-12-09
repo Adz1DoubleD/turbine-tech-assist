@@ -122,6 +122,33 @@ def find_wtg(text: str) -> tuple[str | None, dict[str, Any] | None]:
     return info, SETTINGS.content.WTG_MAP.get(info)
 
 
+def find_task_lists(text: str, limit: int = 10) -> list[int]:
+    """Task list numbers closest to a number or name, best first, then in number
+    order. Each word counts when it's in a word of the name or close to one, so
+    typos still find it."""
+    task_lists = getattr(SETTINGS.content, "TASK_LISTS", None) or {}
+    q = text.strip().lower()
+    if q.isdigit():
+        return [int(q)] if int(q) in task_lists else []
+    words = re.findall(r"\w+", q)
+    scored = []
+    for number, name in task_lists.items():
+        name_words = re.findall(r"\w+", name.lower())
+        score = 0.0
+        for w in words:
+            best = max(
+                (
+                    1.0 if w in n else difflib.SequenceMatcher(None, w, n).ratio()
+                    for n in name_words
+                ),
+                default=0.0,
+            )
+            score += best if best >= 0.75 else 0.0
+        if score:
+            scored.append((-round(score, 2), number))
+    return [number for _, number in sorted(scored)[:limit]]
+
+
 def get_turbine_tech_assist_content() -> dict[str, dict[str, Any]]:
     content: dict[str, dict[str, Any]] = (
         {"turbine:ioboard": {"type": "folder", "title": "IO Boards"}}

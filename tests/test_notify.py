@@ -670,3 +670,28 @@ async def test_new_content_pages_tell_only_admins_when_added_is_off(
     await notify.send_notification_turbine_tech_assist(editor, "content_added", "Hub")
 
     assert sent == [SETTINGS.alerts_chat_id, 1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("verb", ["added", "deleted"])
+async def test_task_list_alerts(users, monkeypatch, verb):
+    users([])
+    texts = []
+
+    async def capture_send(chat_id, text, **kwargs):
+        texts.append(text)
+
+    monkeypatch.setattr(
+        tb,
+        "application",
+        SimpleNamespace(bot=SimpleNamespace(send_message=capture_send)),
+    )
+    editor = SimpleNamespace(id=5, username="editor", full_name="Ed Itor")
+
+    await notify.send_notification_turbine_tech_assist(
+        editor, f"task_list_{verb}", "81", "Lifting Gear"
+    )
+
+    assert texts[0].startswith(
+        f"🧰 *Task List {verb.capitalize()}*\n\n• Task list: `81` Lifting Gear\n\n• By: "
+    )

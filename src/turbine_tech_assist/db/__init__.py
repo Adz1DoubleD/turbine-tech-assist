@@ -41,6 +41,10 @@ from .settings import (
     setting_mark,
     setting_toggle,
 )
+from .task_lists import (
+    task_list_add,
+    task_lists_replace,
+)
 from .users import (
     admin_add,
     admin_remove,
@@ -93,5 +97,7 @@ __all__ = [
     "user_notifications_toggle",
     "user_revoke",
     "users_get",
+    "task_list_add",
+    "task_lists_replace",
     "wtgs_replace",
 ]

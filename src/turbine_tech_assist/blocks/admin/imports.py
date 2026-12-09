@@ -34,7 +34,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if len(bits) == 2:
         context.user_data["state"] = None
         text = (
-            "📥 *Import*\n\nReplace every turbine or every IO board pin from a CSV "
+            "📥 *Import*\n\nReplace every turbine, IO board pin or task list from a CSV "
             "file. To start from what's there now, use 📤 Export, edit the file, "
             "and send it back here."
         )

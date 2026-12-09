@@ -15,6 +15,7 @@ EXPORT_TABLES = (
     "io_boards",
     "content",
     "wtgs",
+    "task_lists",
 )
 
 
@@ -69,6 +70,13 @@ async def db_tables(table: str | None) -> list[dict[str, Any]] | None:
                 "SELECT wtg AS name, serial, ip FROM wtgs ORDER BY sort_order, wtg"
             )
             return await cur.fetchall() or None
+
+        if table == "task_lists":
+            await cur.execute("SHOW TABLES LIKE 'task_lists'")
+            if await cur.fetchone():
+                await cur.execute("SELECT number, name FROM task_lists ORDER BY number")
+                return await cur.fetchall() or None
+            return None
 
         if table == "content":
             await cur.execute("SHOW TABLES LIKE 'content'")

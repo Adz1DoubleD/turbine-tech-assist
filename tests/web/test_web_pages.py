@@ -453,3 +453,31 @@ async def test_every_page_has_the_tools_icon(client):
 
     assert "<link rel='icon' href=\"data:image/svg+xml," in text
     assert "🛠</text></svg>" in text
+
+
+async def test_home_has_the_task_search(client):
+    headers = await signed_in(client)
+
+    text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
+
+    assert "<a href='/turbine-tech-assist/task-lists'>🧰 View Task Lists</a>" in text
+    assert "Search 3 Task Lists" not in text
+
+
+async def test_the_task_list_and_a_search(client):
+    headers = await signed_in(client)
+
+    async def page(**params):
+        r = await client.get(
+            "/turbine-tech-assist/task-lists", params=params, headers=headers
+        )
+        return await r.text()
+
+    every = await page()
+    found = await page(q="pmup seels")
+    nothing = await page(q="turbine")
+
+    assert "<code>3</code> Pump Retrofit<br><code>7</code> Pump Seals" in every
+    assert "<code>7</code> Pump Seals<br><code>3</code> Pump Retrofit" in found
+    assert "Gearbox" not in found
+    assert "No task lists match <b>turbine</b>" in nothing

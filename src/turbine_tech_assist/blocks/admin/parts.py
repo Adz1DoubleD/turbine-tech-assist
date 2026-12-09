@@ -184,15 +184,45 @@ async def handle_part_add(
         )
         return
 
-    entry = user_data.pop("new_part")
+    entry = user_data["new_part"]
+    entry["location"] = text
     user_data["state"] = None
+    await context.bot.edit_message_text(
+        chat_id=update.effective_chat.id,
+        message_id=user_data.get("last_msg_id"),
+        text="⚠️ *Are you sure?*\n\n"
+        f"Add `{entry['part_no']}` – {escape_markdown(entry['description'])}",
+        parse_mode="Markdown",
+        reply_markup=InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        "❌ No, Cancel", callback_data="turbine:admin_panel"
+                    ),
+                    InlineKeyboardButton(
+                        "✅ Yes, Add", callback_data="turbine:part_add_yes"
+                    ),
+                ]
+            ]
+        ),
+    )
+
+
+async def button_part_add_yes(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    assert context.user_data is not None
+    entry = context.user_data.pop("new_part", None)
+    if entry is None:
+        await handle_block(update, context)
+        return
     _, status = await add_part(
         context.bot_data,
         update.effective_user,
         entry["part_no"],
         entry["description"],
         entry.get("stock_no", ""),
-        text,
+        entry.get("location", ""),
     )
     await handle_block(update, context, status=escape_markdown(status))
 

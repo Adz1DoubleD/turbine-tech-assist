@@ -8,6 +8,8 @@ import turbine_tech_assist
 from turbine_tech_assist.actions import codes as code_actions
 from turbine_tech_assist.actions import deletes
 from turbine_tech_assist.actions import parts as part_actions
+from turbine_tech_assist.actions import task_lists as task_list_actions
+from turbine_tech_assist.settings import SETTINGS
 
 OWNER = 9999
 ADMIN = 4444
@@ -20,6 +22,7 @@ def db(monkeypatch, site):
         codes=[],
         part_adds=[],
         part_updates=[],
+        task_list_adds=[],
         deleted=[],
         notes=[],
         requests=[],
@@ -49,7 +52,12 @@ def db(monkeypatch, site):
         m.requests.append((kind, str(target), label, user_id, name))
         return 3
 
-    for module in (code_actions, part_actions):
+    async def task_list_add(number, name):
+        m.task_list_adds.append((number, name))
+        return True
+
+    monkeypatch.setattr(task_list_actions, "task_list_add", task_list_add)
+    for module in (code_actions, part_actions, task_list_actions):
         monkeypatch.setattr(module, "send_notification_turbine_tech_assist", notify)
         monkeypatch.setattr(module, "delete_entry", delete_entry)
     monkeypatch.setattr(code_actions, "fault_code_add", code_add)
@@ -84,10 +92,14 @@ async def test_people_who_are_not_admins_are_turned_away(client, db, path):
     assert db.codes == db.part_adds == db.deleted == []
 
 
-async def test_adding_a_code_saves_it_and_opens_it(client, site, db):
-    r = await post(
-        client, "codes/new", {"code": " E200 ", "advice": "Reset", "parts": "Fuse"}
-    )
+async def test_adding_a_code_asks_first_then_saves_it_and_opens_it(client, site, db):
+    typed = {"code": " E200 ", "advice": "Reset", "parts": "Fuse"}
+    asked = await (await post(client, "codes/new", typed)).text()
+    assert "<h1>Add fault code E200?</h1>" in asked
+    assert "Yes, Add" in asked
+    assert db.codes == []
+
+    r = await post(client, "codes/new", {**typed, "confirm": "1"})
 
     text = await r.text()
     assert r.url.path == "/turbine-tech-assist/codes/77"
@@ -157,11 +169,17 @@ async def test_the_remove_page_says_who_decides(client, db):
 
 
 async def test_adding_a_part_cleans_it_up_like_the_bot(client, site, db):
-    r = await post(
-        client,
-        "parts/new",
-        {"part_no": " pn9 ", "description": "Valve", "stock_no": "-", "location": "b1"},
-    )
+    typed = {
+        "part_no": " pn9 ",
+        "description": "Valve",
+        "stock_no": "-",
+        "location": "b1",
+    }
+    asked = await (await post(client, "parts/new", typed)).text()
+    assert "<h1>Add PN9 – Valve?</h1>" in asked
+    assert db.part_adds == []
+
+    r = await post(client, "parts/new", {**typed, "confirm": "1"})
 
     assert r.url.path == "/turbine-tech-assist/parts"
     assert db.part_adds == [
@@ -216,3 +234,86 @@ async def test_removing_a_part(client, site, db):
 
     assert "Part PN123 removed" in await r.text()
     assert site["parts"] == []
+
+
+async def test_adding_a_task_asks_are_you_sure_first(client, db):
+    asked = await post(
+        client, "task-lists/new", {"number": "81", "name": " Lifting  Gear "}
+    )
+
+    text = await asked.text()
+    assert "<h1>Add task list 81 Lifting Gear?</h1>" in text
+    assert "Yes, Add" in text and "Similar" not in text
+    assert db.task_list_adds == []
+
+    r = await post(
+        client,
+        "task-lists/new",
+        {"number": "81", "name": "Lifting Gear", "confirm": "1"},
+    )
+
+    assert r.url.path == "/turbine-tech-assist/task-lists"
+    assert "✅ Task list added: 81 Lifting Gear" in await r.text()
+    assert db.task_list_adds == [(81, "Lifting Gear")]
+    assert SETTINGS.content.TASK_LISTS[81] == "Lifting Gear"
+    assert db.notes[0][0][1:] == ("task_list_added", "81", "Lifting Gear")
+
+
+async def test_a_used_task_number_is_never_overwritten(client, db):
+    r = await post(client, "task-lists/new", {"number": "7", "name": "Lifting Gear"})
+
+    text = await r.text()
+    assert "7 is already used: Pump Seals" in text
+    assert "value='Lifting Gear'" in text
+    assert db.task_list_adds == []
+    assert SETTINGS.content.TASK_LISTS[7] == "Pump Seals"
+
+
+async def test_the_owner_deletes_a_task_after_being_asked(client, db):
+    page = await client.get(
+        "/turbine-tech-assist/task-lists/7/remove",
+        headers=await signed_in(client, OWNER),
+    )
+    assert "<h1>Remove task list 7 Pump Seals?</h1>" in await page.text()
+
+    r = await post(client, "task-lists/7/remove", {})
+
+    assert "✅ Task list 7 removed." in await r.text()
+    assert 7 not in SETTINGS.content.TASK_LISTS
+    assert db.deleted == [("task_lists", "number", 7)]
+
+
+async def test_an_admin_asks_the_owner_to_delete_a_task(client, db):
+    r = await post(client, "task-lists/7/remove", {}, ADMIN)
+
+    assert "Sent to the owner" in await r.text()
+    assert 7 in SETTINGS.content.TASK_LISTS
+    assert db.requests == [("task_list", "7", "7 Pump Seals", ADMIN, "Sam")]
+
+
+@pytest.mark.parametrize("path", ["task-lists/new", "task-lists/7/remove"])
+async def test_only_admins_change_tasks(client, db, path):
+    headers = await signed_in(client, APPROVED)
+
+    page = await client.get(f"/turbine-tech-assist/{path}", headers=headers)
+    sent = await post(
+        client, path, {"number": "81", "name": "X", "confirm": "1"}, APPROVED
+    )
+    listing = await (
+        await client.get("/turbine-tech-assist/task-lists", headers=headers)
+    ).text()
+
+    assert page.status == sent.status == 403
+    assert db.task_list_adds == db.deleted == []
+    assert "Add Task List" not in listing and "🗑" not in listing
+
+
+async def test_admins_see_add_and_delete_on_the_task_list(client, db):
+    headers = await signed_in(client, ADMIN)
+
+    text = await (
+        await client.get("/turbine-tech-assist/task-lists", headers=headers)
+    ).text()
+
+    assert "href='/turbine-tech-assist/task-lists/new'>➕ Add Task List</a>" in text
+    assert "href='/turbine-tech-assist/task-lists/7/remove'" in text

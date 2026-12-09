@@ -11,7 +11,7 @@ from .. import weather
 from ..actions.content import pending_files
 from ..actions.users import pending_requests
 from ..db import get_neighbours
-from ..helpers import find_codes, find_parts, find_wtg
+from ..helpers import find_codes, find_parts, find_task_lists, find_wtg
 from ..settings import SETTINGS
 from .core import ADMIN, HOME, OWNER, bot_data, respond
 from .pages import markdown
@@ -49,6 +49,7 @@ async def home(request: web.Request) -> web.Response:
     data = bot_data()
     waiting = len(pending_requests(data)) + len(data.get("pending_delete_requests", {}))
     wtgs = getattr(SETTINGS.content, "WTG_MAP", None) or {}
+    task_lists = getattr(SETTINGS.content, "TASK_LISTS", None) or {}
     nodes = (SETTINGS.content_items or {}).get("nodes", [])
     top = sorted(
         (n for n in nodes if not n["parent_id"]), key=lambda n: n["title"].lower()
@@ -80,6 +81,11 @@ async def home(request: web.Request) -> web.Response:
         + (
             f"<li><a href='{home}io'>🔌 View IO Boards</a></li>"
             if getattr(SETTINGS.content, "IO_BOARDS", None)
+            else ""
+        )
+        + (
+            f"<li><a href='{home}task-lists'>🧰 View Task Lists</a></li>"
+            if task_lists
             else ""
         )
         + (
@@ -141,6 +147,40 @@ async def wtg(request: web.Request) -> web.Response:
         f"<form class='search' action='{home}wtg'>"
         f"<input type='search' name='q' value='{html.escape(text)}' required>"
         f"<button type='submit'>Search</button></form>{found}",
+    )
+
+
+async def task_lists(request: web.Request) -> web.Response:
+    home = request.app[HOME]
+    text = request.query.get("q", "").strip()
+    every = getattr(SETTINGS.content, "TASK_LISTS", None) or {}
+    numbers = find_task_lists(text) if text else sorted(every)
+    items = "<br>".join(
+        f"<code>{n}</code> {html.escape(every[n])}"
+        + (
+            f" <a href='{home}task-lists/{n}/remove' title='Delete task list {n}'>🗑</a>"
+            if request[ADMIN]
+            else ""
+        )
+        for n in numbers
+    )
+    return respond(
+        request,
+        f"Task Lists: {text}" if text else "Task Lists",
+        f"<p class='crumbs'><a href='{home}'>Home</a></p><h1>🧰 Task Lists</h1>"
+        f"<form class='search' action='{home}task-lists'>"
+        f"<input type='search' name='q' value='{html.escape(text)}' "
+        "placeholder='Task list number or name'><button type='submit'>Search</button></form>"
+        + (
+            f"<div class='card'>{items}</div>"
+            if items
+            else f"<div class='card'>No task lists match <b>{html.escape(text)}</b>.</div>"
+        )
+        + (
+            f"<a class='button quiet' href='{home}task-lists/new'>➕ Add Task List</a>"
+            if request[ADMIN]
+            else ""
+        ),
     )
 
 
