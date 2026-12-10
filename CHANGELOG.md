@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.0.0...v6.1.0) (2026-12-10)
+
+
+### Features
+
+* install button, offline pages, Admin tab, email choices, What's new and preview ([#117](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/117)) ([ab725f2](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/ab725f26ce7f0fe798e5f4e7a7e633a244ceaf35))
+
 ## [6.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v5.1.0...v6.0.0) (2026-12-09)
 
 
