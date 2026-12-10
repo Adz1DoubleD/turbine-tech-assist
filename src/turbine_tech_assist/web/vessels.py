@@ -7,7 +7,6 @@ from aiohttp import web
 from ..actions.vessels import (
     DRAFTS,
     MAX_NAME,
-    SAIL_HOURS,
     add_vessel,
     change_keel_clearance,
     change_vessel,
@@ -44,13 +43,7 @@ async def vessels(request: web.Request) -> web.Response:
                 f"<li><a href='{home}vessels/{v['id']}'><span>"
                 f"<b>{html.escape(v['name'])}</b><br>"
                 f"<span class='muted'>Draft: {v['draft']:g} m"
-                + (
-                    f"<br>Sail time: {v['sail_time']}–"
-                    f"{(int(v['sail_time'][:2]) + SAIL_HOURS) % 24:02d}"
-                    f"{v['sail_time'][2:]}"
-                    if v.get("sail_time")
-                    else ""
-                )
+                + (f"<br>Sail time: {v['sail_time']}" if v.get("sail_time") else "")
                 + "</span></span></a></li>"
                 for v in every
             )
