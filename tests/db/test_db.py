@@ -1,11 +1,11 @@
 import json
 from datetime import datetime
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 import turbine_tech_assist.db as ts
+from turbine_tech_assist.store import DATA
 
 
 @pytest.mark.asyncio
@@ -76,11 +76,14 @@ async def test_part_add_db_error_raises(make_cursor, patch_session):
 
 
 @pytest.mark.asyncio
-async def test_admin_add_success_with_optional_username(make_cursor, patch_session):
+async def test_admin_add_makes_someone_an_admin(make_cursor, patch_session):
     cur = make_cursor()
     patch_session(ts, cur)
     await ts.admin_add(123, "tester")
-    assert cur.execute.call_args.args[1] == {"user_id": 123, "username": "tester"}
+    assert cur.execute.call_args.args == (
+        "UPDATE users SET is_admin = 1 WHERE user_id = %s",
+        (123,),
+    )
 
 
 @pytest.mark.asyncio
@@ -108,25 +111,23 @@ async def test_admin_remove_db_error_raises(make_cursor, patch_session):
 
 
 @pytest.mark.asyncio
-async def test_user_add_new_user_inserts_and_returns_true(make_cursor, patch_session):
-    cur = make_cursor(fetchone=[None])
+async def test_a_first_login_returns_true(make_cursor, patch_session):
+    cur = make_cursor(fetchone=[{"last_login": None}])
     patch_session(ts, cur)
     assert await ts.user_add(123, "bob") is True
-    insert = cur.execute.call_args_list[1]
-    assert "INSERT INTO users" in insert.args[0]
-    assert insert.args[1] == (123, "bob")
+    assert cur.execute.call_args_list[1].args == (
+        "UPDATE users SET last_login = NOW() WHERE user_id = %s",
+        (123,),
+    )
 
 
 @pytest.mark.asyncio
 async def test_user_add_existing_user_updates_and_returns_false(
     make_cursor, patch_session
 ):
-    cur = make_cursor(fetchone=[{"user_id": 123}])
+    cur = make_cursor(fetchone=[{"last_login": "2026-12-01"}])
     patch_session(ts, cur)
     assert await ts.user_add(123, "bob") is False
-    update = cur.execute.call_args_list[1]
-    assert "UPDATE users" in update.args[0]
-    assert update.args[1] == ("bob", 123)
 
 
 @pytest.mark.asyncio
@@ -136,12 +137,11 @@ async def test_users_get_maps_and_casts(make_cursor, patch_session):
             [
                 {
                     "user_id": "123",
-                    "username": "bob",
+                    "name": "bob",
                     "is_admin": "1",
                     "last_login": "T",
-                    "notifications_enabled": "0",
                 },
-                {"user_id": 456, "username": None, "is_admin": 0, "last_login": None},
+                {"user_id": 456, "name": None, "is_admin": 0, "last_login": None},
             ]
         ]
     )
@@ -149,46 +149,19 @@ async def test_users_get_maps_and_casts(make_cursor, patch_session):
     assert await ts.users_get() == [
         {
             "user_id": 123,
-            "username": "bob",
+            "name": "bob",
             "is_admin": 1,
             "last_login": "T",
-            "notifications_enabled": 0,
             "is_approved": 0,
         },
         {
             "user_id": 456,
-            "username": None,
+            "name": None,
             "is_admin": 0,
             "last_login": None,
-            "notifications_enabled": 1,
             "is_approved": 0,
         },
     ]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("row,expected", [({"notifications_enabled": 0}, 0), (None, 1)])
-async def test_user_notifications_get(make_cursor, patch_session, row, expected):
-    cur = make_cursor(fetchone=[row])
-    patch_session(ts, cur)
-    assert await ts.user_notifications_get(123) == expected
-    assert cur.execute.call_args.args[1] == (123,)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "row,expected", [({"notifications_enabled": 0}, 0), (None, None)]
-)
-async def test_user_notifications_toggle(make_cursor, patch_session, row, expected):
-    cur = make_cursor(fetchone=[row])
-    patch_session(ts, cur)
-
-    assert await ts.user_notifications_toggle(123) == expected
-
-    update = cur.execute.call_args_list[0]
-    assert "UPDATE users" in update.args[0]
-    assert "1 - notifications_enabled" in update.args[0]
-    assert update.args[1] == (123,)
 
 
 @pytest.mark.asyncio
@@ -363,54 +336,44 @@ async def test_new_database_starts_empty_without_an_error(
 ):
     from unittest.mock import MagicMock
 
-    from turbine_tech_assist.settings import SETTINGS
-
     reported = MagicMock()
     monkeypatch.setattr(ts.schema.sentry_sdk, "capture_message", reported)
     monkeypatch.setattr(ts.schema.sentry_sdk, "capture_exception", reported)
     cur = make_cursor()
     patch_session(ts, cur)
-    app = SimpleNamespace(bot_data={})
-
-    await ts.init_turbine_tech_assist_db(app)
+    await ts.init_turbine_tech_assist_db()
 
     sql = [" ".join(c[0].split()) for c in cur.calls]
-    created = [s.split()[2] for s in sql if s.startswith("CREATE TABLE")]
+    created = [s.split()[5] for s in sql if s.startswith("CREATE TABLE")]
     assert created == [
         "codes",
         "users",
         "parts",
-        "requests",
         "delete_requests",
-        "content",
+        "library",
         "attachments",
         "io_boards",
         "wtgs",
         "task_lists",
-        "accounts",
-        "email_muted",
+        "vessels",
+        "site_settings",
     ]
-    assert not any("RENAME" in s for s in sql)
-    assert SETTINGS.content_items == {"nodes": [], "attachments": []}
-    assert SETTINGS.content.WTG_MAP == {} and SETTINGS.content.IO_BOARDS == {}
-    assert app.bot_data["io_boards"] == {}
+    assert all(s.startswith("CREATE TABLE IF NOT EXISTS") for s in sql if "TABLE" in s)
+    assert not any(s.startswith(("SHOW", "ALTER", "RENAME", "DROP")) for s in sql)
+    assert DATA.content == [] and DATA.attachments == [] and DATA.content_loaded
+    assert DATA.turbines == {} and DATA.io_boards == {}
+    assert DATA.io_pins == {}
     reported.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_existing_tables_are_not_created_again(make_cursor, patch_session):
-    cur = make_cursor()
+async def test_tables_are_only_made_when_missing(make_cursor, patch_session):
+    cur = patch_session(ts, make_cursor())
 
-    async def fetchone():
-        sql = cur.calls[-1][0]
-        return {"t": 1} if sql.startswith("SHOW TABLES LIKE") else None
+    await ts.init_turbine_tech_assist_db()
 
-    cur.fetchone = AsyncMock(side_effect=fetchone)
-    patch_session(ts, cur)
-
-    await ts.init_turbine_tech_assist_db(SimpleNamespace(bot_data={}))
-
-    assert not any("CREATE TABLE" in c[0] for c in cur.calls)
+    made = [c[0] for c in cur.calls if "CREATE TABLE" in c[0]]
+    assert made and all(c.startswith("CREATE TABLE IF NOT EXISTS") for c in made)
 
 
 @pytest.mark.asyncio

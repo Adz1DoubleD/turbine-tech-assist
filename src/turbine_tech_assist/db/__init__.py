@@ -3,18 +3,18 @@
 from .accounts import (
     WEB_IDS,
     account_add,
+    account_emails,
     account_failed,
     account_get,
     account_update,
-    email_mute_toggle,
-    email_muted,
+    email_choices,
+    email_choices_save,
 )
 from .codes import (
     fault_code_add,
 )
 from .content import (
     attachment_add,
-    attachment_status,
     attachments_remove,
     content_add,
     content_delete,
@@ -58,23 +58,33 @@ from .users import (
     user_add,
     user_approve,
     user_get,
-    user_notifications_get,
-    user_notifications_toggle,
+    user_rename,
     user_revoke,
+    user_seen,
     users_get,
 )
+from .vessels import (
+    setting_save,
+    vessel_add,
+    vessel_remove,
+    vessel_update,
+)
 from .wtgs import (
+    WTG_FIELDS,
+    WTG_MARKS,
+    wtg_bank_set,
     wtgs_replace,
 )
 
 __all__ = [
     "WEB_IDS",
     "account_add",
+    "account_emails",
     "account_failed",
     "account_get",
     "account_update",
-    "email_mute_toggle",
-    "email_muted",
+    "email_choices",
+    "email_choices_save",
     "fault_code_add",
     "close_db",
     "db_session",
@@ -88,7 +98,6 @@ __all__ = [
     "db_tables",
     "io_boards_replace",
     "attachment_add",
-    "attachment_status",
     "attachments_remove",
     "content_add",
     "content_delete",
@@ -103,11 +112,18 @@ __all__ = [
     "user_add",
     "user_approve",
     "user_get",
-    "user_notifications_get",
-    "user_notifications_toggle",
+    "user_rename",
+    "user_seen",
     "user_revoke",
     "users_get",
     "task_list_add",
     "task_lists_replace",
+    "vessel_add",
+    "vessel_remove",
+    "vessel_update",
     "wtgs_replace",
+    "wtg_bank_set",
+    "setting_save",
+    "WTG_FIELDS",
+    "WTG_MARKS",
 ]

@@ -1,6 +1,3 @@
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
-
 import pytest
 
 import turbine_tech_assist.db as ts
@@ -49,7 +46,7 @@ async def test_content_export_reads_the_rows_in_order(make_cursor, patch_session
     cur = patch_session(
         ts,
         make_cursor(
-            fetchone=[{"t": "content"}],
+            fetchone=[{"t": "library"}],
             fetchall=[
                 sorted(NODES, key=lambda n: (n["sort_order"], n["id"])),
                 [
@@ -60,7 +57,7 @@ async def test_content_export_reads_the_rows_in_order(make_cursor, patch_session
         ),
     )
 
-    rows = await ts.db_tables("content")
+    rows = await ts.db_tables("library")
 
     assert [(r["path"], r["files"]) for r in rows] == [
         ("Torque", ""),
@@ -81,23 +78,6 @@ async def test_content_export_reads_the_rows_in_order(make_cursor, patch_session
     assert not any("FROM `content`" in c[0] for c in cur.calls)
 
 
-def make(user_id):
-    bot = SimpleNamespace(send_document=AsyncMock(), send_message=AsyncMock())
-    query = SimpleNamespace(
-        data="turbine:export:all",
-        from_user=SimpleNamespace(id=user_id),
-        answer=AsyncMock(),
-        edit_message_text=AsyncMock(),
-    )
-    update = SimpleNamespace(
-        callback_query=query, effective_chat=SimpleNamespace(id=user_id)
-    )
-    context = SimpleNamespace(
-        bot=bot, bot_data={"is_turbine_tech_assist": True}, user_data={"is_admin": True}
-    )
-    return update, context
-
-
 @pytest.mark.asyncio
 async def test_everything_is_one_zip_with_a_csv_per_table_and_counts(monkeypatch):
     import io
@@ -106,10 +86,11 @@ async def test_everything_is_one_zip_with_a_csv_per_table_and_counts(monkeypatch
     from turbine_tech_assist.actions import transfers
 
     data = {
-        "content": [{"id": 1, "path": "Safety"}],
+        "library": [{"id": 1, "path": "Safety"}],
         "io_boards": [{"board": "io1", "pin": "X1"}, {"board": "io1", "pin": "X2"}],
         "wtgs": [{"name": "WTA01", "serial": "1", "ip": "192.0.2.1"}],
         "task_lists": [{"number": 36, "name": "Blade Bolts"}],
+        "vessels": [{"name": "Boat One", "draft": 1.8}],
         "codes": [],
         "parts": None,
     }
@@ -123,16 +104,30 @@ async def test_everything_is_one_zip_with_a_csv_per_table_and_counts(monkeypatch
 
     names = zipfile.ZipFile(io.BytesIO(archive)).namelist()
     assert sorted(names) == [
-        "content.csv",
         "io_boards.csv",
+        "library.csv",
         "task_lists.csv",
         "turbines.csv",
+        "vessels.csv",
     ]
     assert counts == [
-        "Content: 1",
+        "Library: 1",
         "IO Boards: 2",
         "Turbines: 1",
         "Task Lists: 1",
+        "Vessels: 1",
         "Fault Codes: 0",
         "Spare Parts: 0",
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_users_export_never_has_passwords(make_cursor, patch_session):
+    cur = patch_session(ts, make_cursor(fetchall=[[{"user_id": 1, "name": "Ann"}]]))
+
+    rows = await ts.db_tables("users")
+
+    assert rows == [{"user_id": 1, "name": "Ann"}]
+    sql = cur.calls[-1][0]
+    assert sql.startswith("SELECT user_id, name, email")
+    assert "password" not in sql and "locked" not in sql and "*" not in sql

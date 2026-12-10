@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from turbine_tech_assist.settings import SETTINGS, SKIPPED_WORDS
+from turbine_tech_assist.store import DATA
 
 
 def is_test_mode() -> bool:
@@ -12,36 +13,36 @@ def is_test_mode() -> bool:
 
 
 def is_owner(user_id: Any) -> bool:
-    chat_id = SETTINGS.owner_id
-    if not chat_id:
+    owner = SETTINGS.owner_id
+    if not owner:
         return False
     try:
-        return int(user_id) == int(chat_id)
+        return int(user_id) == int(owner)
     except (TypeError, ValueError):
         return False
 
 
-def escape_markdown(text: object) -> str:
-    escape_chars = r"_*[`"
-    return re.sub(f"([{re.escape(escape_chars)}])", r"\\\1", str(text))
-
-
 def find_wtg(text: str) -> tuple[str | None, dict[str, Any] | None]:
+    """A turbine (A5, WTA05) or substation (OSS1, SS1, WTOSS1) by its full name, with its
+    details if it's on the list."""
     prefix = SETTINGS.wtg_prefix.upper()
-    match = re.fullmatch(
-        rf"(?:{re.escape(prefix)})?([A-Z])(\d{{1,2}})", text.upper().replace(" ", "")
-    )
-    if not match:
+    typed = text.upper().replace(" ", "")
+    match = re.fullmatch(rf"(?:{re.escape(prefix)})?([A-Z])(\d{{1,2}})", typed)
+    substation = re.fullmatch(rf"(?:{re.escape(prefix)})?O?SS(\d{{1,2}})", typed)
+    if match:
+        info = f"{prefix}{match.group(1)}{int(match.group(2)):02d}"
+    elif substation:
+        info = f"{prefix}OSS{int(substation.group(1))}"
+    else:
         return None, None
-    info = f"{prefix}{match.group(1)}{int(match.group(2)):02d}"
-    return info, SETTINGS.content.WTG_MAP.get(info)
+    return info, DATA.turbines.get(info)
 
 
 def find_task_lists(text: str, limit: int = 10) -> list[int]:
     """Task list numbers closest to a number or name, best first, then in number
     order. Each word counts when it's in a word of the name or close to one, so
     typos still find it."""
-    task_lists = getattr(SETTINGS.content, "TASK_LISTS", None) or {}
+    task_lists = DATA.task_lists
     q = text.strip().lower()
     if q.isdigit():
         return [int(q)] if int(q) in task_lists else []

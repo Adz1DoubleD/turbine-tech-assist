@@ -5,11 +5,11 @@ from typing import Any
 from ..db import attachments_remove, content_update, fault_code_add, part_update
 from ..helpers import is_owner
 from ..notify import send_notification_turbine_tech_assist
-from ..settings import SETTINGS
-from . import local_now
+from ..store import DATA
+from . import actor_name, local_now
 
 
-async def undo_change(bot_data: dict, user: Any, ref: str) -> str:
+async def undo_change(user: Any, ref: str) -> str:
     """Undo the change that ref ("kind:id:index") points to. Only the owner can.
     Returns what happened, starting with ↩️ when it was undone."""
     if not is_owner(user.id):
@@ -20,7 +20,7 @@ async def undo_change(bot_data: dict, user: Any, ref: str) -> str:
     kind, item_id, index = bits[0], bits[1], int(bits[2])
 
     if kind == "file":
-        attachments = (SETTINGS.content_items or {}).get("attachments", [])
+        attachments = DATA.attachments
         added = next((a for a in attachments if str(a.get("id")) == item_id), None)
         if not added or any(
             a["node_id"] == added["node_id"] and a is not added for a in attachments
@@ -32,7 +32,7 @@ async def undo_change(bot_data: dict, user: Any, ref: str) -> str:
         await attachments_remove(added["node_id"])
         attachments[:] = [a for a in attachments if a is not added]
         page: Any = next(
-            (n for n in SETTINGS.content_items["nodes"] if n["id"] == added["node_id"]),
+            (n for n in DATA.content if n["id"] == added["node_id"]),
             {},
         )
         await send_notification_turbine_tech_assist(
@@ -46,25 +46,17 @@ async def undo_change(bot_data: dict, user: Any, ref: str) -> str:
     item: Any
     if kind == "content":
         item = next(
-            (
-                n
-                for n in (SETTINGS.content_items or {}).get("nodes", [])
-                if str(n["id"]) == item_id
-            ),
+            (n for n in DATA.content if str(n["id"]) == item_id),
             None,
         )
     elif kind == "code":
         item = next(
-            (
-                c
-                for c in bot_data.get("codes", {}).values()
-                if str(c.get("id")) == item_id
-            ),
+            (c for c in DATA.codes.values() if str(c.get("id")) == item_id),
             None,
         )
     elif kind == "part":
         item = next(
-            (p for p in bot_data.get("parts", []) if str(p.get("id")) == item_id),
+            (p for p in DATA.parts if str(p.get("id")) == item_id),
             None,
         )
     else:
@@ -77,7 +69,7 @@ async def undo_change(bot_data: dict, user: Any, ref: str) -> str:
     if any((item.get(f) or "") != (new or "") for f, (_, new) in changes.items()):
         return "⚠️ It's been changed again since, so this edit can't be undone."
 
-    editor = f"@{user.username}" if user.username else user.full_name
+    editor = actor_name(user)
     edited_at = local_now().strftime("%Y-%m-%d %H:%M")
     back = {f: [new, old] for f, (old, new) in changes.items()}
 

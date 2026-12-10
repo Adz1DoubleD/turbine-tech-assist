@@ -2,7 +2,22 @@
 
 from aiohttp import web
 
-from . import account, auth, browse, content, login, manage, people, search, transfers
+from . import (
+    account,
+    auth,
+    browse,
+    content,
+    forecast,
+    login,
+    manage,
+    people,
+    search,
+    site_map,
+    tidal,
+    transfers,
+    turbines,
+    vessels,
+)
 from . import app as install
 from .core import HOME
 
@@ -19,11 +34,13 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
     site.router.add_get("/", browse.home)
     site.router.add_get("/manifest.webmanifest", install.manifest)
     site.router.add_get("/sw.js", install.service_worker)
-    for name in install.ICONS:
+    for name in (*install.ICONS, *install.MAP_FILES):
         site.router.add_get(f"/{name}", install.icon)
     site.router.add_get("/login", auth.login)
     site.router.add_post("/login", auth.login)
     site.router.add_post("/logout", auth.logout)
+    site.router.add_post("/tidal/datum", tidal.datum)
+    site.router.add_get("/windfarms.json", site_map.windfarms_file)
     for path, handler in (
         ("/signup", login.signup),
         ("/verify", login.verify),
@@ -40,18 +57,26 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
         ("/feedback", account.feedback),
         ("/settings", account.settings),
         (r"/users/{id:\d+}/{action}", people.person_change),
-        ("/content/new", content.item_new),
-        (r"/content/{id:\d+}/edit", content.item_edit),
-        (r"/content/{id:\d+}/remove", content.item_remove),
+        ("/library/new", content.item_new),
+        (r"/library/{id:\d+}/edit", content.item_edit),
+        (r"/library/{id:\d+}/remove", content.item_remove),
         ("/import", transfers.imports),
         (r"/undo/{ref:[a-z_]+:\d+:\d+}", people.undo),
+        ("/invite", people.invite),
+        ("/vessels", vessels.vessels),
+        ("/tidal", tidal.tidal),
+        (r"/tidal/{wtg}", tidal.tidal_edit),
+        (r"/vessels/{id:\d+}", vessels.vessel_edit),
+        (r"/vessels/{id:\d+}/remove", vessels.vessel_delete),
     ):
         site.router.add_get(path, handler)
         site.router.add_post(path, handler)
     site.router.add_post("/request-access", account.request_access)
+    site.router.add_post("/vessels/clearance", vessels.keel_clearance)
+    site.router.add_get("/add", manage.add_entry)
+    site.router.add_get("/admin", people.admin)
     site.router.add_get("/users", people.users)
     site.router.add_get(r"/users/{id:\d+}", people.person)
-    site.router.add_get("/requests", people.requests)
     site.router.add_get("/export", transfers.exports)
     site.router.add_get("/export/{name}", transfers.export_file)
     site.router.add_post(
@@ -60,13 +85,13 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
     site.router.add_get("/codes", browse.codes)
     site.router.add_get("/codes/{id}", browse.code)
     site.router.add_get("/parts", browse.parts)
-    site.router.add_get("/content/{id}", browse.content_page)
-    site.router.add_get("/wtg", browse.wtg)
+    site.router.add_get("/library/{id}", browse.content_page)
+    site.router.add_get("/wtg", turbines.wtg)
     site.router.add_get("/task-lists", browse.task_lists)
     site.router.add_get("/search", search.search)
     site.router.add_get("/io", browse.io_boards)
     site.router.add_get("/io/{board}", browse.io_board)
-    site.router.add_get("/weather", browse.forecast)
+    site.router.add_get("/weather", forecast.forecast)
     site.router.add_get("/files/{id}", browse.file)
     site.on_response_prepare.append(auth.headers)
 

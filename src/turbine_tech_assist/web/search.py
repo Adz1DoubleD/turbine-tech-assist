@@ -8,7 +8,8 @@ from aiohttp import web
 
 from ..helpers import find_codes, find_parts, find_task_lists
 from ..settings import SETTINGS
-from .core import HOME, bot_data, respond
+from ..store import DATA
+from .core import ADMIN, HOME, respond
 from .pages import PATHS, SVG
 
 
@@ -23,7 +24,7 @@ async def search(request: web.Request) -> web.Response:
         else None
     )
 
-    codes = bot_data().get("codes", {})
+    codes = DATA.codes
     exact = codes.get(text)
     by_number = find_codes(text, codes, limit=10) if text else []
     by_text = [
@@ -40,10 +41,8 @@ async def search(request: web.Request) -> web.Response:
             c["code"]: c for c in ([exact] if exact else []) + by_number + by_text
         }.values()
     )[:10]
-    found_parts = (
-        find_parts(text, bot_data().get("parts", []), limit=10) if text else []
-    )
-    every = getattr(SETTINGS.content, "TASK_LISTS", None) or {}
+    found_parts = find_parts(text, DATA.parts, limit=10) if text else []
+    every = DATA.task_lists
     found_lists = find_task_lists(text) if text else []
     snippets = {}
     for c in found_codes:
@@ -64,7 +63,7 @@ async def search(request: web.Request) -> web.Response:
     groups = [
         (
             "codes",
-            "Fault codes",
+            "Fault Codes",
             [
                 f"<a class='hit' href='{home}codes/{c['id']}'><b>"
                 f"{html.escape(str(c['code']))}</b><span>"
@@ -82,7 +81,7 @@ async def search(request: web.Request) -> web.Response:
         ),
         (
             "parts",
-            "Spare parts",
+            "Spare Parts",
             [
                 f"<a class='hit' href='{home}parts?q={quote(p['part_no'])}'><b>"
                 + (
@@ -129,6 +128,7 @@ async def search(request: web.Request) -> web.Response:
         + (f" · {len(hits)}" if hits else "")
         + "</a>"
         for key, label, hits in [("", "All", []), *groups]
+        if hits or key in ("", only)
     )
     shown = [(k, label, hits) for k, label, hits in groups if only in ("", k) and hits]
     results = (
@@ -137,6 +137,12 @@ async def search(request: web.Request) -> web.Response:
         + (
             f"<div class='card'>Nothing matches <b>{html.escape(text)}</b>.</div>"
             if text and not shown
+            else ""
+        )
+        + (
+            f"<a class='button quiet' href='{home}codes/new?code={quote(text)}'>"
+            f"Add {html.escape(text)} as a new code</a>"
+            if text and not exact and request[ADMIN]
             else ""
         )
         + (
@@ -169,6 +175,8 @@ async def search(request: web.Request) -> web.Response:
         "t=setTimeout(function(){var v=q.value.trim(),u='search?q='+"
         "encodeURIComponent(v),k=++n;fetch(u+'&partial=1',{credentials:'same-origin'})"
         ".then(function(x){return x.ok?x.text():null}).then(function(h){if(h!==null&&"
-        "k===n){r.innerHTML=h;history.replaceState(null,'',u)}}).catch(function(){})},"
+        "k===n){r.innerHTML=h;history.replaceState(null,'',u)}}).catch(function(){"
+        "if(k===n)r.innerHTML=\"<div class='card note'>📵 No signal. Search needs "
+        "signal, but pages you've opened before still work.</div>\"})},"
         "200)})})()</script>",
     )

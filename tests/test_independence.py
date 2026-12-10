@@ -7,7 +7,7 @@ import turbine_tech_assist
 from turbine_tech_assist.settings import SETTINGS, setup
 
 PACKAGE = pathlib.Path(turbine_tech_assist.__file__).parent
-MAIN_BOT_MODULES = {"bot", "config", "services", "media", "main"}
+HOST_MODULES = {"bot", "config", "services", "media", "main"}
 
 
 def outside_imports(path):
@@ -20,7 +20,7 @@ def outside_imports(path):
         else:
             continue
         for name in names:
-            if name.split(".")[0] in MAIN_BOT_MODULES:
+            if name.split(".")[0] in HOST_MODULES:
                 yield f"{path.relative_to(PACKAGE.parent)}:{node.lineno} imports {name}"
 
 
@@ -33,7 +33,7 @@ def test_turbine_tech_assist_imports_nothing_from_the_main_bot():
 def test_setup_rejects_unknown_settings():
     with pytest.raises(TypeError, match="not_a_setting"):
         setup(not_a_setting=1)
-    for internal in ("content", "content_items", "notify_settings"):
+    for internal in ("content", "owner_id"):
         with pytest.raises(TypeError):
             setup(**{internal: 1})
 
@@ -44,12 +44,6 @@ def test_setup_applies_known_settings(monkeypatch):
     setup(timezone="Europe/Paris")
 
     assert SETTINGS.timezone == "Europe/Paris"
-
-
-def home_callbacks(block):
-    return [
-        b.callback_data for row in block["reply_markup"].inline_keyboard for b in row
-    ]
 
 
 def test_public_functions_are_documented_and_typed():

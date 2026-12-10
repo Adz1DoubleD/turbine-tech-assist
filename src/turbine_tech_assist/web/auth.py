@@ -15,9 +15,10 @@ from aiohttp import web
 
 from ..actions.accounts import check_password
 from ..actions.users import register
-from ..db import account_failed, account_get, account_update
+from ..db import account_failed, account_get, account_update, user_seen
 from ..helpers import is_owner
 from ..settings import SETTINGS
+from ..store import DATA
 from .core import (
     ACTOR,
     ADMIN,
@@ -28,11 +29,13 @@ from .core import (
     SESSION_DAYS,
     TOKEN,
     USER,
-    bot_data,
     form,
     respond,
     signature,
 )
+
+SEEN: dict[int, float] = {}
+SEEN_EVERY = 3600
 
 
 @web.middleware
@@ -60,13 +63,10 @@ async def signed_in(
 
         uid = int(session[0])
         username, full_name = json.loads(base64.urlsafe_b64decode(session[2]))
-        data = bot_data()
         request[USER] = uid
         request[ACTOR] = SimpleNamespace(id=uid, username=username, full_name=full_name)
         request[OWNER] = is_owner(uid)
-        request[ADMIN] = request[OWNER] or uid in data.get(
-            "turbine_tech_assist_admins", {}
-        )
+        request[ADMIN] = request[OWNER] or uid in DATA.admins
         request[TOKEN] = signature(f"form:{uid}:{session[1]}")
 
         if request.method == "POST":
@@ -78,23 +78,24 @@ async def signed_in(
                     text="This form has expired. Go back and try again."
                 )
 
-        if not (
-            request[ADMIN] or uid in data.get("turbine_tech_assist_approved", set())
-        ):
+        if not (request[ADMIN] or uid in DATA.approved):
             asking = request.app[HOME] + "request-access"
             if request.method == "POST" and request.path == asking:
                 return await handler(request)
             return respond(
                 request,
-                "Not approved yet",
-                "<h1>Not approved yet</h1><div class='card'>"
-                "<p>You're logged in, but you haven't been given access yet. Ask the "
-                "owner for it, then come back here once you're approved.</p>"
-                + form(request, asking, "", "🙋 Request Access")
+                "No access",
+                "<h1>No access</h1><div class='card'>"
+                "<p>You're logged in, but you don't have access at the moment. Ask "
+                "the owner for it, then come back here once it's given.</p>"
+                + form(request, asking, "", "Request Access")
                 + "</div>",
                 403,
             )
 
+        if time.time() - SEEN.get(uid, 0) > SEEN_EVERY:
+            SEEN[uid] = time.time()
+            await user_seen(uid)
         return await handler(request)
     except web.HTTPException:
         raise

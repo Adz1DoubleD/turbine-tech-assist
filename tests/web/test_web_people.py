@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock
 import pytest
 from web_setup import APPROVED, form_token, signed_in
 
-import turbine_tech_assist
 from turbine_tech_assist.actions import deletes
 from turbine_tech_assist.actions import users as user_actions
 from turbine_tech_assist.web import people
@@ -14,16 +13,16 @@ OWNER = 9999
 ADMIN = 4444
 NEWBIE = 5555
 PEOPLE = [
-    {"user_id": OWNER, "username": "boss", "last_login": datetime(2026, 11, 1)},
-    {"user_id": ADMIN, "username": "ann", "last_login": None},
-    {"user_id": APPROVED, "username": "Sam Smith", "last_login": None},
-    {"user_id": NEWBIE, "username": "new_bie", "last_login": None},
+    {"user_id": OWNER, "name": "boss", "last_login": datetime(2026, 11, 1)},
+    {"user_id": ADMIN, "name": "ann", "last_login": None},
+    {"user_id": APPROVED, "name": "Sam Smith", "last_login": None},
+    {"user_id": NEWBIE, "name": "new_bie", "last_login": None},
 ]
 
 
 @pytest.fixture
 def db(monkeypatch, site):
-    site["turbine_tech_assist_admins"][ADMIN] = "@ann"
+    site.admins[ADMIN] = "@ann"
     m = SimpleNamespace(calls=[], told=[])
 
     async def users_get():
@@ -43,6 +42,11 @@ def db(monkeypatch, site):
         m.told.append((user_id, text))
 
     monkeypatch.setattr(people, "users_get", users_get)
+
+    async def account_emails():
+        return {OWNER: "boss@example.com", ADMIN: "ann@example.com"}
+
+    monkeypatch.setattr(people, "account_emails", account_emails)
     monkeypatch.setattr(people, "user_get", user_get)
     for name in (
         "admin_add",
@@ -60,7 +64,6 @@ def db(monkeypatch, site):
     monkeypatch.setattr(deletes, "delete_request_remove", AsyncMock())
     monkeypatch.setattr(deletes, "delete_entry", record("delete_entry"))
     monkeypatch.setattr(deletes, "send_notification_turbine_tech_assist", AsyncMock())
-    turbine_tech_assist.application.bot.send_message = AsyncMock()
     return m
 
 
@@ -69,30 +72,56 @@ async def get(client, path, user_id=OWNER):
     return await client.get(f"/turbine-tech-assist/{path}", headers=headers)
 
 
-async def post(client, path, user_id=OWNER):
+async def post(client, path, user_id=OWNER, data=None):
     headers = await signed_in(client, user_id)
     token = await form_token(client, headers)
     return await client.post(
-        f"/turbine-tech-assist/{path}", data={"csrf": token}, headers=headers
+        f"/turbine-tech-assist/{path}",
+        data={"csrf": token, **(data or {})},
+        headers=headers,
     )
 
 
 async def test_admins_see_everyone_with_their_role(client, db):
     text = await (await get(client, "users", ADMIN)).text()
 
-    assert "👥 Users (4)" in text
-    assert "👑 <a href='/turbine-tech-assist/users/9999'>@boss</a>" in text
-    assert "🛡️ <a href='/turbine-tech-assist/users/4444'>@ann</a>" in text
-    assert "✅ <a href='/turbine-tech-assist/users/1111'>Sam Smith</a>" in text
-    assert "🔒 <a href='/turbine-tech-assist/users/5555'>@new_bie</a>" in text
-    assert "01 Nov 2026" in text
+    assert "Users (4)" in text
+    for user_id, name, role in (
+        (9999, "boss", "Owner"),
+        (4444, "ann", "Admin"),
+        (1111, "Sam Smith", "User"),
+        (5555, "new_bie", "No access"),
+    ):
+        assert (
+            f"<a href='/turbine-tech-assist/users/{user_id}'>{name}</a><br>"
+            f"<span class='muted'>{role}</span>"
+        ) in text
+    assert "Approved user" not in text
+    assert "<td>01 Nov" in text
 
 
 async def test_the_user_list_can_be_searched(client, db):
     text = await (await get(client, "users?q=ann")).text()
 
-    assert "@ann" in text
-    assert "@boss" not in text
+    assert "users/4444'>ann</a>" in text
+    assert "users/9999'>boss</a>" not in text
+
+
+async def test_the_user_list_can_be_searched_by_email(client, db):
+    text = await (await get(client, "users?q=ANN@example")).text()
+
+    assert "users/4444'>ann</a>" in text
+    assert "users/9999'>boss</a>" not in text
+    assert "Search by name or email" in text
+
+
+async def test_a_user_shows_their_email_and_not_their_id(client, db):
+    with_login = await (await get(client, f"users/{ADMIN}")).text()
+    without = await (await get(client, f"users/{APPROVED}")).text()
+
+    assert "Email: ann@example.com" in with_login
+    assert f"ID: <code>{ADMIN}</code>" not in with_login and "ID:" not in without
+    assert "No website login" in without
 
 
 async def test_people_who_are_not_admins_cannot_see_users(client, db):
@@ -131,9 +160,10 @@ async def test_the_owner_asks_before_changing_and_then_changes(client, site, db)
     r = await post(client, f"users/{APPROVED}/admin_add")
 
     assert "Make Sam Smith an admin?" in confirm
-    assert "✅ Now an admin." in await r.text()
+    assert ">Yes, make admin</button>" in confirm
+    assert "</svg>Now an admin." in await r.text()
     assert ("admin_add", APPROVED, "Sam Smith") in db.calls
-    assert site["turbine_tech_assist_admins"][APPROVED] == "Sam Smith"
+    assert site.admins[APPROVED] == "Sam Smith"
 
 
 async def test_a_change_that_does_not_fit_the_role_does_nothing(client, db):
@@ -144,8 +174,8 @@ async def test_a_change_that_does_not_fit_the_role_does_nothing(client, db):
 
 
 async def test_the_owner_sees_and_decides_requests(client, site, db):
-    site["pending_access_requests"] = {NEWBIE: "@new_bie"}
-    site["pending_delete_requests"] = {
+    site.requests["access"] = {NEWBIE: "@new_bie"}
+    site.delete_requests = {
         3: {
             "id": 3,
             "kind": "code",
@@ -156,25 +186,107 @@ async def test_the_owner_sees_and_decides_requests(client, site, db):
         }
     }
 
-    home = await (await get(client, "")).text()
-    page = await (await get(client, "requests")).text()
+    home = page = await (await get(client, "admin")).text()
     access = await post(client, f"requests/access/{NEWBIE}/approve")
     delete = await post(client, "requests/delete/3/deny")
 
-    assert "📥 Requests (2)" in home
+    assert "Requests (2)" in home
     assert "<b>@new_bie</b> wants access" in page
     assert "wants to delete the code: E100" in page
-    assert "✅ Gave @new_bie access." in await access.text()
-    assert NEWBIE in site["turbine_tech_assist_approved"]
-    assert "❌ Kept the code: E100" in await delete.text()
-    assert "E100" in site["codes"]
+    assert "</svg>Gave @new_bie access." in await access.text()
+    assert NEWBIE in site.approved
+    assert "</svg>Kept the code: E100" in await delete.text()
+    assert "E100" in site.codes
     assert (ADMIN, "❌ The owner kept the code you asked to delete: E100") in db.told
 
 
 async def test_only_the_owner_sees_requests(client, site, db):
     home = await (await get(client, "", ADMIN)).text()
-    page = await get(client, "requests", ADMIN)
     decide = await post(client, f"requests/access/{NEWBIE}/approve", ADMIN)
 
     assert "/turbine-tech-assist/requests" not in home
-    assert page.status == decide.status == 403
+    assert decide.status == 403
+
+
+async def test_only_the_owner_renames_someone(client, site, db, monkeypatch):
+    renamed = []
+
+    async def user_rename(user_id, name, old=""):
+        renamed.append((user_id, name, old))
+
+    monkeypatch.setattr(people, "user_rename", user_rename)
+    edit = {"by": "ann", "at": "2026-12-01 09:00", "changes": {}}
+    other = {"by": "boss", "at": "2026-12-02 09:00", "changes": {}}
+    monkeypatch.setitem(site.parts[0], "added_by", "ann")
+    monkeypatch.setitem(site.parts[0], "edits", [edit, other])
+    page = await (await get(client, f"users/{ADMIN}")).text()
+    admin_page = await (await get(client, f"users/{APPROVED}", ADMIN)).text()
+    r = await post(client, f"users/{ADMIN}/name", data={"name": "  Ann   Lee "})
+    blank = await post(client, f"users/{ADMIN}/name", data={"name": " "})
+    by_admin = await post(client, f"users/{APPROVED}/name", ADMIN, {"name": "X Y"})
+
+    assert f"action='/turbine-tech-assist/users/{ADMIN}/name'" in page
+    assert "/name'" not in admin_page
+    assert "Name saved: Ann Lee" in await r.text()
+    assert "The name can&#x27;t be blank." in await blank.text()
+    assert by_admin.status == 403
+    assert renamed == [(ADMIN, "Ann Lee", "ann")]
+    assert site.admins[ADMIN] == "Ann Lee"
+    assert site.parts[0]["added_by"] == "Ann Lee"
+    assert [e["by"] for e in site.parts[0]["edits"]] == ["Ann Lee", "boss"]
+
+
+async def test_the_users_page_leaves_inviting_to_the_admin_page(client, db):
+    owner = await (await get(client, "users")).text()
+
+    assert "Invite Someone" not in owner
+
+
+async def test_users_are_listed_by_role_first_then_by_name_on_request(client, db):
+    by_role = await (await get(client, "users")).text()
+    by_name = await (await get(client, "users?sort=name")).text()
+
+    def order(text):
+        names = ("boss", "ann", "Sam Smith", "new_bie")
+        return sorted(names, key=lambda n: text.index(f">{n}</a>"))
+
+    assert order(by_role) == ["boss", "ann", "Sam Smith", "new_bie"]
+    assert order(by_name) == ["ann", "boss", "new_bie", "Sam Smith"]
+    assert "Sort: <b>Role</b>" in by_role
+
+
+async def test_waiting_requests_show_on_admin_with_a_badge_for_the_owner(
+    client, site, db
+):
+    site.requests["admin"] = {APPROVED: "Sam Smith"}
+    site.delete_requests = {
+        3: {
+            "id": 3,
+            "kind": "part",
+            "target": "1",
+            "label": "PN123 - YAW MOTOR",
+            "user_id": ADMIN,
+            "name": "ann",
+        }
+    }
+
+    admin_page = await (await get(client, "admin")).text()
+    home = await (await get(client, "")).text()
+    for_admin = await (await get(client, "", ADMIN)).text()
+
+    assert "<h2>Requests (2)</h2>" in admin_page
+    assert "<b>Sam Smith</b> wants admin rights" in admin_page
+    assert "<b>ann</b> wants to delete the part: PN123 - YAW MOTOR" in admin_page
+    assert f"/requests/admin/{APPROVED}/approve'" in admin_page
+    assert "/requests/delete/3/deny'" in admin_page
+    assert "<span class='badge' aria-label='2 waiting'>2</span>" in home
+    assert "class='badge'" not in for_admin
+
+
+async def test_no_requests_means_no_badge_and_no_requests_heading(client, db):
+    admin_page = await (await get(client, "admin")).text()
+    for_admin = await (await get(client, "admin", ADMIN)).text()
+
+    assert "Requests" not in admin_page and "class='badge'" not in admin_page
+    assert "Invite Someone" in admin_page and "Invite Someone" not in for_admin
+    assert "Import</a>" not in for_admin

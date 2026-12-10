@@ -1,12 +1,11 @@
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
-import turbine_tech_assist
 import turbine_tech_assist.db as db
 from turbine_tech_assist.actions import users as user_actions
 from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.store import DATA
 
 OWNER = 999
 STRANGER = 123
@@ -21,103 +20,83 @@ def owner(monkeypatch):
 def no_db_requests(monkeypatch):
     saved = AsyncMock()
     monkeypatch.setattr(user_actions, "request_add", saved)
-    monkeypatch.setattr(turbine_tech_assist, "application", SimpleNamespace(bot=None))
     monkeypatch.setattr(user_actions, "request_remove", AsyncMock())
     return saved
 
 
-def make_context(approved=()):
-    context = SimpleNamespace(
-        user_data={},
-        bot_data={
-            "is_turbine_tech_assist": True,
-            "turbine_tech_assist_admins": {},
-            "turbine_tech_assist_approved": set(approved),
-        },
-        bot=SimpleNamespace(send_message=AsyncMock()),
-    )
-    if turbine_tech_assist.application is not None:
-        turbine_tech_assist.application.bot = context.bot
-    return context
+def startup_cursor(make_cursor, rows=None):
+    cur = make_cursor()
 
+    async def fetchall():
+        return (rows or {}).get(cur.calls[-1][0], [])
 
-def make_query(data, user_id=STRANGER):
-    query = SimpleNamespace(
-        data=data,
-        from_user=SimpleNamespace(id=user_id, username="someone", full_name="Some One"),
-        answer=AsyncMock(),
-        edit_message_text=AsyncMock(),
-    )
-    return SimpleNamespace(callback_query=query), query
-
-
-def callbacks(markup):
-    return [b.callback_data for row in markup.inline_keyboard for b in row]
+    cur.fetchall = AsyncMock(side_effect=fetchall)
+    return cur
 
 
 @pytest.mark.asyncio
 async def test_startup_loads_approved_users(monkeypatch, make_cursor, patch_session):
-    monkeypatch.setattr(SETTINGS.content, "IO_BOARDS", {})
-    cur = make_cursor(
-        fetchone=[{"t": "codes"}, {"t": "users"}, {"t": "parts"}, {"t": "stock_no"}],
-        fetchall=[[], [], [{"user_id": 5}, {"user_id": 6}], []],
+    monkeypatch.setattr(DATA, "io_boards", {})
+    cur = startup_cursor(
+        make_cursor,
+        {
+            "SELECT user_id FROM users WHERE is_approved = 1 OR is_admin = 1": [
+                {"user_id": 5},
+                {"user_id": 6},
+            ]
+        },
     )
     patch_session(db, cur)
-    app = SimpleNamespace(bot_data={})
+    await db.init_turbine_tech_assist_db()
 
-    await db.init_turbine_tech_assist_db(app)
-
-    sql = [c.args[0] for c in cur.execute.call_args_list]
-    assert "SELECT user_id FROM users WHERE is_approved = 1 OR is_admin = 1" in sql
-    assert not any("ALTER TABLE" in s for s in sql)
-    assert app.bot_data["turbine_tech_assist_approved"] == {5, 6}
+    sql = [c[0] for c in cur.calls]
+    assert not any(s.startswith(("ALTER", "SHOW", "DROP")) for s in sql)
+    assert DATA.approved == {5, 6}
 
 
 @pytest.mark.asyncio
 async def test_startup_loads_saved_requests(monkeypatch, make_cursor, patch_session):
-    monkeypatch.setattr(SETTINGS.content, "IO_BOARDS", {})
-    cur = make_cursor()
-
-    async def fetchone():
-        sql = cur.calls[-1][0]
-        return {"t": sql.split("'")[1]} if sql.startswith("SHOW TABLES") else None
-
-    async def fetchall():
-        if cur.calls[-1][0] == "SELECT user_id, kind, name FROM requests":
-            return [
-                {"user_id": 5, "kind": "access", "name": "@five"},
-                {"user_id": 6, "kind": "admin", "name": None},
-                {"user_id": 7, "kind": "bogus", "name": "@x"},
+    monkeypatch.setattr(DATA, "io_boards", {})
+    cur = startup_cursor(
+        make_cursor,
+        {
+            "SELECT user_id, request, name FROM users WHERE request IS NOT NULL": [
+                {"user_id": 5, "request": "access", "name": "Five"},
+                {"user_id": 6, "request": "admin", "name": None},
+                {"user_id": 7, "request": "bogus", "name": "X"},
             ]
-        return []
-
-    cur.fetchone = AsyncMock(side_effect=fetchone)
-    cur.fetchall = AsyncMock(side_effect=fetchall)
+        },
+    )
     patch_session(db, cur)
-    app = SimpleNamespace(bot_data={})
+    await db.init_turbine_tech_assist_db()
 
-    await db.init_turbine_tech_assist_db(app)
-
-    assert app.bot_data["pending_access_requests"] == {5: "@five"}
-    assert app.bot_data["pending_admin_requests"] == {6: "6"}
-    assert not any("CREATE TABLE requests" in c[0] for c in cur.calls)
+    assert DATA.requests["access"] == {5: "Five"}
+    assert DATA.requests["admin"] == {6: "6"}
 
 
 @pytest.mark.asyncio
-async def test_requests_table_created_when_missing(make_cursor, patch_session):
+async def test_a_new_database_keeps_everyone_in_one_users_table(
+    make_cursor, patch_session
+):
     cur = make_cursor()
     patch_session(db, cur)
 
-    await db.init_turbine_tech_assist_db(SimpleNamespace(bot_data={}))
+    await db.init_turbine_tech_assist_db()
 
-    assert any("CREATE TABLE requests" in c[0] for c in cur.calls)
+    created = " ".join(c[0] for c in cur.calls if "EXISTS users" in c[0])
+    assert "email VARCHAR(255) NOT NULL UNIQUE" in created
+    assert "password_hash" in created and "request VARCHAR(10)" in created
+    assert not any(
+        "CREATE TABLE accounts" in c[0] or "CREATE TABLE requests" in c[0]
+        for c in cur.calls
+    )
 
 
 @pytest.mark.asyncio
 async def test_user_get(make_cursor, patch_session):
     cur = make_cursor(
         fetchone=[
-            {"user_id": "7", "username": "x", "is_admin": 0, "is_approved": 1},
+            {"user_id": "7", "name": "x", "is_admin": 0, "is_approved": 1},
             None,
         ]
     )
@@ -139,8 +118,14 @@ async def test_request_add_and_remove(make_cursor, patch_session):
     await db.request_add(7, "access", "@x")
     assert await db.request_remove(7) is True
 
-    assert cur.calls[0][1] == (7, "access", "@x")
-    assert cur.calls[1] == ("DELETE FROM requests WHERE user_id = %s", (7,))
+    assert cur.calls[0] == (
+        "UPDATE users SET request = %s WHERE user_id = %s",
+        ("access", 7),
+    )
+    assert cur.calls[1] == (
+        "UPDATE users SET request = NULL WHERE user_id = %s AND request IS NOT NULL",
+        (7,),
+    )
 
 
 @pytest.mark.parametrize("rowcount, expected", [(1, True), (0, False)])

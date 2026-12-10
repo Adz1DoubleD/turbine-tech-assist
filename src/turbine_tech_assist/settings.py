@@ -10,7 +10,6 @@ ENV_VARS = {
     "part_no_label": "PART_NO_LABEL",
     "stock_no_label": "STOCK_NO_LABEL",
     "location_label": "LOCATION_LABEL",
-    "owner_id": "OWNER_ID",
     "owner_email": "OWNER_EMAIL",
     "secret_key": "SECRET_KEY",
     "db_url": "DB_URL",
@@ -25,6 +24,7 @@ ENV_VARS = {
     "smtp_password": "SMTP_PASSWORD",
     "smtp_host": "SMTP_HOST",
     "smtp_port": "SMTP_PORT",
+    "smtp_from": "SMTP_FROM",
     "r2_account_id": "R2_ACCOUNT_ID",
     "r2_access_key_id": "R2_ACCESS_KEY_ID",
     "r2_secret_access_key": "R2_SECRET_ACCESS_KEY",
@@ -44,8 +44,6 @@ SETTINGS = SimpleNamespace(
     db_url=None,
     env_prefix="",
     timezone="Europe/London",
-    content=None,
-    content_items=None,
     files_dir=None,
     cefas_buoy=None,
     windquest_api_key=None,
@@ -57,6 +55,7 @@ SETTINGS = SimpleNamespace(
     smtp_password=None,
     smtp_host="smtp.gmail.com",
     smtp_port="587",
+    smtp_from=None,
     r2_account_id=None,
     r2_access_key_id=None,
     r2_secret_access_key=None,
@@ -67,13 +66,13 @@ SETTINGS = SimpleNamespace(
 
 def setup(env_prefix: str = "", **options: Any) -> None:
     unknown = set(options) - set(vars(SETTINGS)) | (
-        set(options) & {"content", "content_items", "env_prefix"}
+        set(options) & {"env_prefix", "owner_id"}
     )
     if unknown:
         raise TypeError(f"Unknown Turbine Tech Assist settings: {sorted(unknown)}")
     SETTINGS.env_prefix = env_prefix
     for name, var in ENV_VARS.items():
-        value = os.environ.get(f"{env_prefix}{var}")
+        value = (os.environ.get(f"{env_prefix}{var}") or "").strip()
         if value:
             setattr(SETTINGS, name, value)
     for name, value in options.items():

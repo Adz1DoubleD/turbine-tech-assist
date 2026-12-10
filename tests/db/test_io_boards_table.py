@@ -1,9 +1,7 @@
-from types import SimpleNamespace
-
 import pytest
 
 import turbine_tech_assist.db as ts
-from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.store import DATA
 
 ROWS = [
     {
@@ -49,15 +47,13 @@ def tables_db(make_cursor, boards=()):
 @pytest.mark.asyncio
 async def test_start_loads_boards_and_pins_in_order(make_cursor, patch_session):
     patch_session(ts, tables_db(make_cursor, ROWS))
-    app = SimpleNamespace(bot_data={})
+    await ts.init_turbine_tech_assist_db()
 
-    await ts.init_turbine_tech_assist_db(app)
-
-    assert SETTINGS.content.IO_BOARDS == {
+    assert DATA.io_boards == {
         "io1": {"name": "IO Board 1", "can": "Node 1"},
         "io2": {"name": "IO Board 2", "can": ""},
     }
-    assert app.bot_data["io_boards"] == {
+    assert DATA.io_pins == {
         "io1": [
             {"section": "Inputs", "pin": "X1", "description": "First"},
             {"section": None, "pin": "X2", "description": "Second"},
@@ -69,12 +65,10 @@ async def test_start_loads_boards_and_pins_in_order(make_cursor, patch_session):
 @pytest.mark.asyncio
 async def test_no_rows_means_no_boards(make_cursor, patch_session):
     patch_session(ts, tables_db(make_cursor))
-    app = SimpleNamespace(bot_data={})
+    await ts.init_turbine_tech_assist_db()
 
-    await ts.init_turbine_tech_assist_db(app)
-
-    assert SETTINGS.content.IO_BOARDS == {}
-    assert app.bot_data["io_boards"] == {}
+    assert DATA.io_boards == {}
+    assert DATA.io_pins == {}
 
 
 @pytest.mark.asyncio
@@ -96,7 +90,7 @@ async def test_io_boards_replace_numbers_pins_per_board(make_cursor, patch_sessi
 
 @pytest.mark.asyncio
 async def test_export_reads_the_table(make_cursor, patch_session):
-    cur = patch_session(ts, make_cursor(fetchall=[[{"n": "io_boards"}], [{"id": 1}]]))
+    cur = patch_session(ts, make_cursor(fetchall=[[{"id": 1}]]))
 
     assert await ts.db_tables("io_boards") == [{"id": 1}]
     assert "SELECT * FROM `io_boards`" in [c[0] for c in cur.calls]

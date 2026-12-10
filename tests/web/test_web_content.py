@@ -7,6 +7,7 @@ from web_setup import APPROVED, form_token, signed_in
 
 from turbine_tech_assist.actions import content as content_actions
 from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.store import DATA
 
 OWNER = 9999
 ADMIN = 4444
@@ -14,7 +15,7 @@ ADMIN = 4444
 
 @pytest.fixture
 def db(monkeypatch, site):
-    site["turbine_tech_assist_admins"][ADMIN] = "admin"
+    site.admins[ADMIN] = "admin"
     m = SimpleNamespace(
         added=[], updated=[], deleted=[], attached=[], notes=[], stored=[]
     )
@@ -39,14 +40,14 @@ def db(monkeypatch, site):
         m.deleted.append(node_id)
         return True
 
-    async def attachment_add(node_id, kind, file_id, unique_id, path, user_id):
-        m.attached.append((node_id, kind, file_id, path))
+    async def attachment_add(node_id, kind, path, user_id):
+        m.attached.append((node_id, kind, path))
         return {
             "id": 70,
             "node_id": node_id,
             "type": kind,
             "path": path,
-            "status": "pending",
+            "status": "saved",
         }
 
     async def notify(*args, **kwargs):
@@ -58,7 +59,6 @@ def db(monkeypatch, site):
 
     monkeypatch.setattr(SETTINGS, "r2_bucket", "files")
     monkeypatch.setattr(content_actions, "r2", r2)
-    monkeypatch.setattr(content_actions, "attachment_status", AsyncMock())
     monkeypatch.setattr(content_actions, "content_add", node_add)
     monkeypatch.setattr(content_actions, "content_update", node_update)
     monkeypatch.setattr(content_actions, "content_delete", node_delete)
@@ -91,20 +91,49 @@ async def post(client, path, data, user_id=OWNER):
 async def test_adding_a_page_inside_a_folder(client, db):
     r = await post(
         client,
-        "content/new?parent=1",
+        "library/new?parent=1",
         {"kind": "page", "title": "Filters", "body": "*Swap* them"},
     )
 
     text = await r.text()
-    assert r.url.path == "/turbine-tech-assist/content/50"
-    assert "✅ Added · Gearbox › Filters" in text
+    assert r.url.path == "/turbine-tech-assist/library/50"
+    assert "</svg>Added · Gearbox › Filters" in text
     assert "<b>Swap</b> them" in text
     assert db.notes[0][0][1:] == ("content_added", "Gearbox › Filters")
 
 
+async def test_titled_lists_show_as_headings_and_bullets(client, db):
+    r = await post(
+        client,
+        "library/new?parent=1",
+        {
+            "kind": "page",
+            "title": "Limits",
+            "body": "Read first.\n\n*Yaw*\n*Rotor Lock*\n├ Mean ≤ 18 m/s\n"
+            "└ Peak ≤ 25 m/s\n\nCodes:\nA - Alert\n-0.5",
+        },
+    )
+
+    text = await r.text()
+    assert db.added[0]["body"] == (
+        "Read first.\n\n*Yaw*\n\n*Rotor Lock*\n- Mean ≤ 18 m/s\n- Peak ≤ 25 m/s"
+        "\n\n*Codes*\n- A - Alert\n- -0.5"
+    )
+    assert "<section><div class='text'>Read first.</div></section>" in text
+    assert "<section><h2><b>Yaw</b></h2></section>" in text
+    assert (
+        "<section><h3><b>Rotor Lock</b></h3><ul><li>Mean ≤ 18 m/s</li>"
+        "<li>Peak ≤ 25 m/s</li></ul></section>"
+    ) in text
+    assert (
+        "<section><h3><b>Codes</b></h3><ul><li>A - Alert</li><li>-0.5</li></ul>"
+        "</section>"
+    ) in text
+
+
 async def test_a_title_already_there_is_refused(client, db):
     r = await post(
-        client, "content/new?parent=1", {"kind": "page", "title": "oil change"}
+        client, "library/new?parent=1", {"kind": "page", "title": "oil change"}
     )
 
     assert "already there" in await r.text()
@@ -114,7 +143,7 @@ async def test_a_title_already_there_is_refused(client, db):
 async def test_a_page_can_be_added_with_a_pdf(client, db):
     r = await post(
         client,
-        "content/new?parent=0",
+        "library/new?parent=0",
         {
             "kind": "page",
             "title": "Manual",
@@ -122,16 +151,16 @@ async def test_a_page_can_be_added_with_a_pdf(client, db):
         },
     )
 
-    assert "✅ Added · Manual" in await r.text()
+    assert "</svg>Added · Manual" in await r.text()
     assert db.stored == [("PUT", "pdf/manual.pdf", b"%PDF-1", "application/pdf")]
-    assert db.attached == [(50, "document", "", "pdf/manual.pdf")]
-    assert SETTINGS.content_items["attachments"][-1]["status"] == "saved"
+    assert db.attached == [(50, "document", "pdf/manual.pdf")]
+    assert DATA.attachments[-1]["status"] == "saved"
 
 
 async def test_only_pdfs_and_photos_can_be_uploaded(client, db):
     r = await post(
         client,
-        "content/new?parent=0",
+        "library/new?parent=0",
         {"kind": "page", "title": "Notes", "file": ("a.txt", b"hi", "text/plain")},
     )
 
@@ -141,7 +170,7 @@ async def test_only_pdfs_and_photos_can_be_uploaded(client, db):
 
 async def test_editing_a_page_saves_title_and_text(client, site, db):
     r = await post(
-        client, "content/2/edit", {"title": "Oil swap", "body": "New text"}, ADMIN
+        client, "library/2/edit", {"title": "Oil swap", "body": "New text"}, ADMIN
     )
 
     assert "✅ Saved · Gearbox › Oil swap" in await r.text()
@@ -152,19 +181,19 @@ async def test_editing_a_page_saves_title_and_text(client, site, db):
 async def test_only_the_owner_can_replace_a_file(client, db):
     admin = await (
         await client.get(
-            "/turbine-tech-assist/content/2/edit",
+            "/turbine-tech-assist/library/2/edit",
             headers=await signed_in(client, ADMIN),
         )
     ).text()
     owner = await (
         await client.get(
-            "/turbine-tech-assist/content/2/edit",
+            "/turbine-tech-assist/library/2/edit",
             headers=await signed_in(client, OWNER),
         )
     ).text()
     r = await post(
         client,
-        "content/2/edit",
+        "library/2/edit",
         {
             "title": "Oil change",
             "body": "",
@@ -182,34 +211,40 @@ async def test_only_the_owner_can_replace_a_file(client, db):
 async def test_the_owner_removes_a_file(client, site, db):
     r = await post(
         client,
-        "content/2/edit",
+        "library/2/edit",
         {"title": "Oil change", "body": "", "remove_file": "1"},
     )
 
     assert "✅ File removed · Gearbox › Oil change" in await r.text()
-    assert all(a["node_id"] != 2 for a in SETTINGS.content_items["attachments"])
+    assert all(a["node_id"] != 2 for a in DATA.attachments)
 
 
 async def test_a_folder_with_pages_in_it_is_not_deleted(client, db):
-    r = await post(client, "content/1/remove", {})
+    r = await post(client, "library/1/remove", {})
 
     assert "has pages in it" in await r.text()
     assert db.deleted == []
 
 
 async def test_the_owner_deletes_a_page_and_goes_back_up(client, db):
-    r = await post(client, "content/2/remove", {})
+    r = await post(client, "library/2/remove", {})
 
-    assert r.url.path == "/turbine-tech-assist/content/1"
-    assert "✅ Deleted · Gearbox › Oil change" in await r.text()
+    assert r.url.path == "/turbine-tech-assist/library/1"
+    assert "</svg>Deleted · Gearbox › Oil change" in await r.text()
     assert db.deleted == [2]
 
 
 @pytest.mark.parametrize(
-    "path", ["content/new?parent=1", "content/2/edit", "content/2/remove"]
+    "path", ["library/new?parent=1", "library/2/edit", "library/2/remove"]
 )
 async def test_people_who_are_not_admins_are_turned_away(client, db, path):
     r = await post(client, path, {"title": "X"}, APPROVED)
 
     assert r.status == 403
     assert db.added == db.updated == db.deleted == []
+
+
+def test_a_title_can_use_any_characters():
+    from turbine_tech_assist.actions.content import title_problem
+
+    assert title_problem(None, "Pitch_motor [A] *new*") is None

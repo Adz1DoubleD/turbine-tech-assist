@@ -6,97 +6,90 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 from web_setup import APPROVED, TOKEN
 
-import turbine_tech_assist
 import turbine_tech_assist.web.account as web_account
 import turbine_tech_assist.web.auth as web_auth
 import turbine_tech_assist.web.browse as web_browse
 import turbine_tech_assist.web.login as web_login
-from turbine_tech_assist import add_web_routes
+import turbine_tech_assist.web.people as web_people
+from turbine_tech_assist import add_web_routes, windfarms
 from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.store import DATA
 
 
 @pytest.fixture
 def site(monkeypatch, tmp_path):
     monkeypatch.setattr(web_auth, "register", AsyncMock())
+    monkeypatch.setattr(web_auth, "user_seen", AsyncMock())
+    monkeypatch.setattr(web_auth, "SEEN", {})
     monkeypatch.setattr(web_browse, "get_neighbours", AsyncMock(return_value=(4, 6)))
+    monkeypatch.setattr(windfarms, "get_windfarms", lambda: [])
+    monkeypatch.setattr(
+        web_people, "users_get", AsyncMock(return_value=[{"user_id": APPROVED}])
+    )
     (tmp_path / "images").mkdir()
     (tmp_path / "images" / "pump.jpg").write_bytes(b"jpeg-bytes")
     (tmp_path / "secret.txt").write_text("not for the web")
-    data = {
-        "codes": {
-            "E100": {
-                "id": 5,
-                "code": "E100",
-                "advice": "Reset <the> pump",
-                "parts": "Seal kit",
-            },
-            "E101": {"id": 6, "code": "E101", "advice": "", "parts": ""},
+    DATA.codes = {
+        "E100": {
+            "id": 5,
+            "code": "E100",
+            "advice": "Reset <the> pump",
+            "parts": "Seal kit",
         },
-        "parts": [
-            {
-                "id": 1,
-                "part_no": "PN123",
-                "stock_no": "998877",
-                "location": "B016",
-                "description": "YAW MOTOR",
-            }
-        ],
-        "turbine_tech_assist_admins": {},
-        "turbine_tech_assist_approved": {APPROVED},
-        "io_boards": {
-            "io1": [
-                {"pin": "X1.1", "description": "24V <supply>", "section": "Power"},
-                {"pin": "X2.1", "description": "nan", "section": "Signals"},
-            ]
-        },
+        "E101": {"id": 6, "code": "E101", "advice": "", "parts": ""},
     }
-    monkeypatch.setattr(
-        turbine_tech_assist,
-        "application",
-        SimpleNamespace(bot_data=data, bot=SimpleNamespace(username="ts_bot")),
-    )
+    DATA.parts = [
+        {
+            "id": 1,
+            "part_no": "PN123",
+            "stock_no": "998877",
+            "location": "B016",
+            "description": "YAW MOTOR",
+        }
+    ]
+    DATA.approved = {APPROVED}
+    DATA.io_pins = {
+        "io1": [
+            {"pin": "X1.1", "description": "24V <supply>", "section": "Power"},
+            {"pin": "X2.1", "description": "nan", "section": "Signals"},
+        ]
+    }
+    DATA.content = [
+        {
+            "id": 1,
+            "parent_id": None,
+            "type": "folder",
+            "title": "Gearbox",
+            "body": None,
+            "sort_order": 0,
+        },
+        {
+            "id": 2,
+            "parent_id": 1,
+            "type": "page",
+            "title": "Oil change",
+            "body": "Use *new* oil, see [manual](https://example.com/m)",
+            "sort_order": 0,
+        },
+        {
+            "id": 3,
+            "parent_id": None,
+            "type": "page",
+            "title": "Lost",
+            "body": "",
+            "sort_order": -1,
+        },
+    ]
+    DATA.attachments = [
+        {"id": 10, "node_id": 2, "type": "photo", "path": "images/pump.jpg"},
+        {"id": 11, "node_id": 3, "type": "document", "path": "pdf/gone.pdf"},
+        {"id": 12, "node_id": 3, "type": "document", "path": "../secret.txt"},
+    ]
     monkeypatch.setattr(SETTINGS, "secret_key", TOKEN)
     monkeypatch.setattr(SETTINGS, "owner_id", "9999")
     monkeypatch.setattr(SETTINGS, "name", "Turbine Tech Assist")
     monkeypatch.setattr(SETTINGS, "files_dir", tmp_path)
-    monkeypatch.setattr(
-        SETTINGS,
-        "content_items",
-        {
-            "nodes": [
-                {
-                    "id": 1,
-                    "parent_id": None,
-                    "type": "folder",
-                    "title": "Gearbox",
-                    "body": None,
-                    "sort_order": 0,
-                },
-                {
-                    "id": 2,
-                    "parent_id": 1,
-                    "type": "page",
-                    "title": "Oil change",
-                    "body": "Use *new* oil, see [manual](https://example.com/m)",
-                    "sort_order": 0,
-                },
-                {
-                    "id": 3,
-                    "parent_id": None,
-                    "type": "page",
-                    "title": "Lost",
-                    "body": "",
-                    "sort_order": -1,
-                },
-            ],
-            "attachments": [
-                {"id": 10, "node_id": 2, "type": "photo", "path": "images/pump.jpg"},
-                {"id": 11, "node_id": 3, "type": "document", "path": "pdf/gone.pdf"},
-                {"id": 12, "node_id": 3, "type": "document", "path": "../secret.txt"},
-            ],
-        },
-    )
-    return data
+    return DATA
 
 
 @pytest.fixture(autouse=True)
@@ -143,18 +136,13 @@ def accounts(monkeypatch):
         mail.append((to, subject, text))
         return True
 
-    muted: dict[int, set[str]] = {}
+    choices: dict[int, set[str]] = {}
 
-    async def email_muted():
-        return muted
+    async def email_choices():
+        return {k: set(v) for k, v in choices.items()}
 
-    async def email_mute_toggle(user_id, kind):
-        kinds = muted.setdefault(user_id, set())
-        if kind in kinds:
-            kinds.discard(kind)
-            return True
-        kinds.add(kind)
-        return False
+    async def email_choices_save(user_id, kinds):
+        choices[user_id] = set(kinds)
 
     for module in (web_auth, web_account, web_login):
         for name, fake in (
@@ -162,16 +150,14 @@ def accounts(monkeypatch):
             ("account_add", account_add),
             ("account_update", account_update),
             ("account_failed", account_failed),
-            ("email_muted", email_muted),
-            ("email_mute_toggle", email_mute_toggle),
+            ("email_choices", email_choices),
+            ("email_choices_save", email_choices_save),
         ):
             if hasattr(module, name):
                 monkeypatch.setattr(module, name, fake)
 
-    async def grant_access(bot_data, user_id):
-        turbine_tech_assist.application.bot_data.setdefault(
-            "turbine_tech_assist_approved", set()
-        ).add(user_id)
+    async def grant_access(user_id):
+        DATA.approved.add(user_id)
 
     async def register(user):
         return None
@@ -180,7 +166,11 @@ def accounts(monkeypatch):
     monkeypatch.setattr(web_login, "register", register)
     monkeypatch.setattr(web_login, "send_email", send_email)
     monkeypatch.setattr(web_login, "SENT", {})
-    return SimpleNamespace(store=store, mail=mail, muted=muted)
+    return SimpleNamespace(
+        store=store,
+        mail=mail,
+        choices=choices,
+    )
 
 
 @pytest.fixture

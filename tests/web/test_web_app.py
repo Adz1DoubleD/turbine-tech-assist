@@ -1,5 +1,9 @@
 import json
+import re
+import shutil
+import subprocess
 
+import pytest
 from web_setup import signed_in
 
 HOME = "/turbine-tech-assist/"
@@ -26,13 +30,26 @@ async def test_the_icons_are_real_pngs_and_open_to_everyone(client):
         assert (await r.read()).startswith(b"\x89PNG\r\n\x1a\n")
 
 
-async def test_the_service_worker_shows_an_offline_page(client):
+async def test_the_service_worker_keeps_opened_pages_for_when_there_is_no_signal(
+    client,
+):
     r = await client.get(f"{HOME}sw.js")
 
     assert r.headers["Content-Type"].startswith("text/javascript")
     text = await r.text()
-    assert "e.request.mode==='navigate'" in text
+    assert "r.mode==='navigate'" in text and "/files/" in text
+    assert "caches.match(r)" in text and "setTimeout(ok,4000)" in text
+    assert "<body data-saved>" in text
+    assert "caches.delete(C)" in text
     assert "You're offline" in text
+
+
+async def test_pages_have_a_no_signal_bar_and_hold_forms_without_signal(client):
+    text = await (await client.get(f"{HOME}login")).text()
+
+    assert "<div id='offline' class='offline' hidden></div>" in text
+    assert "No signal. Showing a saved copy." in text
+    assert "addEventListener('submit'" in text and "wasn’t sent" in text
 
 
 async def test_every_page_links_the_manifest_and_iphone_icon(client):
@@ -40,14 +57,40 @@ async def test_every_page_links_the_manifest_and_iphone_icon(client):
 
     assert f"<link rel='manifest' href='{HOME}manifest.webmanifest'>" in text
     assert f"<link rel='apple-touch-icon' href='{HOME}apple-touch-icon.png'>" in text
+    assert f"<link rel='icon' type='image/png' href='{HOME}icon-192.png'>" in text
+    assert "🛠" not in text
     assert "<meta name='apple-mobile-web-app-capable' content='yes'>" in text
     assert f"register('{HOME}sw.js')" in text
 
 
-async def test_settings_explain_how_to_add_it_to_the_home_screen(client):
+async def test_every_page_has_an_install_button_hidden_until_it_can_be_used(client):
+    text = await (await client.get(f"{HOME}login")).text()
+
+    assert "<button id='install' class='pill' type='button' hidden>" in text
+    assert "beforeinstallprompt" in text and "display-mode: standalone" in text
+    assert "Add to Home Screen" in text
+
+
+async def test_settings_no_longer_has_the_home_screen_card(client):
     text = await (
         await client.get(f"{HOME}settings", headers=await signed_in(client))
     ).text()
 
-    assert "Add to your home screen" in text
-    assert "Add to Home Screen" in text and "Install app" in text
+    assert "Add to your home screen" not in text
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
+async def test_every_script_on_the_page_and_the_service_worker_is_valid(
+    client, tmp_path
+):
+    text = await (
+        await client.get(f"{HOME}search", headers=await signed_in(client))
+    ).text()
+    scripts = re.findall(r"<script>(.*?)</script>", text, re.S)
+    scripts.append(await (await client.get(f"{HOME}sw.js")).text())
+
+    for number, script in enumerate(scripts):
+        path = tmp_path / f"{number}.js"
+        path.write_text(script, encoding="utf-8")
+        check = subprocess.run(["node", "--check", str(path)], capture_output=True)
+        assert check.returncode == 0, check.stderr.decode()

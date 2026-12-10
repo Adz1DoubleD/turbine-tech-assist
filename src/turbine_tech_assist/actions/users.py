@@ -14,37 +14,34 @@ from ..db import (
     user_approve,
     user_revoke,
 )
-from ..helpers import escape_markdown, is_owner
+from ..helpers import is_owner
 from ..mail import email_alert
 from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
+from ..store import DATA
 from . import actor_name
 
 MAX_FEEDBACK = 1000
-REQUESTS = {
-    "access": ("🔑", "Access", "pending_access_requests"),
-    "admin": ("🙋", "Admin", "pending_admin_requests"),
-}
-ROLE_BADGES = {"owner": "👑", "admin": "🛡️", "approved": "✅", "locked": "🔒"}
+REQUESTS = {"access": "Access", "admin": "Admin"}
 ROLE_LABELS = {
     "owner": "Owner",
     "admin": "Admin",
-    "approved": "Approved user",
+    "approved": "User",
     "locked": "No access",
 }
 ROLE_CHANGES = {
-    "access_add": ("✅ Give access", "Give {name} access?"),
+    "access_add": ("Give access", "Give {name} access?"),
     "admin_add": (
-        "🛡️ Make admin",
+        "Make admin",
         "Make {name} an admin? They'll be able to add, edit and delete "
         "codes and parts.",
     ),
     "admin_remove": (
-        "⬇️ Remove admin",
+        "Remove admin",
         "Remove {name}'s admin rights? They keep normal access.",
     ),
     "access_remove": (
-        "🚫 Remove access",
+        "Remove access",
         "Remove {name}'s access? They'll be locked out.",
     ),
 }
@@ -57,29 +54,26 @@ DECISIONS = {
 
 
 def display_name(user: dict[str, Any]) -> str:
-    """A saved user's name: @username for a one-word username, else the name."""
-    name = user["username"]
-    if name and " " not in name:
-        name = f"@{name}"
-    return name
+    """A saved user's name."""
+    return str(user["name"] or "")
 
 
-def pending_requests(bot_data: dict) -> list[tuple[int, str, str]]:
+def pending_requests() -> list[tuple[int, str, str]]:
     """Waiting access and admin requests as (user id, name, "access" or "admin")."""
     return [
         (uid, name, kind)
         for kind in ("access", "admin")
-        for uid, name in bot_data.get(f"pending_{kind}_requests", {}).items()
+        for uid, name in DATA.requests[kind].items()
     ]
 
 
-def user_role(bot_data: dict, user_id: int) -> str:
+def user_role(user_id: int) -> str:
     """The person's role: owner, admin, approved or locked."""
     if is_owner(user_id):
         return "owner"
-    if user_id in bot_data.get("turbine_tech_assist_admins", {}):
+    if user_id in DATA.admins:
         return "admin"
-    if user_id in bot_data.get("turbine_tech_assist_approved", set()):
+    if user_id in DATA.approved:
         return "approved"
     return "locked"
 
@@ -93,9 +87,14 @@ def role_changes(role: str) -> list[str]:
     }.get(role, [])
 
 
-def contributions(bot_data: dict) -> tuple[Counter, Counter]:
-    """How many codes and parts each person added, and how many edits they made."""
-    items = [*bot_data.get("codes", {}).values(), *bot_data.get("parts", [])]
+def contributions() -> tuple[Counter, Counter]:
+    """How many codes and parts each person added, and how many edits they made to
+    codes, parts and content."""
+    items = [
+        *DATA.codes.values(),
+        *DATA.parts,
+        *DATA.content,
+    ]
     added = Counter(i["added_by"] for i in items if i.get("added_by"))
     edited = Counter(e["by"] for i in items for e in (i.get("edits") or []))
     return added, edited
@@ -106,97 +105,95 @@ async def tell_user(user_id: int, text: str) -> None:
     await email_alert(text, user_id=user_id)
 
 
-def _clear_request(bot_data: dict, user_id: int) -> None:
+def _clear_request(user_id: int) -> None:
     for kind in ("access", "admin"):
-        bot_data.get(f"pending_{kind}_requests", {}).pop(user_id, None)
+        DATA.requests[kind].pop(user_id, None)
 
 
-async def grant_access(bot_data: dict, user_id: int) -> None:
+async def grant_access(user_id: int) -> None:
     """Let someone in and welcome them."""
     await user_approve(user_id)
-    bot_data.setdefault("turbine_tech_assist_approved", set()).add(user_id)
-    _clear_request(bot_data, user_id)
+    DATA.approved.add(user_id)
+    _clear_request(user_id)
     await request_remove(user_id)
     await tell_user(
         user_id,
-        f"✅ *You're in!* You now have access to {escape_markdown(SETTINGS.name)}.\n\n"
+        f"✅ You're in! You now have access to {SETTINGS.name}.\n\n"
         "• Search fault codes, spare parts and Task Lists\n"
-        "• Browse the content for guides, photos and PDFs\n"
-        "• Use 💬 Feedback if something's missing or wrong",
+        "• Browse the Library for guides, photos and PDFs\n"
+        "• Use Feedback on the home page if something's missing or wrong",
     )
 
 
-async def grant_admin(bot_data: dict, user_id: int, name: str) -> None:
+async def grant_admin(user_id: int, name: str) -> None:
     """Make someone an admin and tell them what they can now do."""
-    await admin_add(user_id, name.lstrip("@"))
-    bot_data.setdefault("turbine_tech_assist_admins", {})[user_id] = name
-    _clear_request(bot_data, user_id)
+    await admin_add(user_id, name)
+    DATA.admins[user_id] = name
+    _clear_request(user_id)
     await request_remove(user_id)
     await tell_user(
         user_id,
-        f"🛡️ *You're now an admin* of {escape_markdown(SETTINGS.name)}.\n\n"
-        "You can add and edit fault codes, spare parts and content pages, including "
+        f"🛡️ You're now an admin of {SETTINGS.name}.\n\n"
+        "You can add and edit fault codes, spare parts and Library pages, including "
         "photos and PDFs. Changes go live straight away. Deletes need the "
         "owner's OK first.",
     )
 
 
-async def remove_admin(bot_data: dict, user_id: int) -> None:
+async def remove_admin(user_id: int) -> None:
     """Take away someone's admin rights; they keep normal access."""
     removed = await admin_remove(user_id)
     await user_approve(user_id)
-    bot_data.get("turbine_tech_assist_admins", {}).pop(user_id, None)
-    bot_data.setdefault("turbine_tech_assist_approved", set()).add(user_id)
+    DATA.admins.pop(user_id, None)
+    DATA.approved.add(user_id)
     if removed:
         await send_notification_turbine_tech_assist(
             action="admin_revoked", target_id=user_id
         )
 
 
-async def remove_access(bot_data: dict, user_id: int) -> None:
+async def remove_access(user_id: int) -> None:
     """Lock someone out, admin rights included."""
     await admin_remove(user_id)
     removed = await user_revoke(user_id)
-    bot_data.get("turbine_tech_assist_admins", {}).pop(user_id, None)
-    bot_data.get("turbine_tech_assist_approved", set()).discard(user_id)
+    DATA.admins.pop(user_id, None)
+    DATA.approved.discard(user_id)
     if removed:
         await send_notification_turbine_tech_assist(
             action="access_revoked", target_id=user_id
         )
 
 
-async def change_role(bot_data: dict, action: str, user_id: int, name: str) -> str:
+async def change_role(action: str, user_id: int, name: str) -> str:
     """Make one of the ROLE_CHANGES to someone. Returns what to tell the owner."""
-    if action not in role_changes(user_role(bot_data, user_id)):
+    if action not in role_changes(user_role(user_id)):
         return "ℹ️ Nothing to change."
     if action == "access_add":
-        await grant_access(bot_data, user_id)
+        await grant_access(user_id)
         return "✅ Access given."
     if action == "admin_add":
-        await grant_admin(bot_data, user_id, name)
+        await grant_admin(user_id, name)
         return "✅ Now an admin."
     if action == "admin_remove":
-        await remove_admin(bot_data, user_id)
+        await remove_admin(user_id)
         return "✅ Admin rights removed."
-    await remove_access(bot_data, user_id)
+    await remove_access(user_id)
     return "✅ Access removed."
 
 
-async def decide_request(
-    bot_data: dict, kind: str, approve: bool, user_id: int
-) -> tuple[str, str]:
+async def decide_request(kind: str, approve: bool, user_id: int) -> tuple[str, str]:
     """Approve or deny an access or admin request. Returns the message, with a
     {name} placeholder, and the person's name, so each screen can format it."""
-    name = bot_data.get(f"pending_{kind}_requests", {}).get(user_id)
+    name = DATA.requests[kind].get(user_id)
     if not approve:
-        bot_data.get(f"pending_{kind}_requests", {}).pop(user_id, None)
+        DATA.requests[kind].pop(user_id, None)
         await request_remove(user_id)
         what = "admin request" if kind == "admin" else "access request"
         await tell_user(user_id, f"❌ Your {SETTINGS.name} {what} was declined.")
     elif kind == "admin":
-        await grant_admin(bot_data, user_id, name or str(user_id))
+        await grant_admin(user_id, name or str(user_id))
     else:
-        await grant_access(bot_data, user_id)
+        await grant_access(user_id)
     return DECISIONS[kind, "approve" if approve else "deny"], str(name or user_id)
 
 
@@ -222,11 +219,11 @@ async def send_feedback(user: Any, text: str) -> str:
     return "✅ Thanks, sent to the admins."
 
 
-async def request_role(bot_data: dict, user: Any, kind: str) -> str:
+async def request_role(user: Any, kind: str) -> str:
     """Ask the owner for access or admin rights by email; they decide on the
-    Requests page. Returns what to tell the person."""
-    icon, title, pending_key = REQUESTS[kind]
-    pending = bot_data.setdefault(pending_key, {})
+    Admin page. Returns what to tell the person."""
+    title = REQUESTS[kind]
+    pending = DATA.requests[kind]
     if user.id in pending:
         return "⏳ Your request is already waiting."
 
@@ -239,8 +236,9 @@ async def request_role(bot_data: dict, user: Any, kind: str) -> str:
         sentry_sdk.capture_exception(e)
 
     await email_alert(
-        f"{icon} *Turbine Tech Assist {title} Request*\n\nFrom: {name}",
-        path="requests",
+        f"{title} request from {name}\n\n{name} has asked for "
+        f"{title.lower()} to {SETTINGS.name}. Approve or deny it on the Admin page.",
+        path="admin",
         owner_only=True,
     )
     return "✅ Your request has been sent to the owner."

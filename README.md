@@ -1,6 +1,6 @@
 # turbine-tech-assist
 
-A website for wind turbine technicians: search fault codes, spare parts and Task Lists, look up turbine serials and IO board pin-outs, check the work weather, and browse reference content (text, documents, photos). People sign up with their email; admins add and edit codes, parts and content.
+A website for wind turbine technicians: search fault codes, spare parts and Task Lists, look up turbines on a site map (serials, positions, lights and tidal access), see IO board pin-outs, check the work weather, and read the Library of guides, documents and photos. People sign up with their email; admins add and edit codes, parts and Library pages.
 
 It's a Python package that a host application installs and starts, or that runs on its own. All site-specific content lives in its own database and file storage; nothing private lives in this repo.
 
@@ -34,14 +34,12 @@ from turbine_tech_assist import (
 
 await start_turbine_tech_assist("TURBINE_TECH_ASSIST_", timezone="Europe/London")
 app = web.Application()
-add_web_routes(
-    app
-)  # the site is at /turbine-tech-assist; pass prefix= for another path
+add_web_routes(app)  # at /turbine-tech-assist; pass prefix= for another path
 ...
 await stop_turbine_tech_assist()
 ```
 
-`start_turbine_tech_assist` connects to the database, creates any missing tables and loads everything. It refuses to start, listing what's missing, without `DB_URL`, `SECRET_KEY`, and `OWNER_EMAIL` or `OWNER_ID`.
+`start_turbine_tech_assist` connects to the database, creates any missing tables and loads everything. It refuses to start, listing what's missing, without `DB_URL`, `SECRET_KEY` and `OWNER_EMAIL`.
 
 ## Settings
 
@@ -52,68 +50,106 @@ Settings are read from the environment, with an optional prefix (the first argum
 | `db_url` | `DB_URL` | MySQL database, e.g. `mysql://user:pass@host:3306/db`. Required |
 | `secret_key` | `SECRET_KEY` | A long random string that signs logins and email links. Required; changing it logs everyone out |
 | `owner_email` | `OWNER_EMAIL` | The owner's email. Whoever signs up and confirms it becomes the owner |
-| `owner_id` | `OWNER_ID` | The owner's user ID, instead of `OWNER_EMAIL` |
 | `name` | `SITE_NAME` | Shown on pages and in emails. Default `Turbine Tech Assist` |
 | `allowed_email_domains` | `ALLOWED_EMAIL_DOMAINS` | Work email domains, such as `example.com` (several separated by commas; subdomains count). Only these can create an account. Unset: any email can |
 | `website_url` | `WEBSITE_URL` | The site's full address, such as `https://example.com/turbine-tech-assist`, for links in emails |
 | `wtg_prefix` | `WTG_PREFIX` | Prefix for turbine IDs, e.g. `WT` turns `A5` into `WTA05` |
 | `part_no_label`, `stock_no_label`, `location_label` | `PART_NO_LABEL`, `STOCK_NO_LABEL`, `LOCATION_LABEL` | What a spare part's two numbers and its location are called. Default `Part No`, `Stock No` and `Location` |
 | `timezone` | `TIMEZONE` | Used for edit timestamps and the weather. Default `Europe/London` |
-| `smtp_user`, `smtp_password` | `SMTP_USER`, `SMTP_PASSWORD` | Email account for sending (see [Email](#email)) |
+| `smtp_user`, `smtp_password` | `SMTP_USER`, `SMTP_PASSWORD` | Login for sending email (see [Email](#email)) |
 | `smtp_host`, `smtp_port` | `SMTP_HOST`, `SMTP_PORT` | Only for a provider other than Gmail. Default `smtp.gmail.com`, `587` |
+| `smtp_from` | `SMTP_FROM` | The address emails come from, when it isn't `SMTP_USER` (for a sending service). Default `SMTP_USER` |
 | `r2_account_id`, `r2_access_key_id`, `r2_secret_access_key`, `r2_bucket` | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Cloudflare R2 storage for photos and PDFs (see [Photos and PDFs](#photos-and-pdfs)) |
-| `cefas_buoy` | `CEFAS_BUOY` | CEFAS WaveNet buoy ID for sea state; turns on 🌦 Weather |
+| `cefas_buoy` | `CEFAS_BUOY` | CEFAS WaveNet buoy ID for sea state; turns on the Weather tile |
 | `windquest_api_key`, `windquest_api_token` | `WINDQUEST_API_KEY`, `WINDQUEST_API_TOKEN` | WindQuest credentials for wind, lightning and tides |
-| `windquest_location` | `WINDQUEST_LOCATION` | Preferred WindQuest forecast location (falls back to the main one) |
+| `windquest_location` | `WINDQUEST_LOCATION` | Preferred WindQuest forecast location, named in the Wind heading (falls back to the main one) |
 | `files_dir` | `FILES_DIR` (standalone) | Folder for photos and PDFs when R2 isn't set up, e.g. `pdf/manual.pdf` inside it |
 | `test_mode` | `TEST_MODE` | `1` while testing: emails are printed instead of sent. Off by default |
 
 ## Accounts
 
-**Create an account** asks for a name, email and password, then emails a link to confirm the email (valid 48 hours). Confirming it gives access straight away, with no one to approve. With `ALLOWED_EMAIL_DOMAINS` set, only those work emails can sign up. The owner can remove anyone's access on the Users page, and confirming again doesn't bring it back.
+**Create an account** asks for a full name (first and last), email and password, then emails a link to confirm the email (valid 48 hours). Confirming it gives access straight away, with no one to approve. With `ALLOWED_EMAIL_DOMAINS` set, only those work emails can sign up. The owner can remove anyone's access on the Users page, and confirming again doesn't bring it back.
 
-**Forgot your password?** emails a link to choose a new one (valid 1 hour, works once). Five wrong passwords lock an account for 15 minutes. Passwords are stored with scrypt in the `accounts` table.
+The owner can also **Invite Someone** from the Admin page: they get an email with a sign-up link (valid 7 days) for that address, which works even outside `ALLOWED_EMAIL_DOMAINS` and needs no confirming. Ticking **Invite as admin** makes them an admin when they sign up. The Users page lists people by role (owner, admins, users, then no access), and can also sort by name, most added, most edits or last seen. Names can only be changed by the owner, on each person's page.
+
+**Forgot your password?** emails a link to choose a new one (valid 1 hour, works once). Five wrong passwords lock an account for 15 minutes. Passwords are stored with scrypt in the `users` table.
 
 Access is checked on every page, so someone who loses access loses the site straight away. A login lasts 30 days, in a signed cookie, and every form carries a token so other sites can't submit it.
 
 ## Who can change what
 
-The same rules cover fault codes, spare parts, Task Lists and content:
+The same rules cover fault codes, spare parts, Task Lists and Library pages:
 
 | | Owner | Admin | User |
 |---|---|---|---|
 | View | ✅ | ✅ | ✅ |
 | Add | ✅ | ✅ Live at once | ❌ |
 | Edit | ✅ | ✅ Live at once; the owner's alert email has an **Undo** link | ❌ |
-| Delete | ✅ | Asks the owner by email; the owner decides on the **Requests** page | ❌ |
+| Delete | ✅ | Asks the owner by email; the owner decides at the top of the **Admin** page, where a badge shows how many are waiting | ❌ |
 
-Undo only works while the item still has the text the admin saved; if it's been changed again since, the site says so. Users can ask for admin rights from **👤 Settings**, and send the admins **💬 Feedback**.
+Undo only works while the item still has the text the admin saved; if it's been changed again since, the site says so. Users can ask for admin rights from **Settings**, and send the admins **Feedback**.
+
+**Vessels** (**Admin → Vessels**) follow the same rules for deleting, but any admin can add a boat or change its draft or sail time straight away, with no alert emails.
 
 ## Email
 
-Emails go to the owner and admins when something is added, edited or deleted, and when someone asks to delete something or wants admin rights. Each admin chooses which kinds they get in **👤 Settings**. Everyone gets emails about their own account: confirming the email, a new password, being made an admin or losing access.
+Emails go to the owner and admins when something is added, edited or deleted, and when someone asks for access, admin rights or to delete something. The subject says what happened, and the email links straight to it. Each admin chooses which kinds they get in **Settings**; other users can turn the same change emails on there, and anyone can turn on emails about new features. Everyone gets emails about their own account: confirming the email, a new password, being made an admin or losing access.
 
-They're sent through SMTP. With Gmail, turn on 2-Step Verification, create an [app password](https://myaccount.google.com/apppasswords), and set `SMTP_USER` to the Gmail address and `SMTP_PASSWORD` to the 16-letter app password, without spaces.
+They're sent through SMTP (on port 587 with STARTTLS), so any email provider that gives you SMTP details works. Three common ways:
+
+**A Gmail address.** Turn on 2-Step Verification for it, create an [app password](https://myaccount.google.com/apppasswords), and set:
+
+```
+SMTP_USER=your.address@gmail.com
+SMTP_PASSWORD=abcdefghijklmnop
+```
+
+The password is the 16-letter app password, without spaces.
+
+**A mailbox on your own domain**, such as Google Workspace. Same as Gmail, with your domain address as `SMTP_USER` and an app password for it. For a provider other than Google, also set `SMTP_HOST` (and `SMTP_PORT` if it isn't 587) to the SMTP server it gives you:
+
+```
+SMTP_HOST=smtp.example-provider.com
+SMTP_USER=alerts@example.com
+SMTP_PASSWORD=...
+```
+
+**A sending service on your own domain**, such as [Brevo](https://www.brevo.com) or [Resend](https://resend.com). Good when you only need to send, not receive, and most have a free plan that's plenty for this. Add your domain in the service and the DNS records it gives you (they prove you own the domain and keep the emails out of spam), create an SMTP login, and set the address the emails come from in `SMTP_FROM`, since the login usually isn't an email address:
+
+```
+SMTP_HOST=smtp.example-service.com
+SMTP_USER=the-login-it-gives-you
+SMTP_PASSWORD=the-smtp-key-it-gives-you
+SMTP_FROM=alerts@example.com
+```
+
+Once the domain is verified, `SMTP_FROM` can be any address on it, such as `noreply@example.com`, without that mailbox existing. Replies to it are lost, so use an address you read if you want them. A Gmail or mailbox login can only send from its own address (or an alias you've confirmed), so leave `SMTP_FROM` unset for those.
+
+To check it works, use **Forgot your password?** on the login page with your own email. If nothing arrives, the reason (such as a refused login) goes to Sentry.
 
 ## Photos and PDFs
 
-Photos and PDFs on content pages are served only to people who are logged in. With [Cloudflare R2](https://developers.cloudflare.com/r2/) set up, a new file goes straight into R2 and is on the site at once; the site reads files from R2 and falls back to `files_dir`. Make a private bucket and an API token with **Object Read & Write** on it, and set the four `R2_` settings. Without R2, new files are saved in `files_dir`.
+Photos and PDFs on Library pages are served only to people who are logged in. With [Cloudflare R2](https://developers.cloudflare.com/r2/) set up, a new file goes straight into R2 and is on the site at once; the site reads files from R2 and falls back to `files_dir`. Make a private bucket and an API token with **Object Read & Write** on it, and set the four `R2_` settings. Without R2, new files are saved in `files_dir`.
 
 Files are stored at paths like `pdf/Torque Chart.pdf`, the same in R2 and `files_dir`, so existing files can be copied across as they are. Only the owner can replace or remove a file.
 
 ## Database
 
-MySQL, via `DB_URL`. Tables are created on first start: `codes`, `parts`, `users`, `accounts`, `content` and `attachments` (the content), `io_boards`, `wtgs` (turbine serials and IPs), `task_lists`, `requests` (admin requests waiting for the owner), `delete_requests` and `email_muted` (which change emails each admin has turned off).
+MySQL, via `DB_URL`. Any missing tables are created on start (existing ones are never changed): `codes`, `parts`, `users` (everyone: name, email, password, role, last seen, email choices in `emails` where empty means their role's default, and any access or admin request waiting for the owner), `library` and `attachments` (the Library), `io_boards`, `wtgs` (turbine serials, IPs and positions), `task_lists`, `vessels` (the boats crews use, with their draft and sail time), `delete_requests`, and `site_settings` (single values: settings admins change on the site, which release's news has been emailed, and the site map's saved cables and other wind farms).
 
 Each spare part has a unique `part_no`, an optional `stock_no` and `location`, and a description. Search finds a part by either number, its location or its description.
 
-## Content
+## Library
+
+The Library lives in the `library` table, one row per page or folder, with photos and PDFs in `attachments`. Admins add pages and folders with **Add to Library** on the home page (or **Admin** → **Add Entry** → **Library**), and edit or delete them from each page. A folder can only be deleted once it's empty, and folders list their pages A–Z, with numbers in number order. Titles are up to 60 characters and must differ from the others in the same folder.
+
+Page text has one format: a `*Heading*` on its own line, `- ` at the start of each bullet, and a blank line between sections; a heading on its own above other headings groups them. Within a line: `*bold*`, `_italic_`, `` `code` `` and `[links](https://…)`. Text is tidied into this format when it's saved, so other bullet marks (`•`, `├`, `└`), `Heading:` lines and runs of plain lines become headings and bullets; a single line on its own is left as it is.
+
+## Turbines, IO boards and Task Lists
 
 Turbines live in `wtgs`, IO board pin-outs in `io_boards`, and Task Lists in `task_lists`. Their pages only appear once there's at least one. Admins add and delete single Task Lists on the Task Lists page; a number that's already used is refused, never overwritten.
 
-Content lives in the `content` table, one row per page or folder, with photos and PDFs in `attachments`. Admins add pages and folders with **➕ Add Content**, and edit or delete them from each page. A folder can only be deleted once it's empty. Titles are up to 60 characters and must differ from the others in the same folder. Page text can use `*bold*`, `_italic_`, `` `code` `` and `[links](https://…)`.
-
-### Importing turbines, IO boards and Task Lists
+### Importing them
 
 The owner keeps these up to date with a CSV file on the **Import** page. To start from what's there now, use **Export**, edit the file in a spreadsheet, and upload it back, saved as *CSV UTF-8*. The site checks every row first and lists any problems with their row numbers, then shows how many are new, changed and removed before you confirm. An import replaces the whole list, so anything not in the file is removed.
 
@@ -121,15 +157,18 @@ The owner keeps these up to date with a CSV file on the **Import** page. To star
 
 | Column | Meaning |
 |---|---|
-| `name` | The turbine: `WTG_PREFIX`, a row letter and a two-digit number, e.g. `WTA05`. Technicians look it up as `A5` |
+| `name` | The turbine: `WTG_PREFIX`, a row letter and a two-digit number, e.g. `WTA05`, or an offshore substation: `WTG_PREFIX`, `OSS` and a number, e.g. `WTOSS1`. Technicians look them up as `A5` or `OSS1`; substations don't count towards the number of WTGs and can leave `serial` and `ip` blank |
 | `serial` | Serial number |
 | `ip` | IP address |
+| `latitude`, `longitude` | Optional position in decimal degrees (south and west are negative). The turbine's page shows it, with an **Open in Maps** button |
+| `aviation_light`, `navigation_light`, `fog_horn`, `wave_radar` | Optional `yes` or blank. Each one shown in its own box on the turbine's page |
+| `bank_height` | Optional, for a **tidal** turbine: how far the seabed there stands above Chart Datum, in metres (negative when it's below). Blank: not tidal |
 
 ```csv
-name,serial,ip
-WTA01,1000001,192.0.2.11
-WTA02,1000002,192.0.2.12
-WTB01,1000101,192.0.2.21
+name,serial,ip,latitude,longitude,aviation_light,navigation_light,fog_horn,wave_radar,bank_height
+WTA01,1000001,192.0.2.11,51.5,1.5,yes,yes,yes,,0.8
+WTA02,1000002,192.0.2.12,51.504,1.493,yes,,,,
+WTB01,1000101,192.0.2.21,,,,,,,
 ```
 
 **IO boards** (`io_boards`), one row per pin, in the order they're shown:
@@ -167,9 +206,33 @@ number,name
 2,Pump Seals
 ```
 
-### Backups
+### Tidal access
 
-Content lives only in the database, so keep a copy: **Export → Everything (ZIP)** (owner only) downloads one ZIP with a CSV each for content, IO boards, turbines, Task Lists, fault codes and spare parts. The turbine, IO board and Task List files are in the import format. Photos and PDFs aren't in it; they're in R2 or `files_dir`, listed in `content.csv`.
+A tidal turbine's page shows, for today and tomorrow, when each vessel (**Admin → Vessels**) can reach it: while the tide is at least the vessel's draft + the water under the keel (1 m to start; change it under **Admin → Vessels**) + the bank height, within the 10 hours from its sail time (the whole day if it has none). The water height comes from WindQuest's hourly water level at the forecast location nearest the turbine, which includes storm surge, turned into a height above Chart Datum with the "mean sea level above Chart Datum" figure on **Admin → Tidal Turbines** (an estimate until an admin saves the figure from the chart). If those levels aren't available, it falls back to the high and low waters of your WindQuest tide station, with a smooth curve between them. Either way it needs the WindQuest settings; without them it says the tide times aren't available. It's a guide for planning, not a substitute for the skipper's own check. Admins can make a turbine tidal, change its bank height or make it not tidal under **Admin → Tidal Turbines**, without a whole import.
+
+### Turbine Map
+
+When turbines have positions, the Turbine Map page and each turbine's page show a site map you can drag and zoom ([Leaflet](https://leafletjs.com), served by the site so it works with no signal once loaded). It draws over [OpenStreetMap](https://www.openstreetmap.org) tiles, with two buttons:
+
+- **Cables** (on to start with): your farm's subsea cables and export cable corridor, if you've saved them. They're a one-off copy kept in `site_settings` under `map:cables` (lines) and `map:corridors` (areas), as `{"at": <time>, "data": [...]}`; nothing is fetched for them. Cable routes are approximate: not for anchoring or digging. If you use The Crown Estate's open data for a corridor, the map shows their attribution.
+- **Other wind farms** (off to start with): outlines, names, size and turbine count of every operating or building offshore wind farm around the UK and nearby Europe, from [EMODnet Human Activities](https://emodnet.ec.europa.eu/en/human-activities). They're fetched in the background at most once a month and kept in `site_settings` (`map:windfarms`), so pages never wait for them and restarts don't ask again; when EMODnet doesn't answer it backs off, from 10 minutes up to 6 hours.
+
+None of this needs an account or key; the map tiles need signal.
+
+## Weather
+
+With `CEFAS_BUOY` or the WindQuest settings, a **Weather** tile appears on the home page. Its page shows today or tomorrow:
+
+- **Lightning risk** first, when WindQuest forecasts any.
+- **Sea state**: the latest wave height from the CEFAS WaveNet buoy, the forecast by the hour, the buoy's chart, and **View on Cefas**.
+- **Wind** by the hour, with gusts and direction, for `WINDQUEST_LOCATION`.
+- **Tides**: high and low waters at your WindQuest tide station, with the storm surge when it's 0.2 m or more.
+
+The weather page isn't kept on phones for no signal, so it's never out of date.
+
+## Backups
+
+Everything lives only in the database, so keep a copy: **Export → Everything (ZIP)** (owner only) downloads one ZIP with a CSV each for the Library, IO boards, turbines, Task Lists, vessels, fault codes and spare parts. The turbine, IO board and Task List files are in the import format. Photos and PDFs aren't in it; they're in R2 or `files_dir`, listed in `library.csv`.
 
 ## Hosting
 
@@ -179,7 +242,9 @@ The site needs a public address with HTTPS, so its login cookie is safe. Hosts l
 - **On its own:** `python -m turbine_tech_assist` serves it on `PORT`. Heroku sets `PORT` for you.
 - **Behind a proxy:** the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its login cookie is only sent over HTTPS. Heroku and most proxies set it.
 
-On a phone, the site can be added to the home screen and opens full-screen like an app.
+On a phone, the **Install** button at the top adds it to the home screen, where it opens full-screen like an app (on iPhone, the button shows how to do it from the Share menu). Pages someone has opened are kept on their phone, so they still open with no signal.
+
+To try changes on a copy of your live data, on a computer or a phone, see [Try it on real data](CONTRIBUTING.md#try-it-on-real-data).
 
 ## Run it yourself
 

@@ -1,6 +1,5 @@
-import io
-
 import pytest
+from weather_assist import Weather
 
 import turbine_tech_assist.weather as wq
 from turbine_tech_assist.settings import SETTINGS
@@ -27,15 +26,13 @@ async def test_the_sites_settings_are_passed_to_weather_assist(
 ):
     seen = {}
 
-    async def get_weather(tomorrow=False, brief=False):
+    async def get_weather(tomorrow=False):
         seen.update(vars(wq.weather_assist.SETTINGS), tomorrow=tomorrow)
-        return "W", io.BytesIO(b"png")
+        return Weather(tomorrow, None, None)
 
     monkeypatch.setattr(wq.weather_assist, "get_weather", get_weather)
 
-    text, image = await wq.get_weather(tomorrow=True)
-
-    assert (text, image.getvalue()) == ("W", b"png")
+    assert await wq.get_weather(tomorrow=True) == Weather(True, None, None)
     assert seen == {**VALUES, "tomorrow": True}
 
 

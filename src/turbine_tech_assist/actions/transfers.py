@@ -7,6 +7,8 @@ import zipfile
 from typing import Any
 
 from ..db import (
+    WTG_FIELDS,
+    WTG_MARKS,
     db_export,
     db_tables,
     io_boards_replace,
@@ -14,28 +16,44 @@ from ..db import (
     wtgs_replace,
 )
 from ..settings import SETTINGS
+from ..store import DATA
+from .tidal import BANKS
 
 MAX_IMPORT_BYTES = 1024 * 1024
 IMPORTS = {
-    "wtgs": ("🔢 Turbines", ["name", "serial", "ip"], [], "turbine"),
+    "wtgs": (
+        "Turbines",
+        ["name", "serial", "ip"],
+        list(WTG_FIELDS[2:]),
+        "turbine",
+    ),
     "io_boards": (
-        "📋 IO Boards",
+        "IO Boards",
         ["board", "board_name", "pin"],
         ["section", "can_node", "description"],
         "IO board pin",
     ),
-    "task_lists": ("🧰 Task Lists", ["number", "name"], [], "task list"),
+    "task_lists": ("Task Lists", ["number", "name"], [], "task list"),
 }
 EXPORTS = {
     "codes": "Fault Codes",
     "parts": "Spare Parts",
     "io_boards": "IO Boards",
     "users": "Users",
-    "content": "Content",
+    "library": "Library",
     "wtgs": "Turbines",
     "task_lists": "Task Lists",
+    "vessels": "Vessels",
 }
-EVERYTHING = ("content", "io_boards", "wtgs", "task_lists", "codes", "parts")
+EVERYTHING = (
+    "library",
+    "io_boards",
+    "wtgs",
+    "task_lists",
+    "vessels",
+    "codes",
+    "parts",
+)
 
 
 def export_name(table: str) -> str:
@@ -71,18 +89,64 @@ def read_import(kind: str, filename: str, data: bytes) -> tuple[list[dict], list
             continue
         if kind == "wtgs":
             name = r["name"].upper()
-            if not re.fullmatch(rf"{re.escape(prefix)}[A-Z]\d{{2}}", name):
+            if not re.fullmatch(
+                rf"{re.escape(prefix)}(?:[A-Z]\d{{2}}|OSS\d{{1,2}})", name
+            ):
                 errors.append(
-                    f"Row {line}: {name or 'no name'} isn't a turbine name "
-                    f"Search WTG Serials can find, like {prefix}A05."
+                    f"Row {line}: {name or 'no name'} isn't a turbine name like "
+                    f"{prefix}A05 or a substation name like {prefix}OSS1."
                 )
             elif name in seen:
                 errors.append(f"Row {line}: {name} is also on row {seen[name]}.")
             elif len(r["serial"]) > 64 or len(r["ip"]) > 64:
                 errors.append(f"Row {line}: the serial or IP is too long.")
             seen.setdefault(name, line)
+            position = [r.get("latitude", ""), r.get("longitude", "")]
+            try:
+                lat, lon = (float(v) if v else None for v in position)
+            except ValueError:
+                lat = lon = None
+                errors.append(
+                    f"Row {line}: latitude and longitude must be decimal degrees, "
+                    "like 51.5 and 1.5."
+                )
+            if (lat is None) != (lon is None) or (
+                lat is not None
+                and lon is not None
+                and not (-90 <= lat <= 90 and -180 <= lon <= 180)
+            ):
+                errors.append(
+                    f"Row {line}: give both latitude and longitude, as decimal "
+                    "degrees (latitude -90 to 90, longitude -180 to 180), or neither."
+                )
+            marks = {}
+            for mark in WTG_MARKS:
+                typed = r.get(mark, "").lower()
+                if typed not in ("", "yes", "y", "1", "true", "no", "n", "0", "false"):
+                    errors.append(f"Row {line}: {mark} must be yes, no or blank.")
+                marks[mark] = typed in ("yes", "y", "1", "true")
+            try:
+                bank = float(r["bank_height"]) if r.get("bank_height") else None
+            except ValueError:
+                bank = None
+                errors.append(
+                    f"Row {line}: bank_height must be metres above Chart Datum, "
+                    "like 1.2, or blank."
+                )
+            if bank is not None and not BANKS[0] <= bank <= BANKS[1]:
+                errors.append(
+                    f"Row {line}: bank_height must be {BANKS[0]:g} to {BANKS[1]:g} metres."
+                )
             rows.append(
-                {"wtg": name, "serial": r["serial"] or None, "ip": r["ip"] or None}
+                {
+                    "wtg": name,
+                    "serial": r["serial"] or None,
+                    "ip": r["ip"] or None,
+                    "latitude": lat,
+                    "longitude": lon,
+                    **marks,
+                    "bank_height": bank,
+                }
             )
         elif kind == "task_lists":
             number = r["number"]
@@ -133,26 +197,25 @@ def read_import(kind: str, filename: str, data: bytes) -> tuple[list[dict], list
     return rows, errors
 
 
-def import_summary(bot_data: dict, kind: str, rows: list[dict]) -> tuple[str, str]:
+def import_summary(kind: str, rows: list[dict]) -> tuple[str, str]:
     """What an import would change: a headline and the new, changed and removed
     counts, with a warning when some are removed."""
     if kind == "wtgs":
-        old = SETTINGS.content.WTG_MAP
+        old: dict[Any, Any] = DATA.turbines
         new: dict[Any, Any] = {r["wtg"]: r for r in rows}
         changed = [
             w
             for w in new.keys() & old.keys()
-            if str(old[w].get("serial") or "") != str(new[w]["serial"] or "")
-            or (old[w].get("ip") or "") != (new[w]["ip"] or "")
+            if any(str(old[w].get(k) or "") != str(new[w][k] or "") for k in WTG_FIELDS)
         ]
         headline = f"{len(rows)} turbines"
     elif kind == "task_lists":
-        old = SETTINGS.content.TASK_LISTS
+        old = DATA.task_lists
         new = {r["number"]: r["name"] for r in rows}
         changed = [n for n in new.keys() & old.keys() if old[n] != new[n]]
         headline = f"{len(rows)} task lists"
     else:
-        old = bot_data.get("io_boards", {})
+        old = DATA.io_pins
         new = {}
         for r in rows:
             new.setdefault(r["board"], []).append(
@@ -162,7 +225,7 @@ def import_summary(bot_data: dict, kind: str, rows: list[dict]) -> tuple[str, st
             k
             for k in new.keys() & old.keys()
             if new[k] != old[k]
-            or SETTINGS.content.IO_BOARDS.get(k, {}).get("name")
+            or DATA.io_boards.get(k, {}).get("name")
             != next(r["board_name"] for r in rows if r["board"] == k)
         ]
         headline = f"{len(new)} IO boards, {len(rows)} pins"
@@ -171,17 +234,15 @@ def import_summary(bot_data: dict, kind: str, rows: list[dict]) -> tuple[str, st
     return headline, counts + ("\n\n⚠️ Removed ones are deleted." if removed else "")
 
 
-async def save_import(bot_data: dict, kind: str, rows: list[dict]) -> str:
+async def save_import(kind: str, rows: list[dict]) -> str:
     """Replace every turbine, IO board pin or task list with the import's rows."""
     if kind == "wtgs":
         await wtgs_replace(rows)
-        SETTINGS.content.WTG_MAP = {
-            r["wtg"]: {"serial": r["serial"], "ip": r["ip"]} for r in rows
-        }
+        DATA.turbines = {r["wtg"]: {k: r.get(k) for k in WTG_FIELDS} for r in rows}
         return f"✅ Imported {len(rows)} turbines."
     if kind == "task_lists":
         await task_lists_replace(rows)
-        SETTINGS.content.TASK_LISTS = {r["number"]: r["name"] for r in rows}
+        DATA.task_lists = {r["number"]: r["name"] for r in rows}
         return f"✅ Imported {len(rows)} task lists."
     await io_boards_replace(rows)
     boards: dict[Any, Any] = {}
@@ -191,8 +252,8 @@ async def save_import(bot_data: dict, kind: str, rows: list[dict]) -> str:
         pins.setdefault(r["board"], []).append(
             {"section": r["section"], "pin": r["pin"], "description": r["description"]}
         )
-    SETTINGS.content.IO_BOARDS = boards
-    current = bot_data.setdefault("io_boards", {})
+    DATA.io_boards = boards
+    current = DATA.io_pins
     current.clear()
     current.update(pins)
     return f"✅ Imported {len(boards)} IO boards with {len(rows)} pins."

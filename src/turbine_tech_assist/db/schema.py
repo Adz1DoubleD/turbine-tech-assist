@@ -1,78 +1,150 @@
 """Creating the tables and loading everything into memory on start."""
 
 import json
-from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import sentry_sdk
 
-from ..settings import SETTINGS
+from ..store import DATA
 from .core import db_session
+from .wtgs import WTG_FIELDS, WTG_MARKS
+
+TABLES = (
+    """CREATE TABLE IF NOT EXISTS codes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        code VARCHAR(50) NOT NULL UNIQUE,
+        advice TEXT,
+        parts TEXT,
+        added_by TEXT DEFAULT NULL,
+        added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+        edits JSON NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS users (
+        user_id BIGINT PRIMARY KEY,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        name VARCHAR(100) NOT NULL,
+        password_hash VARCHAR(255) NOT NULL,
+        verified TINYINT NOT NULL DEFAULT 0,
+        failed_logins INT NOT NULL DEFAULT 0,
+        locked_until DATETIME NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        is_admin TINYINT NOT NULL DEFAULT 0,
+        is_approved TINYINT NOT NULL DEFAULT 0,
+        last_login DATETIME NULL,
+        emails VARCHAR(100) NULL,
+        request VARCHAR(10) NULL
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS parts (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        part_no VARCHAR(20) NOT NULL,
+        stock_no VARCHAR(20) DEFAULT NULL,
+        location VARCHAR(40) DEFAULT NULL,
+        description VARCHAR(160) NOT NULL,
+        added_by TEXT DEFAULT NULL,
+        edits JSON NULL,
+        UNIQUE KEY part_no (part_no)
+    )""",
+    """CREATE TABLE IF NOT EXISTS delete_requests (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        kind VARCHAR(10) NOT NULL,
+        target VARCHAR(64) NOT NULL,
+        label VARCHAR(255) NOT NULL,
+        user_id BIGINT NOT NULL,
+        name VARCHAR(255) DEFAULT NULL,
+        requested_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY kind_target (kind, target)
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS library (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        parent_id INT NULL,
+        type VARCHAR(10) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        body TEXT NULL,
+        sort_order INT NOT NULL DEFAULT 0,
+        verified TINYINT NOT NULL DEFAULT 0,
+        created_by BIGINT NULL,
+        updated_by BIGINT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ON UPDATE CURRENT_TIMESTAMP,
+        edits JSON NULL,
+        KEY parent_order (parent_id, sort_order),
+        FOREIGN KEY (parent_id) REFERENCES library (id)
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS attachments (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        node_id INT NULL,
+        type VARCHAR(10) NOT NULL,
+        path VARCHAR(255) NULL,
+        status VARCHAR(10) NOT NULL DEFAULT 'saved',
+        caption VARCHAR(1024) NULL,
+        sort_order INT NOT NULL DEFAULT 0,
+        created_by BIGINT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY node_order (node_id, sort_order),
+        FOREIGN KEY (node_id) REFERENCES library (id) ON DELETE CASCADE
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS io_boards (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        board VARCHAR(32) NOT NULL,
+        board_name VARCHAR(100) NOT NULL,
+        can_node VARCHAR(100) NULL,
+        section VARCHAR(100) NULL,
+        pin VARCHAR(100) NULL,
+        description TEXT NULL,
+        position INT NOT NULL DEFAULT 0,
+        KEY board_position (board, position)
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS wtgs (
+        wtg VARCHAR(32) PRIMARY KEY,
+        serial VARCHAR(64) NULL,
+        ip VARCHAR(64) NULL,
+        latitude DOUBLE NULL,
+        longitude DOUBLE NULL,
+        aviation_light TINYINT NOT NULL DEFAULT 0,
+        navigation_light TINYINT NOT NULL DEFAULT 0,
+        fog_horn TINYINT NOT NULL DEFAULT 0,
+        wave_radar TINYINT NOT NULL DEFAULT 0,
+        bank_height DOUBLE NULL,
+        sort_order INT NOT NULL DEFAULT 0
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS task_lists (
+        number INT PRIMARY KEY,
+        name VARCHAR(160) NOT NULL
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS vessels (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(60) NOT NULL UNIQUE,
+        draft DOUBLE NOT NULL,
+        sail_time VARCHAR(5) NULL,
+        added_by VARCHAR(255) NULL
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS site_settings (
+        name VARCHAR(40) PRIMARY KEY,
+        value MEDIUMTEXT NOT NULL
+    ) DEFAULT CHARSET=utf8mb4""",
+)
 
 
-async def init_turbine_tech_assist_db(application: Any) -> None:
+async def init_turbine_tech_assist_db() -> None:
     codes = {}
-    io_boards: dict[Any, Any] = {}
     admins = {}
     parts = []
     requests: dict[str, dict[Any, Any]] = {"access": {}, "admin": {}}
     delete_requests = {}
 
-    SETTINGS.content = SimpleNamespace(WTG_MAP={}, IO_BOARDS={}, TASK_LISTS={})
+    DATA.clear()
 
     try:
         async with db_session() as cur:
-            await cur.execute("SHOW TABLES LIKE 'codes'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE codes (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        code VARCHAR(50) NOT NULL UNIQUE,
-                        advice TEXT,
-                        parts TEXT,
-                        added_by TEXT DEFAULT NULL,
-                        added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
-                        edits JSON NULL
-                    )
-                """)
-
-            await cur.execute("SHOW TABLES LIKE 'users'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE users (
-                        user_id BIGINT PRIMARY KEY,
-                        username VARCHAR(255) DEFAULT NULL,
-                        is_admin TINYINT DEFAULT 0,
-                        last_login DATETIME NULL,
-                        notifications_enabled TINYINT DEFAULT 1,
-                        is_approved TINYINT DEFAULT 0
-                    )
-                """)
-
-            await cur.execute("SHOW TABLES LIKE 'parts'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE parts (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        part_no VARCHAR(20) NOT NULL,
-                        stock_no VARCHAR(20) DEFAULT NULL,
-                        location VARCHAR(40) DEFAULT NULL,
-                        description VARCHAR(160) NOT NULL,
-                        added_by TEXT DEFAULT NULL,
-                        edits JSON NULL,
-                        UNIQUE KEY part_no (part_no)
-                    )
-                """)
+            for table in TABLES:
+                await cur.execute(table)
 
             await cur.execute(
                 "SELECT id, code, advice, parts, added_by, added_at, edits FROM codes"
             )
-            f_records = await cur.fetchall()
-
-            for record in f_records:
-                clean_code = str(record["code"]).strip()
-                codes[clean_code] = {
+            for record in await cur.fetchall():
+                codes[str(record["code"]).strip()] = {
                     "id": record["id"],
                     "code": record["code"],
                     "advice": record["advice"],
@@ -82,13 +154,9 @@ async def init_turbine_tech_assist_db(application: Any) -> None:
                     "edits": json.loads(record["edits"]) if record.get("edits") else [],
                 }
 
-            await cur.execute("SELECT user_id, username FROM users WHERE is_admin = 1")
-            records = await cur.fetchall()
-
-            for record in records:
-                user_id = int(record["user_id"])
-                username = record.get("username")
-                admins[user_id] = username
+            await cur.execute("SELECT user_id, name FROM users WHERE is_admin = 1")
+            for record in await cur.fetchall():
+                admins[int(record["user_id"])] = record["name"]
 
             await cur.execute(
                 "SELECT user_id FROM users WHERE is_approved = 1 OR is_admin = 1"
@@ -112,142 +180,13 @@ async def init_turbine_tech_assist_db(application: Any) -> None:
                 for r in await cur.fetchall()
             ]
 
-            await cur.execute("SHOW TABLES LIKE 'requests'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE requests (
-                        user_id BIGINT PRIMARY KEY,
-                        kind VARCHAR(10) NOT NULL,
-                        name VARCHAR(255) DEFAULT NULL,
-                        requested_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP
-                    )
-                """)
-
-            await cur.execute("SELECT user_id, kind, name FROM requests")
+            await cur.execute(
+                "SELECT user_id, request, name FROM users WHERE request IS NOT NULL"
+            )
             for r in await cur.fetchall():
-                if r["kind"] in requests:
+                if r["request"] in requests:
                     uid = int(r["user_id"])
-                    requests[r["kind"]][uid] = r["name"] or str(uid)
-
-            await cur.execute("SHOW TABLES LIKE 'delete_requests'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE delete_requests (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        kind VARCHAR(10) NOT NULL,
-                        target VARCHAR(64) NOT NULL,
-                        label VARCHAR(255) NOT NULL,
-                        user_id BIGINT NOT NULL,
-                        name VARCHAR(255) DEFAULT NULL,
-                        requested_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE KEY kind_target (kind, target)
-                    ) DEFAULT CHARSET=utf8mb4
-                """)
-
-            await cur.execute("SHOW TABLES LIKE 'content'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE content (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        parent_id INT NULL,
-                        type VARCHAR(10) NOT NULL,
-                        title VARCHAR(255) NOT NULL,
-                        body TEXT NULL,
-                        sort_order INT NOT NULL DEFAULT 0,
-                        verified TINYINT NOT NULL DEFAULT 0,
-                        created_by BIGINT NULL,
-                        updated_by BIGINT NULL,
-                        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-                            ON UPDATE CURRENT_TIMESTAMP,
-                        edits JSON NULL,
-                        KEY parent_order (parent_id, sort_order),
-                        FOREIGN KEY (parent_id) REFERENCES content (id)
-                    ) DEFAULT CHARSET=utf8mb4
-                """)
-
-            await cur.execute("SHOW TABLES LIKE 'attachments'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE attachments (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        node_id INT NULL,
-                        type VARCHAR(10) NOT NULL,
-                        file_id VARCHAR(255) NULL,
-                        file_unique_id VARCHAR(64) NULL,
-                        path VARCHAR(255) NULL,
-                        status VARCHAR(10) NOT NULL DEFAULT 'pending',
-                        caption VARCHAR(1024) NULL,
-                        sort_order INT NOT NULL DEFAULT 0,
-                        created_by BIGINT NULL,
-                        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        KEY node_order (node_id, sort_order),
-                        KEY file_unique (file_unique_id),
-                        FOREIGN KEY (node_id) REFERENCES content (id)
-                            ON DELETE CASCADE
-                    ) DEFAULT CHARSET=utf8mb4
-                """)
-
-            await cur.execute("SHOW TABLES LIKE 'io_boards'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE io_boards (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        board VARCHAR(32) NOT NULL,
-                        board_name VARCHAR(100) NOT NULL,
-                        can_node VARCHAR(100) NULL,
-                        section VARCHAR(100) NULL,
-                        pin VARCHAR(100) NULL,
-                        description TEXT NULL,
-                        position INT NOT NULL DEFAULT 0,
-                        KEY board_position (board, position)
-                    ) DEFAULT CHARSET=utf8mb4
-                """)
-
-            await cur.execute("SHOW TABLES LIKE 'wtgs'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE wtgs (
-                        wtg VARCHAR(32) PRIMARY KEY,
-                        serial VARCHAR(64) NULL,
-                        ip VARCHAR(64) NULL,
-                        sort_order INT NOT NULL DEFAULT 0
-                    ) DEFAULT CHARSET=utf8mb4
-                """)
-
-            await cur.execute("SHOW TABLES LIKE 'task_lists'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE task_lists (
-                        number INT PRIMARY KEY,
-                        name VARCHAR(160) NOT NULL
-                    ) DEFAULT CHARSET=utf8mb4
-                """)
-
-            await cur.execute("SHOW TABLES LIKE 'accounts'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE accounts (
-                        user_id BIGINT PRIMARY KEY,
-                        email VARCHAR(255) NOT NULL UNIQUE,
-                        name VARCHAR(100) NOT NULL,
-                        password_hash VARCHAR(255) NOT NULL,
-                        verified TINYINT NOT NULL DEFAULT 0,
-                        failed_logins INT NOT NULL DEFAULT 0,
-                        locked_until DATETIME NULL,
-                        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    ) DEFAULT CHARSET=utf8mb4
-                """)
-
-            await cur.execute("SHOW TABLES LIKE 'email_muted'")
-            if not await cur.fetchone():
-                await cur.execute("""
-                    CREATE TABLE email_muted (
-                        user_id BIGINT NOT NULL,
-                        kind VARCHAR(10) NOT NULL,
-                        PRIMARY KEY (user_id, kind)
-                    )
-                """)
+                    requests[r["request"]][uid] = r["name"] or str(uid)
 
             await cur.execute(
                 "SELECT id, kind, target, label, user_id, name "
@@ -256,67 +195,32 @@ async def init_turbine_tech_assist_db(application: Any) -> None:
             for r in await cur.fetchall():
                 delete_requests[int(r["id"])] = r
 
-        application.bot_data["codes"] = codes
-        application.bot_data["io_boards"] = io_boards
-        application.bot_data["turbine_tech_assist_admins"] = admins
-        application.bot_data["turbine_tech_assist_approved"] = approved
-        application.bot_data["parts"] = parts
-        application.bot_data["pending_access_requests"] = requests["access"]
-        application.bot_data["pending_admin_requests"] = requests["admin"]
-        application.bot_data["pending_delete_requests"] = delete_requests
+        DATA.codes = codes
+        DATA.admins = admins
+        DATA.approved = approved
+        DATA.parts = parts
+        DATA.requests = requests
+        DATA.delete_requests = delete_requests
 
         try:
             async with db_session() as cur:
                 await cur.execute(
                     "SELECT id, parent_id, type, title, body, sort_order, "
-                    "created_by, edits FROM content ORDER BY sort_order, id"
+                    "created_by, edits FROM library ORDER BY sort_order, id"
                 )
                 nodes = [
                     {**n, "edits": json.loads(n["edits"]) if n.get("edits") else []}
                     for n in await cur.fetchall()
                 ]
                 await cur.execute(
-                    "SELECT id, node_id, type, file_id, file_unique_id, path, "
-                    "status FROM attachments WHERE node_id IS NOT NULL "
+                    "SELECT id, node_id, type, path, status FROM attachments "
+                    "WHERE node_id IS NOT NULL "
                     "ORDER BY sort_order, id"
                 )
                 attachments = await cur.fetchall()
-                saved = [
-                    a
-                    for a in attachments
-                    if a["status"] in ("pending", "committed")
-                    and a["path"]
-                    and SETTINGS.files_dir
-                    and (Path(SETTINGS.files_dir) / a["path"]).is_file()
-                ]
-                lost = [
-                    a
-                    for a in attachments
-                    if a["status"] == "saved"
-                    and a["file_id"]
-                    and a["path"]
-                    and SETTINGS.files_dir
-                    and not (Path(SETTINGS.files_dir) / a["path"]).is_file()
-                ]
-                if lost:
-                    await cur.execute(
-                        "UPDATE attachments SET status = 'pending' WHERE id IN ("
-                        + ", ".join(["%s"] * len(lost))
-                        + ")",
-                        [a["id"] for a in lost],
-                    )
-                    for a in lost:
-                        a["status"] = "pending"
-                if saved:
-                    await cur.execute(
-                        "UPDATE attachments SET status = 'saved' WHERE id IN ("
-                        + ", ".join(["%s"] * len(saved))
-                        + ")",
-                        [a["id"] for a in saved],
-                    )
-                    for a in saved:
-                        a["status"] = "saved"
-                SETTINGS.content_items = {"nodes": nodes, "attachments": attachments}
+                DATA.content = nodes
+                DATA.attachments = list(attachments)
+                DATA.content_loaded = True
         except Exception as e:
             print(f"❌ [DB] Turbine Tech Assist content failed to load: {e}")
             sentry_sdk.capture_exception(e)
@@ -341,9 +245,8 @@ async def init_turbine_tech_assist_db(application: Any) -> None:
                             "description": r["description"],
                         }
                     )
-                SETTINGS.content.IO_BOARDS = boards
-                io_boards.clear()
-                io_boards.update(pins)
+                DATA.io_boards = boards
+                DATA.io_pins = pins
         except Exception as e:
             print(f"❌ [DB] Turbine Tech Assist IO boards failed to load: {e}")
             sentry_sdk.capture_exception(e)
@@ -351,10 +254,14 @@ async def init_turbine_tech_assist_db(application: Any) -> None:
         try:
             async with db_session() as cur:
                 await cur.execute(
-                    "SELECT wtg, serial, ip FROM wtgs ORDER BY sort_order, wtg"
+                    f"SELECT wtg, {', '.join(WTG_FIELDS)} FROM wtgs "
+                    "ORDER BY sort_order, wtg"
                 )
-                SETTINGS.content.WTG_MAP = {
-                    r["wtg"]: {"serial": r["serial"], "ip": r["ip"]}
+                DATA.turbines = {
+                    r["wtg"]: {
+                        k: bool(r.get(k)) if k in WTG_MARKS else r.get(k)
+                        for k in WTG_FIELDS
+                    }
                     for r in await cur.fetchall()
                 }
         except Exception as e:
@@ -364,20 +271,51 @@ async def init_turbine_tech_assist_db(application: Any) -> None:
         try:
             async with db_session() as cur:
                 await cur.execute("SELECT number, name FROM task_lists ORDER BY number")
-                SETTINGS.content.TASK_LISTS = {
+                DATA.task_lists = {
                     int(r["number"]): r["name"] for r in await cur.fetchall()
                 }
         except Exception as e:
             print(f"❌ [DB] Turbine Tech Assist task lists failed to load: {e}")
             sentry_sdk.capture_exception(e)
 
+        try:
+            async with db_session() as cur:
+                await cur.execute(
+                    "SELECT id, name, draft, sail_time, added_by FROM vessels "
+                    "ORDER BY name"
+                )
+                DATA.vessels = [
+                    {**r, "id": int(r["id"]), "draft": float(r["draft"])}
+                    for r in await cur.fetchall()
+                ]
+                await cur.execute("SELECT name, value FROM site_settings")
+                saved = {r["name"]: r["value"] for r in await cur.fetchall()}
+                DATA.keel_clearance = float(
+                    saved.get("keel_clearance", DATA.keel_clearance)
+                )
+                DATA.news_sent = saved.get("news_sent", "")
+                DATA.msl_above_cd = (
+                    float(saved["msl_above_cd"]) if "msl_above_cd" in saved else None
+                )
+                DATA.map_layers = {
+                    name.removeprefix("map:"): (
+                        json.loads(value)["at"],
+                        json.loads(value)["data"],
+                    )
+                    for name, value in saved.items()
+                    if name.startswith("map:")
+                }
+        except Exception as e:
+            print(f"❌ [DB] Turbine Tech Assist vessels failed to load: {e}")
+            sentry_sdk.capture_exception(e)
+
         print(
             f"✅ Turbine Tech Assist database ready: {len(codes)} codes, "
             f"{len(parts)} parts, "
-            f"{len((SETTINGS.content_items or {}).get('nodes', []))} content items, "
-            f"{len(io_boards)} IO boards, {len(SETTINGS.content.WTG_MAP)} turbines, "
-            f"{len(SETTINGS.content.TASK_LISTS)} task lists, "
-            f"{len(admins)} admins, {len(approved)} approved users"
+            f"{len(DATA.content)} content items, "
+            f"{len(DATA.io_boards)} IO boards, {len(DATA.turbines)} turbines, "
+            f"{len(DATA.task_lists)} task lists, "
+            f"{len(admins)} admins, {len(approved)} users"
         )
 
     except Exception as e:

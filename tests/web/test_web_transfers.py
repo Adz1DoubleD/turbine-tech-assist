@@ -8,6 +8,7 @@ from web_setup import form_token, signed_in
 
 from turbine_tech_assist.actions import transfers as transfer_actions
 from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.store import DATA
 from turbine_tech_assist.web import transfers
 
 OWNER = 9999
@@ -17,7 +18,7 @@ CSV = b"name,serial,ip\nWTA01,1000001,192.0.2.11\nWTA09,1000009,192.0.2.19\n"
 
 @pytest.fixture
 def db(monkeypatch, site):
-    site["turbine_tech_assist_admins"][ADMIN] = "admin"
+    site.admins[ADMIN] = "admin"
     saved = AsyncMock()
     monkeypatch.setattr(transfer_actions, "wtgs_replace", saved)
 
@@ -51,13 +52,20 @@ async def test_an_import_is_checked_then_saved(client, db):
 
     assert "2 turbines" in preview
     assert "1 new, 0 changed, 2 removed." in preview
-    assert "✅ Imported 2 turbines." in await r.text()
+    assert "</svg>Imported 2 turbines." in await r.text()
     assert db.await_args.args[0][1] == {
         "wtg": "WTA09",
         "serial": "1000009",
         "ip": "192.0.2.19",
+        "latitude": None,
+        "longitude": None,
+        "aviation_light": False,
+        "navigation_light": False,
+        "fog_horn": False,
+        "wave_radar": False,
+        "bank_height": None,
     }
-    assert SETTINGS.content.WTG_MAP["WTA09"]["ip"] == "192.0.2.19"
+    assert DATA.turbines["WTA09"]["ip"] == "192.0.2.19"
 
 
 async def test_a_bad_import_saves_nothing(client, db):
@@ -96,3 +104,45 @@ async def test_the_owner_downloads_everything(client, db):
 
     names = zipfile.ZipFile(io.BytesIO(await r.read())).namelist()
     assert names == ["fault_codes.csv"]
+
+
+@pytest.mark.parametrize(
+    ("lat", "lon", "problem"),
+    [
+        ("51.5", "1.5", None),
+        ("", "", None),
+        ("51.5", "", "give both latitude and longitude"),
+        ("95", "1.5", "give both latitude and longitude"),
+        ("51° 30'", "1.5", "must be decimal degrees"),
+    ],
+)
+def test_turbine_positions_are_checked_on_import(lat, lon, problem):
+    from turbine_tech_assist.actions.transfers import read_import
+
+    data = f"name,serial,ip,latitude,longitude\nWTA01,1,192.0.2.11,{lat},{lon}\n"
+    rows, errors = read_import("wtgs", "turbines.csv", data.encode())
+
+    if problem:
+        assert problem in " ".join(errors)
+    else:
+        assert errors == []
+        assert (rows[0]["latitude"], rows[0]["longitude"]) == (
+            (float(lat), float(lon)) if lat else (None, None)
+        )
+
+
+def test_substations_can_be_imported_with_turbines():
+    from turbine_tech_assist.actions.transfers import read_import
+
+    data = (
+        "name,serial,ip,latitude,longitude\n"
+        "WTA01,1,192.0.2.11,51.5,1.5\n"
+        "WTOSS1,,,51.6,1.4\n"
+        "WTXX1,,,51.6,1.4\n"
+    )
+    rows, errors = read_import("wtgs", "turbines.csv", data.encode())
+
+    assert [r["wtg"] for r in rows][:2] == ["WTA01", "WTOSS1"]
+    assert errors == [
+        "Row 4: WTXX1 isn't a turbine name like WTA05 or a substation name like WTOSS1."
+    ]

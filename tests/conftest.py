@@ -1,12 +1,12 @@
 import copy
 import sys
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 import example_content
 from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.store import DATA
 
 
 class FakeCursor:
@@ -95,12 +95,6 @@ def turbine_tech_assist_settings(monkeypatch):
         "secret_key": "test-secret",
         "owner_id": None,
         "timezone": "Europe/London",
-        "content": SimpleNamespace(
-            WTG_MAP=copy.deepcopy(example_content.WTG_MAP),
-            IO_BOARDS=copy.deepcopy(example_content.IO_BOARDS),
-            TASK_LISTS=copy.deepcopy(example_content.TASK_LISTS),
-        ),
-        "content_items": copy.deepcopy(example_content.CONTENT),
         "files_dir": None,
         "cefas_buoy": None,
         "windquest_api_key": None,
@@ -118,7 +112,15 @@ def turbine_tech_assist_settings(monkeypatch):
         "r2_bucket": None,
     }.items():
         monkeypatch.setattr(SETTINGS, name, value)
-    return SETTINGS
+    DATA.clear()
+    DATA.turbines = copy.deepcopy(example_content.WTG_MAP)
+    DATA.io_boards = copy.deepcopy(example_content.IO_BOARDS)
+    DATA.task_lists = copy.deepcopy(example_content.TASK_LISTS)
+    DATA.content = copy.deepcopy(example_content.CONTENT["nodes"])
+    DATA.attachments = copy.deepcopy(example_content.CONTENT["attachments"])
+    DATA.content_loaded = True
+    yield SETTINGS
+    DATA.clear()
 
 
 @pytest.fixture(autouse=True)

@@ -1,4 +1,4 @@
-"""What every website page shares: request keys, the loaded data, forms and pages."""
+"""What every website page shares: request keys, sessions, forms and pages."""
 
 import hashlib
 import hmac
@@ -9,10 +9,9 @@ from urllib.parse import urlencode
 
 from aiohttp import web
 
-import turbine_tech_assist
-
 from ..settings import SETTINGS
-from .pages import page
+from ..store import DATA
+from .pages import PATHS, SVG, page
 
 SESSION_COOKIE = "turbine_tech_assist_session"
 SESSION_DAYS = 30
@@ -36,12 +35,6 @@ OPEN_PATHS = (
 )
 
 
-def bot_data() -> dict:
-    """The Turbine Tech Assist's loaded codes, parts, users and requests."""
-    site = turbine_tech_assist.application
-    return site.bot_data if site is not None else {}
-
-
 def signature(text: str) -> str:
     """A signature only this server can make, for session cookies and form tokens."""
     key = hashlib.sha256(
@@ -61,7 +54,7 @@ def form(request: web.Request, action: str, fields: str, button: str) -> str:
 
 
 def field(
-    label: str, name: str, value: str = "", kind: str = "input", **attrs: Any
+    label: str, name: str, value: str = "", kind: str = "text", **attrs: Any
 ) -> str:
     """A labelled form field: an input, or a textarea when kind is "textarea"."""
     extra = "".join(
@@ -86,19 +79,43 @@ def done(request: web.Request, path: str, message: str) -> web.HTTPFound:
 
 
 def respond(
-    request: web.Request, title: str, body: str, status: int = 200
+    request: web.Request,
+    title: str,
+    body: str,
+    status: int = 200,
+    back: tuple[str, str] | None = None,
 ) -> web.Response:
-    """A whole page, with the message a form left for it, if any."""
+    """A whole page, with the message a form left for it, if any. back is the
+    (path under home, name) of the page above this one, shown as a back link."""
     message = request.query.get("done", "")
     return web.Response(
         text=page(
             title,
-            (f"<div class='card note'>{html.escape(message)}</div>" if message else "")
+            (
+                f"<a class='back' href='{request.app[HOME]}{back[0]}'>"
+                + SVG.format(size=18, width=2.2, extra="", d=PATHS["prev"])
+                + f"{html.escape(back[1])}</a>"
+                if back
+                else ""
+            )
+            + (
+                f"<div class='card note'>{html.escape(message)}<button type='button' "
+                "class='quiet close' aria-label='Close' "
+                "onclick='this.parentNode.remove()'>✕</button></div>"
+                if message
+                else ""
+            )
             + body,
             request.app[HOME],
             SETTINGS.name,
             token=request.get(TOKEN, ""),
             path=request.path,
+            admin=bool(request.get(ADMIN)),
+            waiting=len(DATA.requests["access"])
+            + len(DATA.requests["admin"])
+            + len(DATA.delete_requests)
+            if request.get(OWNER)
+            else 0,
         ),
         content_type="text/html",
         status=status,
