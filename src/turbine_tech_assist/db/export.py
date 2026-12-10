@@ -7,15 +7,17 @@ from datetime import datetime
 from typing import Any
 
 from .core import db_session
+from .wtgs import WTG_FIELDS
 
 EXPORT_TABLES = (
     "codes",
     "parts",
     "users",
     "io_boards",
-    "content",
+    "library",
     "wtgs",
     "task_lists",
+    "vessels",
 )
 
 
@@ -64,66 +66,67 @@ async def db_tables(table: str | None) -> list[dict[str, Any]] | None:
         return None
 
     async with db_session() as cur:
-        await cur.execute("SHOW TABLES LIKE 'wtgs'")
-        if table == "wtgs" and await cur.fetchone():
+        if table == "wtgs":
             await cur.execute(
-                "SELECT wtg AS name, serial, ip FROM wtgs ORDER BY sort_order, wtg"
+                f"SELECT wtg AS name, {', '.join(WTG_FIELDS)} FROM wtgs "
+                "ORDER BY sort_order, wtg"
             )
             return await cur.fetchall() or None
 
         if table == "task_lists":
-            await cur.execute("SHOW TABLES LIKE 'task_lists'")
-            if await cur.fetchone():
-                await cur.execute("SELECT number, name FROM task_lists ORDER BY number")
-                return await cur.fetchall() or None
-            return None
+            await cur.execute("SELECT number, name FROM task_lists ORDER BY number")
+            return await cur.fetchall() or None
 
-        if table == "content":
-            await cur.execute("SHOW TABLES LIKE 'content'")
-            if await cur.fetchone():
-                await cur.execute(
-                    "SELECT id, parent_id, type, title, body, sort_order "
-                    "FROM content ORDER BY sort_order, id"
+        if table == "users":
+            await cur.execute(
+                "SELECT user_id, name, email, is_admin, is_approved, verified, "
+                "created_at, last_login, emails FROM users ORDER BY name"
+            )
+            return await cur.fetchall() or None
+
+        if table == "vessels":
+            await cur.execute(
+                "SELECT name, draft, sail_time FROM vessels ORDER BY name"
+            )
+            return await cur.fetchall() or None
+
+        if table == "library":
+            await cur.execute(
+                "SELECT id, parent_id, type, title, body, sort_order "
+                "FROM library ORDER BY sort_order, id"
+            )
+            children: dict[Any, Any] = {}
+            for n in await cur.fetchall():
+                children.setdefault(n["parent_id"], []).append(n)
+            await cur.execute(
+                "SELECT node_id, path FROM attachments ORDER BY sort_order, id"
+            )
+            files: dict[Any, Any] = {}
+            for a in await cur.fetchall():
+                files.setdefault(a["node_id"], []).append(a["path"] or "")
+            rows = []
+            stack: list[tuple[Any, tuple[Any, ...]]] = [
+                (n, (n["title"],)) for n in reversed(children.get(None, []))
+            ]
+            while stack:
+                n, path = stack.pop()
+                rows.append(
+                    {
+                        "id": n["id"],
+                        "path": " › ".join(path),
+                        "type": n["type"],
+                        "title": n["title"],
+                        "body": n["body"],
+                        "files": ", ".join(files.get(n["id"], [])),
+                        "parent_id": n["parent_id"],
+                        "position": n["sort_order"],
+                    }
                 )
-                children: dict[Any, Any] = {}
-                for n in await cur.fetchall():
-                    children.setdefault(n["parent_id"], []).append(n)
-                await cur.execute(
-                    "SELECT node_id, path FROM attachments ORDER BY sort_order, id"
-                )
-                files: dict[Any, Any] = {}
-                for a in await cur.fetchall():
-                    files.setdefault(a["node_id"], []).append(a["path"] or "")
-                rows = []
-                stack: list[tuple[Any, tuple[Any, ...]]] = [
-                    (n, (n["title"],)) for n in reversed(children.get(None, []))
+                stack += [
+                    (c, (*path, c["title"]))
+                    for c in reversed(children.get(n["id"], []))
                 ]
-                while stack:
-                    n, path = stack.pop()
-                    rows.append(
-                        {
-                            "id": n["id"],
-                            "path": " › ".join(path),
-                            "type": n["type"],
-                            "title": n["title"],
-                            "body": n["body"],
-                            "files": ", ".join(files.get(n["id"], [])),
-                            "parent_id": n["parent_id"],
-                            "position": n["sort_order"],
-                        }
-                    )
-                    stack += [
-                        (c, (*path, c["title"]))
-                        for c in reversed(children.get(n["id"], []))
-                    ]
-                return rows or None
-
-        await cur.execute("SHOW TABLES")
-        names = {next(iter(r.values())) for r in await cur.fetchall()}
-
-        if table not in names:
-            return None
+            return rows or None
 
         await cur.execute(f"SELECT * FROM `{table}`")
-
         return await cur.fetchall()

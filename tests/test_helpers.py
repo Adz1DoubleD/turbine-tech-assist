@@ -2,20 +2,17 @@ import pytest
 
 import turbine_tech_assist.helpers as helpers
 from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.store import DATA
 
 
 @pytest.mark.parametrize(
-    "chat_id, user_id, expected",
+    "owner_id, user_id, expected",
     [("42", 42, True), ("42", "42", True), ("42", 7, False), (None, 42, False)],
 )
-def test_is_owner(monkeypatch, chat_id, user_id, expected):
-    monkeypatch.setattr(SETTINGS, "owner_id", chat_id)
+def test_is_owner(monkeypatch, owner_id, user_id, expected):
+    monkeypatch.setattr(SETTINGS, "owner_id", owner_id)
 
     assert helpers.is_owner(user_id) is expected
-
-
-def test_escape_markdown():
-    assert helpers.escape_markdown("a_b*c[d`e") == r"a\_b\*c\[d\`e"
 
 
 @pytest.mark.parametrize(
@@ -30,12 +27,12 @@ def test_escape_markdown():
 )
 def test_find_turbine_normalises(monkeypatch, text, expected):
     info = {"serial": 1000001, "ip": "192.0.2.10"}
-    monkeypatch.setattr(SETTINGS.content, "WTG_MAP", {expected: info})
+    monkeypatch.setattr(DATA, "turbines", {expected: info})
     assert helpers.find_wtg(text) == (expected, info)
 
 
 def test_find_turbine_unknown_wtg_returns_none_info(monkeypatch):
-    monkeypatch.setattr(SETTINGS.content, "WTG_MAP", {})
+    monkeypatch.setattr(DATA, "turbines", {})
     assert helpers.find_wtg("A5") == ("WTA05", None)
 
 
@@ -113,3 +110,11 @@ def test_find_parts_accessory_not_penalised_when_searched():
 
 def test_find_parts_empty_query():
     assert helpers.find_parts("", PARTS) == []
+
+
+@pytest.mark.parametrize("text", ["OSS1", "oss 1", "SS1", "WTOSS1", "wtoss01"])
+def test_find_substation(monkeypatch, text):
+    monkeypatch.setattr(SETTINGS, "wtg_prefix", "WT")
+    monkeypatch.setattr(DATA, "turbines", {"WTOSS1": {"serial": None}})
+
+    assert helpers.find_wtg(text) == ("WTOSS1", {"serial": None})

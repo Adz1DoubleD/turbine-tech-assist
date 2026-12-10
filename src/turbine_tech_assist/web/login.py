@@ -17,11 +17,11 @@ from ..actions.accounts import (
     link_ok,
     link_token,
 )
-from ..actions.users import grant_access, register
+from ..actions.users import grant_access, grant_admin, register
 from ..db import account_add, account_get, account_update
 from ..mail import send_email
 from ..settings import SETTINGS
-from .core import HOME, bot_data, field, respond
+from .core import HOME, field, respond
 
 SENT: dict[tuple[str, str], float] = {}
 EMAILS = {
@@ -69,14 +69,24 @@ async def signup(request: web.Request) -> web.Response:
     problem = ""
     sent = await posted(request) if request.method == "POST" else {}
     name = " ".join(sent.get("name", "").split())[:100]
-    email = sent.get("email", "").strip().lower()
+    email = (sent.get("email") or request.query.get("email", "")).strip().lower()
+    invite = sent.get("invite") or request.query.get("invite", "")
+    invited = bool(invite) and link_ok("invite", invite, email)
+    if invite and not invited:
+        return respond(
+            request,
+            "Link expired",
+            "<h1>That invite didn't work</h1><div class='card'>It may have expired. "
+            "Ask the owner for a new one.</div>",
+            400,
+        )
     if sent:
         password = sent.get("password", "")
-        if not name:
-            problem = "Enter your name."
+        if len(name.split()) < 2:
+            problem = "Enter your full name: first and last."
         elif not EMAIL.fullmatch(email):
             problem = "Enter a valid email address."
-        elif allowed_domains() and not domain_allowed(email):
+        elif not invited and allowed_domains() and not domain_allowed(email):
             problem = (
                 "Use your work email ("
                 + ", ".join(f"@{d}" for d in allowed_domains())
@@ -88,9 +98,34 @@ async def signup(request: web.Request) -> web.Response:
             problem = "The two passwords don't match."
         else:
             account = await account_get(email=email)
+            if invited and account:
+                return respond(
+                    request,
+                    "Already signed up",
+                    "<h1>You already have an account</h1><div class='card'>Log in "
+                    "with this email, or use <b>Forgot your password?</b></div>"
+                    f"<a class='button' href='{home}login'>Log in</a>",
+                )
             if account is None:
                 user_id = await account_add(email, name, hash_password(password))
                 account = await account_get(user_id=user_id) if user_id else None
+            if invited and account:
+                await register(
+                    SimpleNamespace(
+                        id=int(account["user_id"]), username=None, full_name=name
+                    )
+                )
+                await grant_access(int(account["user_id"]))
+                if invite.startswith("1."):
+                    await grant_admin(int(account["user_id"]), name)
+                await account_update(account["user_id"], verified=1)
+                return respond(
+                    request,
+                    "You're in",
+                    "<h1>You're in</h1><div class='card'>Your account is ready. "
+                    "Log in with your email and password.</div>"
+                    f"<a class='button' href='{home}login'>Log in</a>",
+                )
             ok = (
                 await email_link(request, "verify", account)
                 if account and not account["verified"]
@@ -115,8 +150,28 @@ async def signup(request: web.Request) -> web.Response:
         "<h1>Create an account</h1>"
         + (f"<div class='card note'>{html.escape(problem)}</div>" if problem else "")
         + f"<div class='card'><form method='post' action='{home}signup'>"
-        + field("Your name", "name", name, autocomplete="name", required=True)
-        + field("Email", "email", email, "email", autocomplete="email", required=True)
+        + (
+            f"<input type='hidden' name='invite' value='{html.escape(invite)}'>"
+            if invited
+            else ""
+        )
+        + field(
+            "Full name",
+            "name",
+            name,
+            autocomplete="name",
+            required=True,
+            placeholder="First and last name",
+        )
+        + field(
+            "Email",
+            "email",
+            email,
+            "email",
+            autocomplete="email",
+            required=True,
+            readonly=invited,
+        )
         + field(
             f"Password (at least {MIN_PASSWORD} characters)",
             "password",
@@ -136,13 +191,18 @@ async def signup(request: web.Request) -> web.Response:
         + (
             "<p class='muted'>"
             + (
-                "Use your work email ("
-                + ", ".join(f"@{d}" for d in allowed_domains())
-                + "). "
-                if allowed_domains()
-                else ""
+                "You were invited, so there's no email to confirm."
+                if invited
+                else (
+                    "Use your work email ("
+                    + ", ".join(f"@{d}" for d in allowed_domains())
+                    + "). "
+                    if allowed_domains()
+                    else ""
+                )
+                + "After confirming your email, you can log in straight away."
             )
-            + "After confirming your email, you can log in straight away.</p></div>"
+            + "</p></div>"
         )
         + f"<p>Already have an account? <a href='{home}login'>Log in</a></p>",
     )
@@ -172,7 +232,7 @@ async def verify(request: web.Request) -> web.Response:
                     id=int(account["user_id"]), username=None, full_name=account["name"]
                 )
             )
-            await grant_access(bot_data(), int(account["user_id"]))
+            await grant_access(int(account["user_id"]))
         await account_update(account["user_id"], verified=1)
         if (
             SETTINGS.owner_email

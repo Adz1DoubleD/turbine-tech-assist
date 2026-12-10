@@ -5,19 +5,20 @@ from typing import Any
 from ..db import delete_entry, fault_code_add
 from ..helpers import is_owner
 from ..notify import send_notification_turbine_tech_assist
+from ..store import DATA
 from . import actor_name, local_now
 from .deletes import request_delete
 
 
 async def add_code(
-    bot_data: dict, user: Any, code: str, advice: str, parts: str
+    user: Any, code: str, advice: str, parts: str
 ) -> tuple[dict[str, Any] | None, str]:
     """Add a fault code. Returns the new code, or None and why it wasn't added."""
-    code = code.strip()
-    codes = bot_data.setdefault("codes", {})
+    code = " ".join(code.split())
+    codes = DATA.codes
     if not code:
         return None, "⚠️ The code can't be empty."
-    if code in codes:
+    if any(str(k).casefold() == code.casefold() for k in codes):
         return None, f"⚠️ Fault code {code} already exists."
     entry: dict[str, Any] = {
         "code": code,
@@ -33,11 +34,11 @@ async def add_code(
 
 
 async def change_code(
-    bot_data: dict, user: Any, code: str, advice: str, parts: str
+    user: Any, code: str, advice: str, parts: str
 ) -> tuple[bool, str]:
     """Save a code's advice and parts as one edit, with one alert. Returns whether
     anything was saved and what to tell the person."""
-    before = bot_data.get("codes", {}).get(code)
+    before = DATA.codes.get(code)
     if not before:
         return False, "❌ Code not found — it may have been removed."
     after = {**before, "advice": advice, "parts": parts}
@@ -64,7 +65,7 @@ async def change_code(
     after["edits"] = (before.get("edits") or []) + [
         {"by": editor, "at": edited_at, "changes": changes}
     ]
-    bot_data["codes"][code] = after
+    DATA.codes[code] = after
     await send_notification_turbine_tech_assist(
         user,
         "code_edited",
@@ -81,12 +82,12 @@ async def change_code(
     return True, "✅ Saved"
 
 
-async def remove_code(bot_data: dict, user: Any, code: str) -> str:
+async def remove_code(user: Any, code: str) -> str:
     """Delete a code if the owner asks, or ask the owner for anyone else."""
     if not is_owner(user.id):
-        return await request_delete(bot_data, user, "code", code, code)
+        return await request_delete(user, "code", code, code)
     if not await delete_entry("codes", "code", code):
         return f"⚠️ Code {code} was not found in the database."
-    bot_data.get("codes", {}).pop(code, None)
+    DATA.codes.pop(code, None)
     await send_notification_turbine_tech_assist(user, "code_deleted", code)
     return f"✅ Code {code} has been removed."

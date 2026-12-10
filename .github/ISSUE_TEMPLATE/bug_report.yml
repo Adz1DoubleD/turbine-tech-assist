@@ -17,7 +17,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Send /start
+        1. Log in and open ...
         2. Tap ...
     validations:
       required: true
@@ -25,10 +25,10 @@ body:
     id: logs
     attributes:
       label: Error output
-      description: Any traceback from the terminal, with tokens and URLs removed.
+      description: Any error message or traceback, with passwords, keys and URLs removed.
       render: text
   - type: input
     id: version
     attributes:
       label: Version
-      description: The release tag you're running, e.g. v0.5.4.
+      description: The release you're running, e.g. 6.1.0.

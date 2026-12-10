@@ -11,7 +11,7 @@ from ..settings import SETTINGS
 
 MIN_PASSWORD = 10
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-LINK_HOURS = {"verify": 48, "reset": 1}
+LINK_HOURS = {"verify": 48, "reset": 1, "invite": 7 * 24}
 
 
 def hash_password(password: str) -> str:

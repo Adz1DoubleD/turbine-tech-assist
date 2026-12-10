@@ -29,7 +29,7 @@ To see a change with your live data, on your computer or your phone, without tou
    ```
    PREVIEW_DB_URL=mysql://root:dev@localhost:3306/preview
    ```
-   The copy is made from `DB_URL`. If your `.env` `DB_URL` isn't the live database, put the live one in `PREVIEW_SOURCE_DB_URL` instead. It also needs `OWNER_EMAIL` (or `OWNER_ID`), like a normal start; a host app that passes the owner in code needs it in `.env` for the preview.
+   The copy is made from `DB_URL`. If your `.env` `DB_URL` isn't the live database, put the live one in `PREVIEW_SOURCE_DB_URL` instead. It also needs `OWNER_EMAIL`, like a normal start.
 2. Run:
    ```bash
    python -m turbine_tech_assist.preview
@@ -38,7 +38,7 @@ To see a change with your live data, on your computer or your phone, without tou
 
 The preview always runs in test mode: emails are printed instead of sent, uploads go to a temporary folder and nothing is written to file storage or the live database. Photos and PDFs from file storage don't open in it for the same reason. Without `SECRET_KEY` in `.env` it makes a new one each run, so you log in again after every restart.
 
-- `--wifi` lets phones on your Wi-Fi open it; it prints the address to use. On Windows, allow Python on **Private networks** if the firewall asks, or the phone can't reach it. To try **Install** on an Android phone, open `chrome://flags` in Chrome, enable **Insecure origins treated as secure** and add the printed address.
+- `--wifi` lets phones on your Wi-Fi open it; it prints the address to use. On Windows, allow Python on **Private networks** if the firewall asks, or the phone can't reach it. For pages to keep working with no signal on an Android phone, open `chrome://flags` in Chrome, enable **Insecure origins treated as secure** and add the printed address. Installing it as an app needs an `https` address, so try **Install** on the live site instead.
 - `--no-copy` skips the copy and uses the one made last time.
 - `--prefix` reads settings with a prefix, such as `--prefix TURBINE_TECH_ASSIST_` when it's hosted in another app.
 - `--port` picks a different port (default 8765).
@@ -50,19 +50,21 @@ The copy holds real people's emails and hashed passwords, so keep it on your own
 Before writing a new page, check which kind it is:
 
 - **A feature** makes the site do something new: a search, an export, a new admin page. That's code, and a pull request is welcome.
-- **Content** shows information: a new content page, a document, a photo, a torque table, a procedure. Content belongs to whoever hosts the site: page text lives in their database and documents in their file storage, never in this repo. Don't open a pull request for it; ask an admin of the site you use to add it.
+- **Content** shows information: a new Library page, a document, a photo, a torque table, a procedure. Content belongs to whoever hosts the site: page text lives in their database and documents in their file storage, never in this repo. Don't open a pull request for it; ask an admin of the site you use to add it.
 
 If a test needs example data, add made-up entries to `tests/example_content.py`.
 
 ## Actions and pages
 
-Anything that changes data has its rules in `src/turbine_tech_assist/actions/`: checking what was typed, saving it, keeping the loaded data and edit history up to date, sending the alert emails, and asking the owner before a delete. The pages in `web/` call those functions and only deal with how things look. Add a new rule there first, test it, then call it from a page.
+Anything that changes data has its rules in `src/turbine_tech_assist/actions/`: checking what was typed, saving it, keeping the loaded data (`DATA` in `store.py`) and edit history up to date, sending the alert emails, and asking the owner before a delete. The pages in `web/` call those functions and only deal with how things look. Add a new rule there first, test it, then call it from a page.
+
+Everything loaded from the database at start lives in `DATA` in `src/turbine_tech_assist/store.py`, one typed field per kind of thing. Read it from there, save changes to the database first, then update `DATA` to match. Settings stay in `settings.py`.
 
 Every page that changes something uses `form()` from `web/core.py`, so it carries the anti-forgery token, and admin-only pages are wrapped in `admins_only`. Changes that remove access or delete data ask for confirmation first. Lay pages out for phones first, and check them at phone width.
 
 ## Rules for this repo
 
-- **No site content in the repo.** Fault codes, parts, turbine maps, IO board pin-outs, documents and photos live in the database and file storage, never in git. CI rejects documents, images, spreadsheets and data files (`.json`, `.sql`, `.txt`, `.csv`, database files). Use made-up data in tests and in `tests/example_content.py`; tests check that it stays small and uses placeholder names and documentation-only IP addresses.
+- **No site content in the repo.** Fault codes, parts, turbine positions, cable routes, IO board pin-outs, documents and photos live in the database and file storage, never in git. CI rejects documents, images, spreadsheets and data files (`.json`, `.sql`, `.txt`, `.csv`, database files). Use made-up data in tests and in `tests/example_content.py`; tests check that it stays small and uses placeholder names and documentation-only IP addresses.
 - **No imports from a host application.** The package must work on its own; a test fails if it imports `bot`, `config`, `services`, `media` or `main`.
 - **Errors go to Sentry**, never into an email or a page. Only catch an exception where there is a real fallback, and report it there with `sentry_sdk.capture_exception`.
 - **Settings come from `settings.py`.** A new setting gets a default in `SETTINGS`, an environment variable in `ENV_VARS`, a row in the README table and a line in `.env.example`.

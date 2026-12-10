@@ -8,24 +8,24 @@ from ..db import (
     delete_entry,
     delete_request_add,
     delete_request_remove,
+    vessel_remove,
 )
 from ..mail import email_alert
 from ..notify import send_notification_turbine_tech_assist
-from ..settings import SETTINGS
+from ..store import DATA
 from . import actor_name
 from .users import tell_user
 
 KINDS = {
     "code": "code",
     "part": "part",
-    "content": "content item",
+    "content": "Library item",
     "task_list": "task list",
+    "vessel": "vessel",
 }
 
 
-async def request_delete(
-    bot_data: dict, user: Any, kind: str, target: str | int, label: str
-) -> str:
+async def request_delete(user: Any, kind: str, target: str | int, label: str) -> str:
     """Ask the owner by email to delete something; they decide on the Requests
     page. Returns what to tell the person who asked."""
     name = actor_name(user)
@@ -33,7 +33,7 @@ async def request_delete(
     if not request_id:
         return "⏳ The owner has already been asked to delete that."
 
-    bot_data.setdefault("pending_delete_requests", {})[request_id] = {
+    DATA.delete_requests[request_id] = {
         "id": request_id,
         "kind": kind,
         "target": str(target),
@@ -42,17 +42,18 @@ async def request_delete(
         "name": name,
     }
     await email_alert(
-        f"🗑 *Delete request*\n\n{name} wants to delete the {KINDS[kind]}: {label}",
-        path="requests",
+        f"Delete request: {label}\n\n{name} wants to delete the {KINDS[kind]}: "
+        f"{label}\n\nApprove or keep it on the Admin page.",
+        path="admin",
         owner_only=True,
     )
     return "🗑 Sent to the owner to approve. It stays until they do."
 
 
-async def decide_delete(bot_data: dict, request_id: int, approve: bool) -> str:
+async def decide_delete(request_id: int, approve: bool) -> str:
     """The owner's answer to a delete request: delete it or keep it, and tell the
     person who asked. Returns what to tell the owner."""
-    request = bot_data.setdefault("pending_delete_requests", {}).pop(request_id, None)
+    request = DATA.delete_requests.pop(request_id, None)
     if request is None:
         return "ℹ️ That request has already been dealt with."
     await delete_request_remove(request["id"])
@@ -70,13 +71,13 @@ async def decide_delete(bot_data: dict, request_id: int, approve: bool) -> str:
     done = False
     if request["kind"] == "code":
         done = await delete_entry("codes", "code", request["target"])
-        bot_data.get("codes", {}).pop(request["target"], None)
+        DATA.codes.pop(request["target"], None)
         if done:
             await send_notification_turbine_tech_assist(
                 requester, "code_deleted", request["target"]
             )
     elif request["kind"] == "part":
-        parts = bot_data.get("parts", [])
+        parts = DATA.parts
         part = next((p for p in parts if str(p.get("id")) == request["target"]), None)
         done = await delete_entry("parts", "id", int(request["target"]))
         if part:
@@ -87,22 +88,24 @@ async def decide_delete(bot_data: dict, request_id: int, approve: bool) -> str:
             )
     elif request["kind"] == "task_list":
         number = int(request["target"])
-        name = SETTINGS.content.TASK_LISTS.pop(number, None)
+        name = DATA.task_lists.pop(number, None)
         done = await delete_entry("task_lists", "number", number)
         if done and name:
             await send_notification_turbine_tech_assist(
                 requester, "task_list_deleted", str(number), name
             )
-    elif request["kind"] == "content" and SETTINGS.content_items is not None:
-        nodes = SETTINGS.content_items["nodes"]
+    elif request["kind"] == "vessel":
+        vessels = DATA.vessels
+        done = await vessel_remove(int(request["target"]))
+        DATA.vessels = [v for v in vessels if str(v["id"]) != request["target"]]
+    elif request["kind"] == "content" and DATA.content_loaded:
+        nodes = DATA.content
         node = next((n for n in nodes if str(n["id"]) == request["target"]), None)
         if node and not any(n["parent_id"] == node["id"] for n in nodes):
             done = await content_delete(node["id"])
             nodes.remove(node)
-            SETTINGS.content_items["attachments"][:] = [
-                a
-                for a in SETTINGS.content_items["attachments"]
-                if a["node_id"] != node["id"]
+            DATA.attachments[:] = [
+                a for a in DATA.attachments if a["node_id"] != node["id"]
             ]
             await send_notification_turbine_tech_assist(
                 requester, "content_deleted", label

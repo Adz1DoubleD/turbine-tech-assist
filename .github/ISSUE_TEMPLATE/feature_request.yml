@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Features, not content.** This repo holds the site's code only. A new content page, document, photo, torque table or reference note is *content*: it belongs to whoever runs your site and never comes through GitHub. Suggest it on the site instead, with **💬 Feedback**.
+        **Features, not content.** This repo holds the site's code only. A new Library page, document, photo, torque table or reference note is *content*: it belongs to whoever runs your site and never comes through GitHub. Suggest it on the site instead, with **Feedback** on the home page.
 
         Don't paste real fault codes, part numbers, turbine details or documents here. Use made-up examples.
   - type: dropdown
@@ -14,7 +14,7 @@ body:
       label: What kind of idea is it?
       options:
         - It makes the site do something new (a feature)
-        - It shows information or documents (content - use 💬 Feedback on the site instead)
+        - It shows information or documents (content - use Feedback on the site instead)
     validations:
       required: true
   - type: textarea

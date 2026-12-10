@@ -8,7 +8,7 @@ from turbine_tech_assist.actions import codes as code_actions
 from turbine_tech_assist.actions import deletes
 from turbine_tech_assist.actions import parts as part_actions
 from turbine_tech_assist.actions import task_lists as task_list_actions
-from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.store import DATA
 
 OWNER = 9999
 ADMIN = 4444
@@ -16,7 +16,7 @@ ADMIN = 4444
 
 @pytest.fixture
 def db(monkeypatch, site):
-    site["turbine_tech_assist_admins"][ADMIN] = "admin"
+    site.admins[ADMIN] = "admin"
     m = SimpleNamespace(
         codes=[],
         part_adds=[],
@@ -102,9 +102,9 @@ async def test_adding_a_code_asks_first_then_saves_it_and_opens_it(client, site,
 
     text = await r.text()
     assert r.url.path == "/turbine-tech-assist/codes/77"
-    assert "✅ Code E200 added." in text
+    assert "</svg>Code E200 added." in text
     assert "Reset" in text
-    assert site["codes"]["E200"]["added_by"] == "Sam"
+    assert site.codes["E200"]["added_by"] == "Sam"
     assert db.notes[0][0][1:] == ("code_added", "E200", "Reset", "Fuse")
 
 
@@ -124,8 +124,8 @@ async def test_editing_a_code_by_an_admin_keeps_history_and_offers_undo(
         client, "codes/5/edit", {"advice": "New way", "parts": "Seal kit"}, ADMIN
     )
 
-    code = site["codes"]["E100"]
-    assert "✅ Saved" in await r.text()
+    code = site.codes["E100"]
+    assert "</svg>Saved" in await r.text()
     assert code["advice"] == "New way"
     assert code["edits"][-1]["changes"] == {"advice": ["Reset <the> pump", "New way"]}
     assert db.notes[0][1]["undo"] == "turbine:undo:code:5:0"
@@ -134,8 +134,8 @@ async def test_editing_a_code_by_an_admin_keeps_history_and_offers_undo(
 async def test_the_owner_removes_a_code_straight_away(client, site, db):
     r = await post(client, "codes/5/remove", {})
 
-    assert "✅ Code E100 has been removed." in await r.text()
-    assert "E100" not in site["codes"]
+    assert "</svg>Code E100 has been removed." in await r.text()
+    assert "E100" not in site.codes
     assert db.deleted == [("codes", "code", "E100")]
 
 
@@ -143,10 +143,10 @@ async def test_an_admin_asks_the_owner_to_remove_a_code(client, site, db):
     r = await post(client, "codes/5/remove", {}, ADMIN)
 
     assert "Sent to the owner" in await r.text()
-    assert "E100" in site["codes"]
+    assert "E100" in site.codes
     assert db.requests == [("code", "E100", "E100", ADMIN, "Sam")]
-    assert "Delete request" in db.sent.await_args.args[0]
-    assert db.sent.await_args.kwargs == {"path": "requests", "owner_only": True}
+    assert db.sent.await_args.args[0].startswith("Delete request: E100\n")
+    assert db.sent.await_args.kwargs == {"path": "admin", "owner_only": True}
 
 
 async def test_the_remove_page_says_who_decides(client, db):
@@ -185,7 +185,7 @@ async def test_adding_a_part_cleans_it_up_like_the_bot(client, site, db):
     assert db.part_adds == [
         ("PN9", "Valve", {"added_by": "Sam", "stock_no": "", "location": "B1"})
     ]
-    assert site["parts"][-1]["part_no"] == "PN9"
+    assert site.parts[-1]["part_no"] == "PN9"
 
 
 async def test_editing_several_part_fields_is_one_edit_and_one_alert(client, site, db):
@@ -200,8 +200,8 @@ async def test_editing_several_part_fields_is_one_edit_and_one_alert(client, sit
         },
     )
 
-    part = site["parts"][0]
-    assert "✅ Saved" in await r.text()
+    part = site.parts[0]
+    assert "</svg>Saved" in await r.text()
     assert db.part_updates == [
         (
             1,
@@ -215,7 +215,7 @@ async def test_editing_several_part_fields_is_one_edit_and_one_alert(client, sit
 
 
 async def test_a_part_number_already_used_is_refused_and_kept(client, site, db):
-    site["parts"].append({"id": 2, "part_no": "PN777", "description": "Other"})
+    site.parts.append({"id": 2, "part_no": "PN777", "description": "Other"})
 
     r = await post(
         client,
@@ -233,7 +233,7 @@ async def test_removing_a_part(client, site, db):
     r = await post(client, "parts/1/remove", {})
 
     assert "Part PN123 removed" in await r.text()
-    assert site["parts"] == []
+    assert site.parts == []
 
 
 async def test_adding_a_task_asks_are_you_sure_first(client, db):
@@ -253,9 +253,9 @@ async def test_adding_a_task_asks_are_you_sure_first(client, db):
     )
 
     assert r.url.path == "/turbine-tech-assist/task-lists"
-    assert "✅ Task list added: 81 Lifting Gear" in await r.text()
+    assert "</svg>Task list added: 81 Lifting Gear" in await r.text()
     assert db.task_list_adds == [(81, "Lifting Gear")]
-    assert SETTINGS.content.TASK_LISTS[81] == "Lifting Gear"
+    assert DATA.task_lists[81] == "Lifting Gear"
     assert db.notes[0][0][1:] == ("task_list_added", "81", "Lifting Gear")
 
 
@@ -266,7 +266,7 @@ async def test_a_used_task_number_is_never_overwritten(client, db):
     assert "7 is already used: Pump Seals" in text
     assert "value='Lifting Gear'" in text
     assert db.task_list_adds == []
-    assert SETTINGS.content.TASK_LISTS[7] == "Pump Seals"
+    assert DATA.task_lists[7] == "Pump Seals"
 
 
 async def test_the_owner_deletes_a_task_after_being_asked(client, db):
@@ -278,8 +278,8 @@ async def test_the_owner_deletes_a_task_after_being_asked(client, db):
 
     r = await post(client, "task-lists/7/remove", {})
 
-    assert "✅ Task list 7 removed." in await r.text()
-    assert 7 not in SETTINGS.content.TASK_LISTS
+    assert "</svg>Task list 7 removed." in await r.text()
+    assert 7 not in DATA.task_lists
     assert db.deleted == [("task_lists", "number", 7)]
 
 
@@ -287,7 +287,7 @@ async def test_an_admin_asks_the_owner_to_delete_a_task(client, db):
     r = await post(client, "task-lists/7/remove", {}, ADMIN)
 
     assert "Sent to the owner" in await r.text()
-    assert 7 in SETTINGS.content.TASK_LISTS
+    assert 7 in DATA.task_lists
     assert db.requests == [("task_list", "7", "7 Pump Seals", ADMIN, "Sam")]
 
 
@@ -317,3 +317,97 @@ async def test_admins_see_add_and_delete_on_the_task_list(client, db):
 
     assert "href='/turbine-tech-assist/task-lists/new'>Add Task List</a>" in text
     assert "href='/turbine-tech-assist/task-lists/7/remove'" in text
+
+
+async def test_adding_a_code_asks_for_just_the_code_first(client):
+    text = await (
+        await client.get(
+            "/turbine-tech-assist/codes/new", headers=await signed_in(client, OWNER)
+        )
+    ).text()
+
+    assert "<form method='get' action='/turbine-tech-assist/codes/new'>" in text
+    assert ">Next</button>" in text
+    assert "name='advice'" not in text
+
+
+@pytest.mark.parametrize("typed", ["E100", "e100", "  E100 "])
+async def test_a_code_that_exists_is_found_before_anything_else_is_typed(client, typed):
+    r = await client.get(
+        "/turbine-tech-assist/codes/new",
+        params={"code": typed},
+        headers=await signed_in(client, OWNER),
+    )
+
+    text = await r.text()
+    assert "Fault code <b>E100</b> already exists." in text
+    assert "href='/turbine-tech-assist/codes/5'>Open E100</a>" in text
+    assert "href='/turbine-tech-assist/codes/5/edit'>Edit E100</a>" in text
+    assert "name='advice'" not in text
+
+
+async def test_a_new_code_goes_straight_to_its_advice_and_parts(client):
+    text = await (
+        await client.get(
+            "/turbine-tech-assist/codes/new?code=E999",
+            headers=await signed_in(client, OWNER),
+        )
+    ).text()
+
+    assert "Code: <b>E999</b>" in text
+    assert "<input type='hidden' name='code' value='E999'>" in text
+    assert "name='advice'" in text and "name='parts'" in text
+
+
+async def test_a_code_differing_only_in_capitals_is_not_added_twice(client, db):
+    r = await post(client, "codes/new", {"code": "e100", "confirm": "1"})
+
+    assert "already exists" in await r.text()
+    assert db.codes == []
+
+
+async def get_page(client, path, **params):
+    r = await client.get(
+        f"/turbine-tech-assist/{path}",
+        params=params,
+        headers=await signed_in(client, OWNER),
+    )
+    return await r.text()
+
+
+async def test_adding_a_part_asks_for_its_two_numbers_first(client):
+    text = await get_page(client, "parts/new")
+
+    assert "<form method='get' action='/turbine-tech-assist/parts/new'>" in text
+    assert "name='part_no'" in text and "name='stock_no'" in text
+    assert "name='description'" not in text and ">Next</button>" in text
+
+
+async def test_a_part_number_that_exists_is_found_first_and_cannot_be_added(client):
+    text = await get_page(client, "parts/new", part_no=" pn123 ", stock_no="")
+
+    assert "<b>PN123</b> already exists." in text
+    assert "href='/turbine-tech-assist/parts?q=PN123'>Open</a>" in text
+    assert "href='/turbine-tech-assist/parts/1/edit'>Edit</a>" in text
+    assert "Add anyway" not in text and "name='description'" not in text
+
+
+async def test_a_stock_number_in_use_is_shown_but_can_be_added_anyway(client):
+    text = await get_page(client, "parts/new", part_no="PN999", stock_no="998877")
+    anyway = await get_page(
+        client, "parts/new", part_no="PN999", stock_no="998877", anyway="1"
+    )
+
+    assert "<b>998877</b> is already used by:" in text and "YAW MOTOR" in text
+    assert "anyway=1'>Add anyway</a>" in text
+    assert "name='description'" in anyway
+
+
+async def test_a_new_part_goes_straight_to_its_description_and_location(client):
+    text = await get_page(client, "parts/new", part_no="pn999", stock_no="55")
+
+    assert "<b>PN999</b>" in text and "<b>55</b>" in text
+    assert "<input type='hidden' name='part_no' value='PN999'>" in text
+    assert "<input type='hidden' name='stock_no' value='55'>" in text
+    assert "name='description'" in text and "name='location'" in text
+    assert "name='part_no' value='PN999' " not in text

@@ -4,13 +4,11 @@ something people will notice."""
 
 NEWS = {
     "6.1.0": [
-        "Install the site as an app with the Install button at the top.",
-        "Pages you've opened before now work with no signal.",
-        "Settings has moved to the person icon at the top, with Light, Dark or Auto.",
-        "You can choose to get emails when things are added, edited or deleted, "
-        "and about new features, in Settings.",
-        "Admins: everything for admins is now under the Admin tab, with one "
-        "Add Entry page.",
+        "Install it as an app, and pages you've opened work with no signal.",
+        "A Turbine Map, and each turbine shows its position, lights and fog horn.",
+        "Tidal turbines show estimated access times for each vessel.",
+        "Settings is under the person icon: theme and email choices.",
+        "Admins: everything is now under the Admin tab.",
     ],
 }
 LATEST = max(NEWS, key=lambda v: tuple(int(n) for n in v.split(".")))

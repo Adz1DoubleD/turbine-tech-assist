@@ -10,6 +10,7 @@ from .core import HOME
 
 STATIC = Path(__file__).parent / "static"
 ICONS = ("icon-192.png", "icon-512.png", "apple-touch-icon.png")
+MAP_FILES = {"leaflet.js": "text/javascript", "leaflet.css": "text/css"}
 OFFLINE = (
     "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
     "<meta name='viewport' content='width=device-width, initial-scale=1'>"
@@ -59,11 +60,11 @@ async def manifest(request: web.Request) -> web.Response:
 
 async def icon(request: web.Request) -> web.Response:
     name = request.path.rsplit("/", 1)[-1]
-    if name not in ICONS:
+    if name not in (*ICONS, *MAP_FILES):
         raise web.HTTPNotFound()
     return web.Response(
         body=(STATIC / name).read_bytes(),
-        content_type="image/png",
+        content_type=MAP_FILES.get(name, "image/png"),
         headers={"Cache-Control": "public, max-age=604800"},
     )
 
@@ -78,7 +79,9 @@ async def service_worker(request: web.Request) -> web.Response:
         "e.waitUntil(caches.delete(C));return}"
         "if(r.method!=='GET'||u.origin!==location.origin)return;"
         "const page=r.mode==='navigate';"
-        "if(!(page||u.pathname.includes('/files/'))||u.pathname.endsWith('/weather'))"
+        "if(!(page||u.pathname.includes('/files/')"
+        "||/(leaflet\\.(js|css)|windfarms\\.json)$/.test(u.pathname))"
+        "||u.pathname.endsWith('/weather'))"
         "return;const net=fetch(r).then(res=>{if(res.ok&&!res.redirected&&"
         "+(res.headers.get('Content-Length')||0)<1e7){const c=res.clone();"
         "e.waitUntil(caches.open(C).then(x=>x.put(r,c)))}return res});"

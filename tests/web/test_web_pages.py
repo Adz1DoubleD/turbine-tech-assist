@@ -1,12 +1,14 @@
-import io
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
+from weather_assist import Forecast, Lightning, Sea, SeaReading, Tide, Weather, WindHour
 from web_setup import APPROVED, STRANGER, form_token, signed_in
 
-import turbine_tech_assist
 import turbine_tech_assist.weather as weather_module
 from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.store import DATA
 from turbine_tech_assist.web.pages import markdown
 
 
@@ -47,13 +49,13 @@ async def test_someone_the_bot_has_not_approved_is_kept_out(client):
 
     assert r.status == 403
     text = await r.text()
-    assert "Not approved yet" in text
+    assert "No access" in text
     assert "action='/turbine-tech-assist/request-access'" in text
 
 
 @pytest.mark.parametrize("user_id", [9999, 4444], ids=["owner", "admin"])
 async def test_the_owner_and_admins_get_in(client, site, user_id):
-    site["turbine_tech_assist_admins"][4444] = "admin"
+    site.admins[4444] = "admin"
     headers = await signed_in(client, user_id)
 
     r = await client.get("/turbine-tech-assist/", headers=headers)
@@ -63,7 +65,7 @@ async def test_the_owner_and_admins_get_in(client, site, user_id):
 
 async def test_losing_approval_in_the_bot_locks_the_site_too(client, site):
     headers = await signed_in(client)
-    site["turbine_tech_assist_approved"].discard(APPROVED)
+    site.approved.discard(APPROVED)
 
     r = await client.get("/turbine-tech-assist/", headers=headers)
 
@@ -86,7 +88,7 @@ async def test_home_has_the_code_search_tiles_and_the_top_content(client):
         for label in ("Home", "Search", "Settings", "Task Lists")
         if f"{label}</a>" in bar
     ] == ["Home", "Search"]
-    assert "/turbine-tech-assist/content/1'>Gearbox" in text
+    assert "/turbine-tech-assist/library/1'>Gearbox" in text
     assert "Oil change" not in text
     assert text.index(">Gearbox<") < text.index(">Lost<")
     assert (
@@ -170,20 +172,21 @@ async def test_a_folder_lists_its_pages(client):
     headers = await signed_in(client)
 
     text = await (
-        await client.get("/turbine-tech-assist/content/1", headers=headers)
+        await client.get("/turbine-tech-assist/library/1", headers=headers)
     ).text()
 
-    assert "/turbine-tech-assist/content/2'>Oil change" in text
+    assert "/turbine-tech-assist/library/2'>Oil change" in text
 
 
 async def test_a_page_shows_its_text_and_picture(client):
     headers = await signed_in(client)
 
     text = await (
-        await client.get("/turbine-tech-assist/content/2", headers=headers)
+        await client.get("/turbine-tech-assist/library/2", headers=headers)
     ).text()
 
-    assert "/turbine-tech-assist/content/1'>Gearbox" in text
+    assert "<a class='back' href='/turbine-tech-assist/library/1'>" in text
+    assert "</svg>Gearbox</a>" in text
     assert "Use <b>new</b> oil" in text
     assert 'href="https://example.com/m"' in text
     assert "<img src='/turbine-tech-assist/files/10'" in text
@@ -193,7 +196,7 @@ async def test_a_missing_file_says_so(client):
     headers = await signed_in(client)
 
     text = await (
-        await client.get("/turbine-tech-assist/content/3", headers=headers)
+        await client.get("/turbine-tech-assist/library/3", headers=headers)
     ).text()
 
     assert text.count("isn't on the website yet") == 2
@@ -273,14 +276,22 @@ async def test_the_admin_page_has_the_admin_links_for_admins_only(client):
 
     text = await owner.text()
     assert owner.status == 200 and user.status == 403
-    for href, label in (
-        ("add", "Add Entry"),
-        ("requests", "Requests (0)"),
-        ("import", "Import"),
-        ("users", "Users"),
-        ("export", "Export"),
-    ):
-        assert f"href='/turbine-tech-assist/{href}'>{label}</a>" in text
+    links = [
+        "<h2>Entries</h2>",
+        "href='/turbine-tech-assist/add'>Add Entry</a>",
+        "href='/turbine-tech-assist/vessels'>Vessels (0)</a>",
+        "<h2>People</h2>",
+        "href='/turbine-tech-assist/users'>Users (1)</a>",
+        "href='/turbine-tech-assist/invite'>Invite Someone</a>",
+        "<h2>Data</h2>",
+        "href='/turbine-tech-assist/import'>Import</a>",
+        "href='/turbine-tech-assist/export'>Export</a>",
+    ]
+    assert all(link in text for link in links)
+    assert [text.index(link) for link in links] == sorted(
+        text.index(link) for link in links
+    )
+    assert "Requests" not in text
     assert text.count(" class=on>") == 2
 
 
@@ -306,22 +317,22 @@ async def test_add_entry_lets_admins_choose_what_to_add(client):
         ("codes/new", "Fault Code"),
         ("parts/new", "Spare Part"),
         ("task-lists/new", "Task List"),
-        ("content/new?parent=0", "Content"),
+        ("library/new?parent=0", "Library"),
     ):
         assert f"href='/turbine-tech-assist/{href}'>" in text
         assert f"<b>{title}</b>" in text
 
 
 async def test_only_people_who_are_not_admins_see_the_feedback_link(client):
-    data = turbine_tech_assist.application.bot_data
-    data["turbine_tech_assist_admins"][1111] = "Sam"
+    data = DATA
+    data.admins[1111] = "Sam"
     admin = await (
         await client.get("/turbine-tech-assist/", headers=await signed_in(client))
     ).text()
     owner = await (
         await client.get("/turbine-tech-assist/", headers=await signed_in(client, 9999))
     ).text()
-    del data["turbine_tech_assist_admins"][1111]
+    del data.admins[1111]
     user = await (
         await client.get("/turbine-tech-assist/", headers=await signed_in(client))
     ).text()
@@ -379,7 +390,26 @@ def weather_on(monkeypatch):
 
     async def get_weather(tomorrow=False):
         calls.append((tomorrow, None))
-        return "🌊 *Sea*\n └ 1.2m", io.BytesIO(b"png")
+        when = datetime(2026, 12, 10, 14, tzinfo=ZoneInfo("Europe/London"))
+        return Weather(
+            tomorrow,
+            Sea(
+                True,
+                None if tomorrow else SeaReading(when, 1.15, "W", "yellow"),
+                [SeaReading(when.replace(hour=15), 1.4, None, "red")],
+                b"png",
+            ),
+            Forecast(
+                True,
+                "SS1",
+                [WindHour(when, 11.2, 16.5, "W", "green")],
+                [Lightning(when, when.replace(hour=19), "amber")],
+                [
+                    Tide(when.replace(hour=18), "Low", 1.0, "Ramsgate", 0.6),
+                    Tide(when.replace(hour=23), "High", 4.8, "Ramsgate", 0.1),
+                ],
+            ),
+        )
 
     monkeypatch.setattr(SETTINGS, "cefas_buoy", "123")
     monkeypatch.setattr(weather_module, "get_weather", get_weather)
@@ -397,9 +427,24 @@ async def test_the_weather_shows_today_with_its_chart(client, weather_on):
     assert "<b>Weather</b>" in home
     assert "href='/turbine-tech-assist/weather'>" in home
     assert weather_on == [(False, None)]
-    assert "<b>Sea</b>" in text
+    assert "<h2>Sea state</h2>" in text
+    assert "<b>Now</b> <span class='level yellow'>1.15 m</span> W · " in text
+    assert "buoy at 14:00" in text
+    assert "<td>15:00</td><td><span class='level red'>1.40 m</span></td>" in text
+    assert "<h2>Wind · SS1</h2>" in text
+    assert "<span class='level green'>11.2 m/s</span></td><td>16.5 m/s" in text
+    assert "<b>Lightning risk</b><br>Amber: 14:00–19:00" in text
+    assert text.index("Lightning risk") < text.index("<h2>Sea state</h2>")
+    assert "<h2>Tides · Ramsgate</h2>" in text
+    assert (
+        "<b>Low water</b> 18:00 · 1.0 m <span class='muted'>· surge +0.6 m</span>"
+        in text
+    )
+    assert "<b>High water</b> 23:00 · 4.8 m</li>" in text
+    assert "Over the limit" in text
     assert "data:image/png;base64,cG5n" in text
-    assert "weather?day=tomorrow'>View Tomorrow" in text
+    assert "*" not in text.split("<body", 1)[1].split("<nav", 1)[0]
+    assert "weather?day=tomorrow'>Tomorrow" in text
     assert "https://wavenet.cefas.co.uk/details/123/INT" in text
 
 
@@ -429,7 +474,7 @@ async def test_home_links_the_wtg_search_and_io_boards(client):
 
     text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
 
-    assert "<b>Turbines</b><br><span>3 WTGs</span>" in text
+    assert "<b>Turbine Map</b><br><span>3 WTGs</span>" in text
     assert "/turbine-tech-assist/io'>" in text
 
 
@@ -443,7 +488,7 @@ async def test_a_wtg_shows_its_serial_and_ip(client, monkeypatch, query):
     )
 
     text = await r.text()
-    assert "WTG WTA01" in text
+    assert "<b>WTA01</b>" in text and "WTG WTA01" not in text
     assert "<code>1000001</code>" in text
     assert "<code>192.0.2.11</code>" in text
 
@@ -528,8 +573,12 @@ async def test_a_code_links_to_the_codes_either_side(client):
         await client.get("/turbine-tech-assist/codes/5", headers=headers)
     ).text()
 
-    assert "href='/turbine-tech-assist/codes/4'>Prev" in text
-    assert "href='/turbine-tech-assist/codes/6'>Next ➡️" in text
+    assert (
+        "href='/turbine-tech-assist/codes/4'><svg" in text
+        and "M15 18l-6-6 6-6'/></svg>Prev</a>" in text
+    )
+    assert "href='/turbine-tech-assist/codes/6'>Next<svg" in text
+    assert "M9 18l6-6-6-6" in text
 
 
 async def test_every_page_uses_the_app_icon_in_the_browser_tab(client):
@@ -595,7 +644,7 @@ async def test_the_bottom_bar_marks_the_page_you_are_on(client, path, on):
 
 @pytest.mark.parametrize(
     ("path", "heading"),
-    [("codes", "Fault Codes"), ("parts", "Spare Parts"), ("wtg", "Turbines")],
+    [("codes", "Fault Codes"), ("parts", "Spare Parts"), ("wtg", "Turbine Map")],
 )
 async def test_an_empty_search_shows_just_the_search_box(client, path, heading):
     headers = await signed_in(client)
@@ -615,7 +664,7 @@ async def test_with_r2_files_come_from_r2_and_fall_back_to_the_folder(
     import turbine_tech_assist.web.browse as web_browse
 
     monkeypatch.setattr(SETTINGS, "r2_bucket", "files")
-    for a in SETTINGS.content_items["attachments"]:
+    for a in DATA.attachments:
         a["status"] = "saved"
     asked = []
 
@@ -629,7 +678,7 @@ async def test_with_r2_files_come_from_r2_and_fall_back_to_the_folder(
     from_r2 = await client.get("/turbine-tech-assist/files/11", headers=headers)
     from_folder = await client.get("/turbine-tech-assist/files/10", headers=headers)
     page = await (
-        await client.get("/turbine-tech-assist/content/3", headers=headers)
+        await client.get("/turbine-tech-assist/library/3", headers=headers)
     ).text()
 
     assert await from_r2.read() == b"%PDF-from-r2"
@@ -648,7 +697,7 @@ async def test_the_owner_undoes_a_change_from_the_email_link(client, monkeypatch
 
     done = []
 
-    async def undo_change(bot_data, user, ref):
+    async def undo_change(user, ref):
         done.append((user.id, ref))
         return "↩️ Undone."
 
@@ -686,3 +735,107 @@ async def test_home_shows_whats_new_once_until_it_is_closed(client):
     )
     assert "localStorage.setItem(k,'1')" in text
     assert text.index("id='news'") < text.index("What are you working on?")
+
+
+async def test_the_fault_codes_page_offers_add_to_admins_only(client):
+    owner = await (
+        await client.get(
+            "/turbine-tech-assist/codes", headers=await signed_in(client, 9999)
+        )
+    ).text()
+    user = await (
+        await client.get("/turbine-tech-assist/codes", headers=await signed_in(client))
+    ).text()
+
+    assert "href='/turbine-tech-assist/codes/new'>Add Fault Code</a>" in owner
+    assert "codes/new" not in user
+
+
+async def test_a_wtg_with_a_position_shows_it_and_opens_in_maps(client, monkeypatch):
+    monkeypatch.setattr(SETTINGS, "wtg_prefix", "WT")
+    monkeypatch.setitem(
+        DATA.turbines,
+        "WTA01",
+        {"serial": 1, "ip": "192.0.2.11", "latitude": 51.5786, "longitude": -1.4576},
+    )
+
+    text = await (
+        await client.get(
+            "/turbine-tech-assist/wtg?q=A1", headers=await signed_in(client)
+        )
+    ).text()
+    plain = await (
+        await client.get(
+            "/turbine-tech-assist/wtg?q=A2", headers=await signed_in(client)
+        )
+    ).text()
+
+    assert "Position: <code>51° 34.716′N 01° 27.456′W</code>" in text
+    assert "query=51.5786,-1.4576' target='_blank'" in text and "Open in Maps" in text
+    assert "Position" not in plain and "Open in Maps" not in plain
+
+
+async def test_a_substation_has_its_own_heading_and_is_not_counted_as_a_wtg(
+    client, monkeypatch
+):
+    monkeypatch.setattr(SETTINGS, "wtg_prefix", "WT")
+    monkeypatch.setitem(
+        DATA.turbines,
+        "WTOSS1",
+        {"serial": None, "ip": None, "latitude": 51.6, "longitude": 1.4},
+    )
+    headers = await signed_in(client)
+
+    page = await (
+        await client.get("/turbine-tech-assist/wtg?q=SS1", headers=headers)
+    ).text()
+    home = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
+
+    assert "<b>OSS1</b>" in page and "<title>OSS1" in page and "Open in Maps" in page
+    assert "Serial:" not in page and "IP:" not in page
+    assert "<span>3 WTGs</span>" in home
+
+
+async def test_last_seen_is_saved_while_someone_uses_the_site_once_an_hour(
+    client, monkeypatch
+):
+    import turbine_tech_assist.web.auth as web_auth
+
+    headers = await signed_in(client)
+    await client.get("/turbine-tech-assist/", headers=headers)
+    await client.get("/turbine-tech-assist/search", headers=headers)
+    monkeypatch.setitem(web_auth.SEEN, APPROVED, time.time() - 3601)
+    await client.get("/turbine-tech-assist/", headers=headers)
+    await client.get("/turbine-tech-assist/", headers=await signed_in(client, STRANGER))
+
+    assert [c.args for c in web_auth.user_seen.await_args_list] == [
+        (APPROVED,),
+        (APPROVED,),
+    ]
+
+
+async def test_table_headings_stay_on_one_line(client):
+    text = await (await client.get("/turbine-tech-assist/login")).text()
+
+    assert "th {" in text and "font-weight: 600; white-space: nowrap; }" in text
+
+
+async def test_parts_and_content_pages_show_who_added_and_edited_them(
+    client, site, monkeypatch
+):
+    edit = {"by": "Ann Lee", "at": "2026-12-01 09:00", "changes": {}}
+    monkeypatch.setitem(site.parts[0], "added_by", "Sam Smith")
+    monkeypatch.setitem(site.parts[0], "edits", [edit])
+    node = DATA.content[0]
+    monkeypatch.setitem(node, "edits", [edit])
+    headers = await signed_in(client)
+
+    part = await (
+        await client.get("/turbine-tech-assist/parts?q=PN123", headers=headers)
+    ).text()
+    page = await (
+        await client.get(f"/turbine-tech-assist/library/{node['id']}", headers=headers)
+    ).text()
+
+    assert "Added by Sam Smith<br>Edited by Ann Lee (2026-12-01 09:00)" in part
+    assert "Edited by Ann Lee (2026-12-01 09:00)" in page

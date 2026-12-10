@@ -1,9 +1,7 @@
-from types import SimpleNamespace
-
 import pytest
 
 import turbine_tech_assist.db as ts
-from turbine_tech_assist.settings import SETTINGS
+from turbine_tech_assist.store import DATA
 
 ROWS = [
     {"number": 3, "name": "Pump Retrofit"},
@@ -28,9 +26,9 @@ def tables_db(make_cursor, task_lists=()):
 async def test_start_loads_the_tasks(make_cursor, patch_session):
     patch_session(ts, tables_db(make_cursor, ROWS))
 
-    await ts.init_turbine_tech_assist_db(SimpleNamespace(bot_data={}))
+    await ts.init_turbine_tech_assist_db()
 
-    assert SETTINGS.content.TASK_LISTS == {3: "Pump Retrofit", 7: "Pump Seals"}
+    assert DATA.task_lists == {3: "Pump Retrofit", 7: "Pump Seals"}
 
 
 @pytest.mark.asyncio

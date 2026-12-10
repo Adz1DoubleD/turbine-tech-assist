@@ -2,7 +2,7 @@
 
 Each action checks the change, saves it, keeps the loaded data up to date and
 sends the alerts. Actions take the person doing it as any object with id,
-username and full_name.
+and full_name.
 """
 
 from datetime import datetime
@@ -13,8 +13,8 @@ from ..settings import SETTINGS
 
 
 def actor_name(user: Any) -> str:
-    """How a person is named in edit history and alerts: @username, else their name."""
-    return f"@{user.username}" if user.username else user.full_name
+    """How a person is named in edit history and alerts."""
+    return str(user.full_name)
 
 
 def local_now() -> datetime:

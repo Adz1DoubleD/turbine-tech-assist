@@ -8,7 +8,6 @@ import sentry_sdk
 
 from ..db import (
     attachment_add,
-    attachment_status,
     attachments_remove,
     content_add,
     content_delete,
@@ -18,6 +17,7 @@ from ..helpers import is_owner
 from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
 from ..storage import r2
+from ..store import DATA
 from . import actor_name, local_now
 from .deletes import request_delete
 
@@ -25,36 +25,70 @@ MAX_TITLE = 60
 MAX_BODY = 3000
 MAX_FILE_BYTES = 20 * 1024 * 1024
 FOLDERS = {"document": ("pdf", "pdf"), "photo": ("images", "jpg")}
+BULLET = re.compile(r"^(?:[├└•*·–-]\s+|[├└•](?=\S))")
+TITLE = re.compile(r"\*[^*]+\*")
+
+
+def tidy_text(body: str) -> str:
+    """A page's text in the one format pages use: a *Title* line for a heading,
+    "- " lines for bullets and a blank line between sections. Other bullet marks,
+    "Heading:" lines and runs of plain lines are turned into that; a single
+    line of its own stays as it is."""
+    blocks = []
+    for block in re.split(r"\n\s*\n", body.replace("\r\n", "\n").strip()):
+        lines = [x.strip() for x in block.splitlines() if x.strip()]
+        if not lines:
+            continue
+        while (
+            len(lines) >= 3
+            and TITLE.fullmatch(lines[0])
+            and lines[1].startswith("*")
+            and all(BULLET.match(x) for x in lines[2:])
+        ):
+            blocks.append(lines[0])
+            lines = lines[1:]
+        head, rest = lines[0], lines[1:]
+        if rest and (
+            TITLE.fullmatch(head)
+            or (head.endswith(":") and not BULLET.match(head))
+            or (head.startswith("*") and all(BULLET.match(x) for x in rest))
+        ):
+            blocks.append(
+                "\n".join(
+                    ["*" + head.removesuffix(":").replace("*", "").strip() + "*"]
+                    + ["- " + BULLET.sub("", x, count=1).strip() for x in rest]
+                )
+            )
+        elif len(lines) > 1 or BULLET.match(head):
+            blocks.append(
+                "\n".join("- " + BULLET.sub("", x, count=1).strip() for x in lines)
+            )
+        else:
+            blocks.append(head)
+    return "\n\n".join(blocks)
 
 
 def where(node_id: int | None) -> str:
-    """A content item's place, such as "Service › Oils", or "Content"."""
-    nodes = {n["id"]: n for n in (SETTINGS.content_items or {}).get("nodes", [])}
+    """A content item's place, such as "Service › Oils", or "Library"."""
+    nodes = {n["id"]: n for n in DATA.content}
     names: list[str] = []
     while node_id in nodes:
         names.insert(0, nodes[node_id]["title"])
         node_id = nodes[node_id]["parent_id"]
-    return " › ".join(names) or "Content"
+    return " › ".join(names) or "Library"
 
 
 def find_node(node_id: int | str | None) -> dict[str, Any] | None:
     """The content item with this id, if there is one."""
     return next(
-        (
-            n
-            for n in (SETTINGS.content_items or {}).get("nodes", [])
-            if str(n["id"]) == str(node_id)
-        ),
+        (n for n in DATA.content if str(n["id"]) == str(node_id)),
         None,
     )
 
 
 def has_file(node_id: int) -> bool:
     """Whether a page has a photo or PDF attached."""
-    return any(
-        a["node_id"] == node_id
-        for a in (SETTINGS.content_items or {}).get("attachments", [])
-    )
+    return any(a["node_id"] == node_id for a in DATA.attachments)
 
 
 def title_problem(
@@ -63,13 +97,11 @@ def title_problem(
     """Why a title can't be used in a folder, or None if it can."""
     taken = [
         n["title"].lower()
-        for n in (SETTINGS.content_items or {}).get("nodes", [])
+        for n in DATA.content
         if n["parent_id"] == parent and n["id"] != node_id
     ] + ([] if parent else ["io boards"])
     if not 0 < len(title) <= MAX_TITLE:
         return f"Keep the title between 1 and {MAX_TITLE} characters."
-    if any(c in title for c in "*_`["):
-        return "Titles can't contain * _ ` or [."
     if title.lower() in taken:
         return "Something with that title is already there."
     return None
@@ -94,9 +126,10 @@ async def add_item(
 ) -> tuple[dict[str, Any] | None, str]:
     """Add a page or folder, with a file if given. Returns the new item, or None
     and why it wasn't added."""
-    if SETTINGS.content_items is None:
+    if not DATA.content_loaded:
         return None, "⚠️ The content didn't load, so it can't be changed."
     title = title.strip()
+    body = tidy_text(body or "")
     problem = title_problem(parent, title)
     if not problem and kind == "page" and len(body or "") > MAX_BODY:
         problem = f"Keep the text to {MAX_BODY} characters. It's {len(body or '')}."
@@ -105,7 +138,7 @@ async def add_item(
     node = await content_add(
         parent, kind, title, body if kind == "page" else None, user.id
     )
-    SETTINGS.content_items["nodes"].append(node)
+    DATA.content.append(node)
     if file:
         await attach(user, node, file)
     await send_notification_turbine_tech_assist(
@@ -118,7 +151,7 @@ async def change_item(
     user: Any, node: dict[str, Any], field: str, value: str
 ) -> tuple[bool, str]:
     """Change a content item's title or a page's text, as one edit with one alert."""
-    value = value.strip()
+    value = value.strip() if field == "title" else tidy_text(value)
     if field == "title":
         problem = title_problem(node["parent_id"], value, node["id"])
     else:
@@ -152,20 +185,18 @@ async def change_item(
     return True, f"✅ Saved · {where(node['id'])}"
 
 
-async def remove_item(bot_data: dict, user: Any, node: dict[str, Any]) -> str:
+async def remove_item(user: Any, node: dict[str, Any]) -> str:
     """Delete a content item if the owner asks, or ask the owner for anyone else.
     A folder has to be empty first."""
-    nodes = SETTINGS.content_items["nodes"]
+    nodes = DATA.content
     if any(n["parent_id"] == node["id"] for n in nodes):
         return "⚠️ That folder has pages in it. Delete them first."
     label = where(node["id"])
     if not is_owner(user.id):
-        return await request_delete(bot_data, user, "content", node["id"], label)
+        return await request_delete(user, "content", node["id"], label)
     await content_delete(node["id"])
     nodes.remove(node)
-    SETTINGS.content_items["attachments"][:] = [
-        a for a in SETTINGS.content_items["attachments"] if a["node_id"] != node["id"]
-    ]
+    DATA.attachments[:] = [a for a in DATA.attachments if a["node_id"] != node["id"]]
     await send_notification_turbine_tech_assist(user, "content_deleted", label)
     return f"✅ Deleted · {label}"
 
@@ -178,7 +209,7 @@ async def attach(
     be saved anywhere."""
     folder, ext = FOLDERS[file["type"]]
     base = re.sub(r"\W+", "_", node["title"].lower()).strip("_") or "file"
-    taken = {a["path"] for a in SETTINGS.content_items["attachments"]}
+    taken = {a["path"] for a in DATA.attachments}
     path, n = f"{folder}/{base}.{ext}", 2
     while path in taken or (
         SETTINGS.files_dir and (Path(SETTINGS.files_dir) / path).exists()
@@ -200,10 +231,8 @@ async def attach(
     if not stored:
         return None
 
-    attachment = await attachment_add(node["id"], file["type"], "", "", path, user.id)
-    await attachment_status(attachment["id"], "saved")
-    attachment["status"] = "saved"
-    SETTINGS.content_items["attachments"].append(attachment)
+    attachment = await attachment_add(node["id"], file["type"], path, user.id)
+    DATA.attachments.append(attachment)
     return attachment
 
 
@@ -214,10 +243,8 @@ async def set_file(user: Any, node: dict[str, Any], file: dict[str, Any]) -> str
         if not is_owner(user.id):
             return "⚠️ Only the owner can replace or remove a file."
         replaced = await attachments_remove(node["id"])
-        SETTINGS.content_items["attachments"][:] = [
-            a
-            for a in SETTINGS.content_items["attachments"]
-            if a["node_id"] != node["id"]
+        DATA.attachments[:] = [
+            a for a in DATA.attachments if a["node_id"] != node["id"]
         ]
     added = await attach(user, node, file)
     if added is None:
@@ -237,9 +264,7 @@ async def remove_file(user: Any, node: dict[str, Any]) -> str:
     if not is_owner(user.id):
         return "⚠️ Only the owner can replace or remove a file."
     await attachments_remove(node["id"])
-    SETTINGS.content_items["attachments"][:] = [
-        a for a in SETTINGS.content_items["attachments"] if a["node_id"] != node["id"]
-    ]
+    DATA.attachments[:] = [a for a in DATA.attachments if a["node_id"] != node["id"]]
     await send_notification_turbine_tech_assist(
         user, "content_edited", where(node["id"]), message="File removed"
     )

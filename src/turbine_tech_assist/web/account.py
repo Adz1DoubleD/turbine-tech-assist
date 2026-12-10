@@ -5,8 +5,9 @@ import html
 from aiohttp import web
 
 from ..actions.users import MAX_FEEDBACK, request_role, send_feedback
-from ..db import account_get, email_mute_toggle, email_muted
-from .core import ACTOR, ADMIN, HOME, USER, bot_data, done, field, form, respond
+from ..db import account_get, email_choices, email_choices_save
+from ..mail import STAFF_EMAILS
+from .core import ACTOR, ADMIN, HOME, USER, done, field, form, respond
 
 
 async def feedback(request: web.Request) -> web.Response:
@@ -36,6 +37,7 @@ async def feedback(request: web.Request) -> web.Response:
             "Send",
         )
         + "</div>",
+        back=("", "Home"),
     )
 
 
@@ -43,32 +45,29 @@ async def settings(request: web.Request) -> web.Response:
     """Appearance, which emails to get, admin requests and logging out."""
     home = request.app[HOME]
     verbs = {"added": "Added", "edited": "Edited", "deleted": "Deleted"}
+    current = (await email_choices()).get(
+        request[USER], set(STAFF_EMAILS) if request[ADMIN] else set()
+    )
     if request.method == "POST":
         sent = await request.post()
         do = str(sent.get("do", ""))
         if do == "admin" and not request[ADMIN]:
-            status = await request_role(bot_data(), request[ACTOR], "admin")
-        elif do in verbs and request[ADMIN]:
-            on = await email_mute_toggle(request[USER], do)
-            status = f"📧 Emails when something is {do}: {'on' if on else 'off'}"
+            status = await request_role(request[ACTOR], "admin")
         elif do in verbs or do == "news":
-            on = not await email_mute_toggle(request[USER], do, "email_wanted")
+            current ^= {do}
+            await email_choices_save(request[USER], current)
             status = (
-                f"📧 New feature emails: {'on' if on else 'off'}"
+                f"ℹ️ New feature emails: {'on' if do in current else 'off'}"
                 if do == "news"
-                else f"📧 Emails when something is {do}: {'on' if on else 'off'}"
+                else f"ℹ️ Emails when something is {do}: "
+                f"{'on' if do in current else 'off'}"
             )
         else:
             raise web.HTTPBadRequest(text="Unknown setting.")
         raise done(request, "settings", status)
 
     account = await account_get(user_id=request[USER])
-    muted = (await email_muted()).get(request[USER], set()) if request[ADMIN] else set()
-    wanted = (await email_muted("email_wanted")).get(request[USER], set())
-    choices = {
-        verb: (verb not in muted) if request[ADMIN] else (verb in wanted)
-        for verb in verbs
-    } | {"news": "news" in wanted}
+    choices = {verb: verb in current for verb in [*verbs, "news"]}
     return respond(
         request,
         "Settings",
@@ -108,7 +107,10 @@ async def settings(request: web.Request) -> web.Response:
             )
         )
         + (
-            "<div class='card'><p><b>Email login:</b> "
+            "<div class='card'><p><b>Name:</b> "
+            f"{html.escape(account['name'] or '')}<br>"
+            "<span class='muted'>Only the owner can change names.</span></p>"
+            "<p><b>Email login:</b> "
             f"{html.escape(account['email'])}"
             + ("" if account["verified"] else " (not confirmed yet)")
             + f"</p><a href='{home}forgot'>Change your password</a></div>"
@@ -118,7 +120,7 @@ async def settings(request: web.Request) -> web.Response:
         + (
             ""
             if request[ADMIN]
-            else "<div class='card'><p>Want to add and edit codes, parts and content? "
+            else "<div class='card'><p>Want to add and edit codes, parts and the Library? "
             "Ask for admin rights.</p>"
             + form(
                 request,
@@ -136,7 +138,7 @@ async def settings(request: web.Request) -> web.Response:
 
 async def request_access(request: web.Request) -> web.Response:
     """For someone logged in but not approved: ask the owner for access."""
-    status = await request_role(bot_data(), request[ACTOR], "access")
+    status = await request_role(request[ACTOR], "access")
     return respond(
         request,
         "Access requested",

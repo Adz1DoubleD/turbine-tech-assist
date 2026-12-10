@@ -1,6 +1,7 @@
 """Work weather from the weather-assist package, using this site's settings."""
 
-from io import BytesIO
+import time
+from typing import Any
 
 import weather_assist
 
@@ -27,7 +28,33 @@ def cefas_page_url() -> str | None:
     return weather_assist.cefas_page_url()
 
 
-async def get_weather(tomorrow: bool = False) -> tuple[str, BytesIO | None]:
-    """Today's or tomorrow's work weather as text, with the wave chart if any."""
+async def get_weather(tomorrow: bool = False) -> weather_assist.Weather:
+    """Today's or tomorrow's work weather, with the wave chart."""
     _use_settings()
     return await weather_assist.get_weather(tomorrow=tomorrow)
+
+
+SAVED: dict[str, tuple[float, list[Any]]] = {}
+SAVE_FOR = 3600
+
+
+async def get_tides() -> list[weather_assist.Tide]:
+    """The tide station's high and low waters, asked of WindQuest at most once an
+    hour."""
+    if time.time() - SAVED.get("tides", (0.0, []))[0] > SAVE_FOR:
+        _use_settings()
+        tides = await weather_assist.get_tides()
+        if tides:
+            SAVED["tides"] = (time.time(), tides)
+    return list(SAVED.get("tides", (0.0, []))[1])
+
+
+async def get_water_levels() -> list[weather_assist.WaterPoint]:
+    """Each WindQuest location's hourly water level, asked of WindQuest at most
+    once an hour."""
+    if time.time() - SAVED.get("levels", (0.0, []))[0] > SAVE_FOR:
+        _use_settings()
+        points = await weather_assist.get_water_levels()
+        if points:
+            SAVED["levels"] = (time.time(), points)
+    return list(SAVED.get("levels", (0.0, []))[1])

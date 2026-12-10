@@ -31,9 +31,11 @@ async def test_a_change_is_emailed_with_its_kind_and_the_owners_undo(emails):
     )
 
     ((text, kwargs),) = emails
-    assert "Code Edited" in text and "E100" in text and "Reset the pump" in text
-    assert "• Was:\nOld advice" in text
+    assert text.startswith("Fault code edited: E100\n")
+    assert "Advice:\nReset the pump" in text and "By: Ann" in text
+    assert text.endswith("Was:\nOld advice")
     assert kwargs == {
+        "path": "codes?q=E100",
         "owner_only": False,
         "skip": 5,
         "undo": "code:7:0",
@@ -46,7 +48,8 @@ async def test_new_users_go_to_the_owner_only(emails):
     await notify.send_notification_turbine_tech_assist(ANN)
 
     assert emails[0][1]["owner_only"] is True
-    assert "@ann" in emails[0][0]
+    assert emails[0][0] == "New user: Ann"
+    assert emails[0][1]["path"] == "admin"
 
 
 @pytest.mark.asyncio

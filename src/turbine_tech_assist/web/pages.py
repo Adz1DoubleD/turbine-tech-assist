@@ -38,7 +38,7 @@ LIGHT = """
   --bg: #f3f5f7; --card: #ffffff; --text: #0e1726; --muted: #5b6675;
   --body: #2a3441; --line: #e2e7ec; --subtle: #e8ecf0; --tint: #e3f2f3;
   --accent: #0e7c86; --accent-fg: #0e7c86; --accent-text: #ffffff; --code: #edf0f3;
-  --hl: #fdf1dd; --danger: #c62828;
+  --hl: #fdf1dd; --danger: #c62828; --good: #2e7d32; --warn: #b26a00; --tiles: none;
   --shadow: 0 1px 2px rgba(14,23,38,.06), 0 4px 16px rgba(14,23,38,.05);
 """
 
@@ -46,7 +46,8 @@ DARK = """
   --bg: #0b1118; --card: #151d27; --text: #e8edf2; --muted: #9aa5b1;
   --body: #c9d2dc; --line: #243040; --subtle: #1f2935; --tint: #12343a;
   --accent: #0e7c86; --accent-fg: #4cc3cc; --accent-text: #ffffff; --code: #1f2935;
-  --hl: #5a4012; --danger: #e05a5a; --shadow: none;
+  --hl: #5a4012; --danger: #e05a5a; --good: #5cb860; --warn: #e3a33b;
+  --shadow: none; --tiles: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9);
 """
 
 STYLE = f"""
@@ -56,13 +57,15 @@ STYLE = f"""
 }}
 :root[data-theme=dark] {{ color-scheme: dark; {DARK} }}
 * {{ box-sizing: border-box; }}
+[id] {{ scroll-margin-top: 84px; }}
 body {{
   margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }}
 header {{
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  max-width: 760px; margin: 0 auto; padding: 16px 16px 4px;
+  position: sticky; top: 0; z-index: 20; background: var(--bg);
+  padding: 12px max(16px, calc((100% - 728px) / 2)); border-bottom: 1px solid var(--line);
 }}
 header .brand {{
   display: flex; align-items: center; gap: 10px; color: var(--text);
@@ -85,14 +88,14 @@ header .tools {{ display: flex; align-items: center; gap: 8px; }}
 }}
 .tip {{
   position: fixed; right: 12px; left: 12px; max-width: 360px; margin-left: auto;
-  z-index: 20; padding: 14px 16px; border-radius: 14px; background: var(--card);
+  z-index: 20; padding: 14px 52px 14px 16px; border-radius: 14px; background: var(--card);
   color: var(--text); box-shadow: var(--shadow);
 }}
 a.round {{ text-decoration: none; }}
 .news {{ position: relative; margin-bottom: 16px; padding: 16px 44px 12px 16px; }}
 .news ul {{ margin: 8px 0 0; padding-left: 18px; }}
 .news li {{ margin: 4px 0; }}
-.news .close {{ position: absolute; top: 6px; right: 6px; min-height: 36px; }}
+.news .close, .tip .close {{ position: absolute; top: 6px; right: 6px; min-height: 36px; }}
 .logout {{ margin: 24px 0; }}
 .logout button {{ width: 100%; background: var(--card); color: var(--text); }}
 .picks {{ display: flex; gap: 6px; padding: 6px; }}
@@ -135,6 +138,8 @@ a {{ color: var(--accent-fg); }}
   color: var(--text); text-decoration: none; font-weight: 500;
 }}
 .list a::after {{ content: "›"; margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 20px; }}
+ul.plain {{ list-style: none; margin: 0; padding: 0; }}
+ul.plain li + li {{ margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }}
 .tiles {{
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
   margin: 0 0 12px;
@@ -163,28 +168,122 @@ button {{
 }}
 button.quiet {{ background: transparent; color: var(--muted); padding: 4px 8px; }}
 a.button {{
-  display: inline-flex; align-items: center; min-height: 44px; margin: 8px 8px 0 0;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 8px 8px 0 0;
   padding: 10px 16px; border-radius: 12px; background: var(--accent);
   color: var(--accent-text); text-decoration: none; font-weight: 600;
 }}
 a.button.quiet {{ background: var(--card); color: var(--accent-fg); }}
+.card.split {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; }}
+.card.split a.button {{ margin: 0; min-height: 0; padding: 4px 8px; white-space: nowrap; }}
 .muted {{ color: var(--muted); }}
+.history {{ margin: 10px 0 0; font-size: 13px; }}
+.level {{ white-space: nowrap; }}
+.level::before {{
+  content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px;
+  border-radius: 50%; background: var(--muted); vertical-align: 1px;
+}}
+.level.green::before {{ background: var(--good); }}
+.level.yellow::before {{ background: var(--warn); }}
+.level.red::before {{ background: var(--danger); }}
+.alert {{ border-left: 4px solid var(--warn); }}
+.alert.red {{ border-left-color: var(--danger); }}
+.weather .now {{ margin: 0 0 8px; font-size: 1.1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }}
+.weather .now a.button {{ margin: 0 0 0 auto; min-height: 0; padding: 4px 8px; font-size: 0.9rem; }}
+.weather img {{ display: block; width: 100%; height: auto; margin-top: 12px; border-radius: 10px; }}
+.key {{ display: flex; flex-wrap: wrap; gap: 4px 16px; }}
+.site-map {{
+  margin: 12px 0 0; padding: 10px; background: var(--card); border-radius: 16px;
+  box-shadow: var(--shadow);
+}}
+#site-map {{
+  height: 60vh; min-height: 320px; max-height: 640px; border-radius: 12px;
+  background: var(--subtle); z-index: 0;
+}}
+.leaflet-tile-pane {{ filter: var(--tiles); }}
+.leaflet-container {{ font: inherit; }}
+.site-map .source {{ flex-basis: 100%; font-size: 12px; }}
+.site-map figcaption {{
+  display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 4px 0;
+  color: var(--muted); font-size: 13px;
+}}
+.swatch {{
+  display: inline-block; width: 11px; height: 11px; margin-right: 6px;
+  border-radius: 50%; vertical-align: -1px;
+}}
+.swatch.wtg {{ background: var(--muted); }}
+.swatch.tidal {{ background: var(--accent-fg); }}
+.swatch.oss {{ background: var(--text); }}
+.swatch.here {{ background: var(--danger); }}
+#site-map.wide .farm-label {{ display: none; }}
+.swatch.cable {{ height: 3px; border-radius: 2px; vertical-align: 3px; background: var(--warn); }}
+.swatch.corridor {{ border-radius: 2px; background: var(--warn); opacity: .35; }}
+.layers {{ display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 4px 0; }}
+.leaflet-tooltip.wtg-label {{
+  padding: 0 2px; background: none; border: 0; box-shadow: none;
+  color: var(--text); font-size: 11px; font-weight: 600;
+  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg);
+}}
+.leaflet-tooltip.wtg-label::before, .leaflet-tooltip.farm-label::before {{ display: none; }}
+.leaflet-tooltip.farm-label {{
+  padding: 0; background: none; border: 0; box-shadow: none; color: var(--muted);
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
+}}
+.leaflet-tooltip.wtg-label.here {{ font-size: 13px; color: var(--danger); }}
+#site-map.far .wtg-label:not(.here) {{ display: none; }}
+button.chip {{
+  min-height: 36px; padding: 6px 14px; border-radius: 999px; font-size: 14px;
+  background: var(--subtle); color: var(--text); border: 1px solid var(--line);
+}}
+button.chip[aria-pressed=true] {{
+  background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+}}
 .text {{ white-space: pre-wrap; }}
+.sheet section + section {{ margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }}
+.sheet h3 {{ margin: 0 0 4px; font-size: 1rem; }}
+.sheet h2 {{ margin: 0; font-size: 1.1rem; color: var(--accent-fg); text-transform: none; letter-spacing: 0; }}
+.sheet h3 b, .sheet h2 b {{ font-weight: inherit; }}
+.sheet ul {{ margin: 0; padding-left: 20px; color: var(--body); }}
+.sheet li {{ margin: 2px 0; }}
+.sheet li::marker {{ color: var(--muted); }}
 code, pre {{ background: var(--code); border-radius: 6px; font-size: .92em; color: var(--text); }}
 code {{ padding: 1px 6px; }}
 pre {{ padding: 10px; overflow-x: auto; white-space: pre-wrap; }}
 img {{ max-width: 100%; height: auto; border-radius: 10px; display: block; }}
 .files a.file {{ display: inline-block; margin: 4px 0; }}
-.crumbs {{ font-size: .9rem; margin: 0 0 4px; color: var(--muted); }}
+.back {{
+  display: inline-flex; align-items: center; gap: 2px; min-height: 36px; margin: 0 0 2px -6px;
+  padding: 0 8px 0 2px; border-radius: 8px; color: var(--accent-fg); text-decoration: none;
+  font-size: .95rem; font-weight: 500;
+}}
+.back:hover {{ background: var(--subtle); }}
 label {{ display: block; margin: 0 0 14px; color: var(--muted); font-size: .9rem; }}
 label input, label textarea, label select {{
   display: block; width: 100%; margin-top: 6px; padding: 12px 14px; font: inherit;
   font-size: 16px; color: var(--text); background: var(--card);
   border: 1px solid var(--line); border-radius: 12px;
 }}
-label input[type=checkbox] {{ display: inline; width: auto; margin: 0 8px 0 0; }}
+label input[type=checkbox], label input[type=radio] {{ display: inline; width: auto; margin: 0 8px 0 0; }}
 textarea {{ min-height: 140px; resize: vertical; }}
+label input[type=file] {{
+  padding: 10px; border-style: dashed; color: var(--muted); font-size: 14px; cursor: pointer;
+}}
+input[type=file]::file-selector-button {{
+  margin-right: 12px; padding: 8px 14px; border: 0; border-radius: 10px;
+  background: var(--subtle); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+}}
+.hint {{ margin: -8px 0 16px; color: var(--muted); font-size: 13px; line-height: 2; }}
+.hint code {{ margin-right: 4px; font-size: 12px; white-space: nowrap; }}
+form:has(input[name=kind][value=folder]:checked) .page-only {{ display: none; }}
 .note {{ background: var(--tint); color: var(--text); }}
+.note.good, .note.bad, .note.warn, .note.info {{ position: relative; padding-left: 44px; border-left: 4px solid; }}
+.note .icon {{ position: absolute; left: 14px; top: 16px; }}
+.note.good {{ border-left-color: var(--good); }} .note.good .icon {{ color: var(--good); }}
+.note.bad {{ border-left-color: var(--muted); }} .note.bad .icon {{ color: var(--muted); }}
+.note.warn {{ border-left-color: var(--warn); }} .note.warn .icon {{ color: var(--warn); }}
+.note.info {{ border-left-color: var(--accent-fg); }} .note.info .icon {{ color: var(--accent-fg); }}
+.note:has(> .close) {{ position: relative; padding-right: 52px; }}
+.note > .close {{ position: absolute; top: 6px; right: 6px; min-height: 36px; }}
 .actions {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }}
 .actions form {{ margin: 0; }}
 .actions a.button {{ margin: 0; }}
@@ -192,7 +291,7 @@ button.danger, a.button.danger {{ background: var(--danger); color: #fff; }}
 .table {{ overflow-x: auto; }}
 table {{ width: 100%; border-collapse: collapse; }}
 th, td {{ text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }}
-th {{ color: var(--muted); font-weight: 600; }}
+th {{ color: var(--muted); font-weight: 600; white-space: nowrap; }}
 tr:last-child td {{ border-bottom: 0; }}
 a.hit {{
   display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; padding: 14px 16px;
@@ -221,11 +320,19 @@ nav.bar a {{
   color: var(--muted); text-decoration: none; font-size: 12px; font-weight: 500;
 }}
 nav.bar a.on {{ color: var(--accent-fg); font-weight: 600; }}
+.badge {{
+  display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px;
+  border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px;
+  font-weight: 700; line-height: 18px; text-align: center;
+}}
+nav.bar a {{ position: relative; }}
+nav.bar .badge {{ position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; }}
+.actions button.quiet {{ background: var(--subtle); color: var(--text); padding: 11px 16px; }}
 nav.top {{ display: none; }}
 @media (min-width: 760px) {{
   nav.bar {{ display: none; }}
   main {{ padding-bottom: 48px; }}
-  header {{ max-width: 960px; }}
+  header {{ padding-inline: max(16px, calc((100% - 928px) / 2)); }}
   nav.top {{ display: flex; gap: 4px; margin-left: auto; }}
   nav.top a {{
     padding: 8px 14px; border-radius: 10px; color: var(--muted); text-decoration: none;
@@ -258,10 +365,23 @@ PATHS = {
     "install": "M12 3v12 M7 10l5 5 5-5 M5 21h14",
     "page": "M6 3h9l5 5v13H6z M14 3v6h6 M9 13h6 M9 17h6",
     "shield": "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+    "prev": "M15 18l-6-6 6-6",
+    "next": "M9 18l6-6-6-6",
     "person": "M12 3a4 4 0 100 8 4 4 0 100-8z M4 21a8 8 0 0116 0",
     "moon": "M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z",
     "sun": "M12 8a4 4 0 100 8 4 4 0 100-8z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 "
     "M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4",
+}
+
+NOTE = re.compile("<div class='card note'>(✅|❌|⏳|⚠️?|ℹ️?|🗑️?|✉️?) *")
+NOTE_KINDS = {
+    "✅": ("good", "M5 12l5 5 9-10"),
+    "🗑": ("good", "M5 12l5 5 9-10"),
+    "✉": ("good", "M4 6h16v12H4z M4 7l8 6 8-6"),
+    "❌": ("bad", "M12 3a9 9 0 100 18 9 9 0 100-18z M15 9l-6 6 M9 9l6 6"),
+    "⚠": ("warn", "M12 3l9 16H3z M12 10v4 M12 17h.01"),
+    "ℹ": ("info", "M12 3a9 9 0 100 18 9 9 0 100-18z M12 11v5 M12 8h.01"),
+    "⏳": ("info", "M12 3a9 9 0 100 18 9 9 0 100-18z M12 7v5l3 2"),
 }
 
 
@@ -301,14 +421,48 @@ def page(
     token: str = "",
     path: str = "",
     admin: bool = False,
+    waiting: int = 0,
 ) -> str:
     """A whole page: the header with the light/dark switch and, when signed in,
-    Log out and the bottom bar."""
+    Log out and the bottom bar. waiting is how many requests the owner has to
+    answer, shown on the Admin tab."""
+    body = NOTE.sub(
+        lambda m: (
+            f"<div class='card note {NOTE_KINDS[m[1][0]][0]}'>"
+            + SVG.format(
+                size=20, width=2, extra=" class=icon", d=NOTE_KINDS[m[1][0]][1]
+            )
+        ),
+        body,
+    )
     section = path[len(home) :].split("/", 1)[0] if path.startswith(home) else ""
-    if section in ("add", "users", "requests", "import", "export"):
+    if section in (
+        "add",
+        "users",
+        "requests",
+        "import",
+        "export",
+        "vessels",
+        "tidal",
+        "invite",
+    ):
         section = "admin"
     links = [("", "home", "Home"), ("search", "search", "Search")] + (
-        [("admin", "shield", "Admin")] if admin else []
+        [
+            (
+                "admin",
+                "shield",
+                "Admin"
+                + (
+                    f"<span class='badge' aria-label='{waiting} waiting'>{waiting}"
+                    "</span>"
+                    if waiting
+                    else ""
+                ),
+            )
+        ]
+        if admin
+        else []
     )
     bar = (
         "<nav class='bar' aria-label='Main'><div>"
@@ -366,7 +520,8 @@ def page(
         )
         + "</div></header>"
         + "<div id='install-tip' class='tip' hidden>Tap Share (⬆), then "
-        "<b>Add to Home Screen</b>.</div>"
+        "<b>Add to Home Screen</b>.<button type='button' class='quiet close' "
+        "aria-label='Close'>✕</button></div>"
         "<script>(function(){var b=document.getElementById('install'),"
         "tip=document.getElementById('install-tip'),wait;"
         "if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)"

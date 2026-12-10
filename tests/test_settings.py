@@ -21,7 +21,6 @@ def test_setup_reads_its_own_environment(monkeypatch):
         "SITE_NAME": "Site Turbine Tech Assist",
         "WTG_PREFIX": "ST",
         "SECRET_KEY": "s3cret",
-        "OWNER_ID": "42",
         "OWNER_EMAIL": "boss@example.com",
         "DB_URL": "mysql://u:p@h/ts",
         "TIMEZONE": "UTC",
@@ -36,7 +35,7 @@ def test_setup_reads_its_own_environment(monkeypatch):
     setup()
 
     assert (SETTINGS.name, SETTINGS.wtg_prefix) == ("Site Turbine Tech Assist", "ST")
-    assert (SETTINGS.secret_key, SETTINGS.owner_id) == ("s3cret", "42")
+    assert SETTINGS.secret_key == "s3cret" and "OWNER_ID" not in ENV_VARS.values()
     assert (SETTINGS.owner_email, SETTINGS.timezone) == ("boss@example.com", "UTC")
     assert SETTINGS.db_url == "mysql://u:p@h/ts"
     assert (SETTINGS.cefas_buoy, SETTINGS.windquest_location) == ("BUOY1", "Site 1")
@@ -54,14 +53,14 @@ def test_the_old_bot_settings_are_gone():
 
 def test_a_host_prefix_reads_only_the_prefixed_names(monkeypatch):
     monkeypatch.setattr(SETTINGS, "secret_key", None)
-    monkeypatch.setattr(SETTINGS, "owner_id", None)
+    monkeypatch.setattr(SETTINGS, "owner_email", None)
     monkeypatch.setenv("SECRET_KEY", "host-own")
-    monkeypatch.setenv("SITE_OWNER_ID", "42")
+    monkeypatch.setenv("SITE_OWNER_EMAIL", "boss@example.com")
 
     setup("SITE_")
 
     assert SETTINGS.secret_key is None
-    assert SETTINGS.owner_id == "42"
+    assert SETTINGS.owner_email == "boss@example.com"
     assert SETTINGS.env_prefix == "SITE_"
 
 
@@ -134,3 +133,13 @@ def test_test_mode_is_read_from_the_environment(monkeypatch):
     setup()
 
     assert is_test_mode() is True
+
+
+def test_stray_spaces_around_a_setting_are_ignored(monkeypatch):
+    monkeypatch.setenv("TURBINE_TECH_ASSIST_CEFAS_BUOY", "  BUOY1 ")
+    monkeypatch.setenv("TURBINE_TECH_ASSIST_WINDQUEST_LOCATION", " ")
+
+    setup("TURBINE_TECH_ASSIST_")
+
+    assert SETTINGS.cefas_buoy == "BUOY1"
+    assert SETTINGS.windquest_location != " "

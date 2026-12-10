@@ -6,21 +6,22 @@ from ..db import delete_entry, part_add, part_update
 from ..helpers import is_owner
 from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
+from ..store import DATA
 from . import actor_name, local_now
 from .deletes import request_delete
 
 PART_FIELDS = {
-    "part_no": ("🔢", "", 20),
-    "stock_no": ("🏷️", "", 20),
-    "location": ("📍", "", 40),
-    "description": ("📝", "Description", 160),
+    "part_no": ("", 20),
+    "stock_no": ("", 20),
+    "location": ("", 40),
+    "description": ("Description", 160),
 }
 OPTIONAL_FIELDS = ("stock_no", "location")
 
 
 def part_label(field: str) -> str:
     """A part field's name as people see it."""
-    return PART_FIELDS[field][1] or getattr(SETTINGS, f"{field}_label")
+    return PART_FIELDS[field][0] or getattr(SETTINGS, f"{field}_label")
 
 
 def clean_part_value(field: str, text: str) -> str:
@@ -31,19 +32,18 @@ def clean_part_value(field: str, text: str) -> str:
         value = value.upper()
     if field in OPTIONAL_FIELDS and value == "-":
         value = ""
-    return value[: PART_FIELDS[field][2]]
+    return value[: PART_FIELDS[field][1]]
 
 
-def find_part(bot_data: dict, part_id: int | str) -> dict[str, Any] | None:
+def find_part(part_id: int | str) -> dict[str, Any] | None:
     """The loaded part with this id, if there is one."""
     return next(
-        (p for p in bot_data.get("parts", []) if str(p.get("id")) == str(part_id)),
+        (p for p in DATA.parts if str(p.get("id")) == str(part_id)),
         None,
     )
 
 
 async def add_part(
-    bot_data: dict,
     user: Any,
     part_no: str,
     description: str,
@@ -57,7 +57,7 @@ async def add_part(
         "stock_no": clean_part_value("stock_no", stock_no),
         "location": clean_part_value("location", location),
     }
-    parts = bot_data.setdefault("parts", [])
+    parts = DATA.parts
     if not entry["part_no"] or not entry["description"]:
         return None, f"⚠️ {part_label('part_no')} and Description are both needed."
     if any(p["part_no"] == entry["part_no"] for p in parts):
@@ -82,7 +82,7 @@ async def add_part(
 
 
 async def change_part(
-    bot_data: dict, user: Any, part: dict[str, Any], typed: dict[str, str]
+    user: Any, part: dict[str, Any], typed: dict[str, str]
 ) -> tuple[bool, str]:
     """Save new values for some of a part's fields as one edit, with one alert.
     Returns whether anything was saved and what to tell the person."""
@@ -95,8 +95,7 @@ async def change_part(
         return False, "ℹ️ No change."
     new_no = changed.get("part_no")
     if new_no and any(
-        p["part_no"].upper() == new_no and p.get("id") != part["id"]
-        for p in bot_data.get("parts", [])
+        p["part_no"].upper() == new_no and p.get("id") != part["id"] for p in DATA.parts
     ):
         return False, f"⚠️ {new_no} already exists."
 
@@ -128,14 +127,14 @@ async def change_part(
     return True, "✅ Saved"
 
 
-async def remove_part(bot_data: dict, user: Any, part: dict[str, Any]) -> str:
+async def remove_part(user: Any, part: dict[str, Any]) -> str:
     """Delete a part if the owner asks, or ask the owner for anyone else."""
     label = f"{part['part_no']} – {part['description']}"
     if not is_owner(user.id):
-        return await request_delete(bot_data, user, "part", part["id"], label)
+        return await request_delete(user, "part", part["id"], label)
     if not await delete_entry("parts", "id", part["id"]):
         return "⚠️ Part not found in the database."
-    parts = bot_data.get("parts", [])
+    parts = DATA.parts
     if part in parts:
         parts.remove(part)
     await send_notification_turbine_tech_assist(

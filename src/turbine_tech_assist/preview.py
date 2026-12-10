@@ -145,8 +145,9 @@ async def main(argv: list[str] | None = None) -> int:
     print("   Test mode: emails print here, files aren't stored, live isn't touched.")
     if args.wifi:
         print(
-            "   On a phone, to try Install: open chrome://flags, enable "
+            "   For no-signal pages on a phone: open chrome://flags, enable "
             f"'Insecure origins treated as secure' and add http://{address}:{args.port}"
+            "\n   (Install needs https, so try it on the live site.)"
         )
     try:
         await asyncio.Event().wait()

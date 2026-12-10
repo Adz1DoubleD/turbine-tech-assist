@@ -17,7 +17,7 @@ from ..actions.transfers import (
     save_import,
 )
 from ..db import db_export, db_tables
-from .core import HOME, OWNER, bot_data, done, form, respond
+from .core import HOME, OWNER, done, form, respond
 from .manage import admins_only
 
 
@@ -40,6 +40,7 @@ async def exports(request: web.Request) -> web.Response:
             else ""
         )
         + f"<ul class='list'>{links}</ul>",
+        back=("admin", "Admin"),
     )
 
 
@@ -101,9 +102,9 @@ async def imports(request: web.Request) -> web.Response:
                 + "</div>"
             )
         elif sent.get("confirm"):
-            raise done(request, "import", await save_import(bot_data(), kind, rows))
+            raise done(request, "import", await save_import(kind, rows))
         else:
-            headline, counts = import_summary(bot_data(), kind, rows)
+            headline, counts = import_summary(kind, rows)
             return respond(
                 request,
                 "Check the import",
@@ -119,6 +120,7 @@ async def imports(request: web.Request) -> web.Response:
                     "Import",
                 )
                 + f"<a class='button quiet' href='{home}import'>Cancel</a></div>",
+                back=("import", "Import"),
             )
     else:
         body = ""
@@ -144,4 +146,5 @@ async def imports(request: web.Request) -> web.Response:
             "Check",
         )
         + "</div>",
+        back=("admin", "Admin"),
     )
