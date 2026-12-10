@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.2.0...v6.3.0) (2026-12-10)
+
+
+### Features
+
+* link previews and a page not found page ([#124](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/124)) ([ec511c2](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/ec511c2d4ec71c399485ba76112f8ebef332081e))
+
 ## [6.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.1.0...v6.2.0) (2026-12-10)
 
 
