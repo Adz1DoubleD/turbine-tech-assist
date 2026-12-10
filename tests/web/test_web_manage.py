@@ -315,5 +315,5 @@ async def test_admins_see_add_and_delete_on_the_task_list(client, db):
         await client.get("/turbine-tech-assist/task-lists", headers=headers)
     ).text()
 
-    assert "href='/turbine-tech-assist/task-lists/new'>➕ Add Task List</a>" in text
+    assert "href='/turbine-tech-assist/task-lists/new'>Add Task List</a>" in text
     assert "href='/turbine-tech-assist/task-lists/7/remove'" in text

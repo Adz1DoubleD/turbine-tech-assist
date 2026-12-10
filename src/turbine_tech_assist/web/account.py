@@ -19,7 +19,7 @@ async def feedback(request: web.Request) -> web.Response:
     return respond(
         request,
         "Feedback",
-        "<h1>💬 Feedback</h1><div class='card'>"
+        "<h1>Feedback</h1><div class='card'>"
         "<p>What would you like to tell the admins? For example: advice that's out "
         "of date, or a manual that's missing.</p>"
         + form(
@@ -40,9 +40,9 @@ async def feedback(request: web.Request) -> web.Response:
 
 
 async def settings(request: web.Request) -> web.Response:
-    """Choose which change emails to get (admins), and ask for admin rights."""
+    """Appearance, which emails to get, admin requests and logging out."""
     home = request.app[HOME]
-    verbs = {"added": "✅ Added", "edited": "✏️ Edited", "deleted": "🗑️ Deleted"}
+    verbs = {"added": "Added", "edited": "Edited", "deleted": "Deleted"}
     if request.method == "POST":
         sent = await request.post()
         do = str(sent.get("do", ""))
@@ -51,41 +51,62 @@ async def settings(request: web.Request) -> web.Response:
         elif do in verbs and request[ADMIN]:
             on = await email_mute_toggle(request[USER], do)
             status = f"📧 Emails when something is {do}: {'on' if on else 'off'}"
+        elif do in verbs or do == "news":
+            on = not await email_mute_toggle(request[USER], do, "email_wanted")
+            status = (
+                f"📧 New feature emails: {'on' if on else 'off'}"
+                if do == "news"
+                else f"📧 Emails when something is {do}: {'on' if on else 'off'}"
+            )
         else:
             raise web.HTTPBadRequest(text="Unknown setting.")
         raise done(request, "settings", status)
 
     account = await account_get(user_id=request[USER])
     muted = (await email_muted()).get(request[USER], set()) if request[ADMIN] else set()
+    wanted = (await email_muted("email_wanted")).get(request[USER], set())
+    choices = {
+        verb: (verb not in muted) if request[ADMIN] else (verb in wanted)
+        for verb in verbs
+    } | {"news": "news" in wanted}
     return respond(
         request,
         "Settings",
-        "<h1>👤 Settings</h1>"
-        + (
-            "<h2>📧 Email me when something is…</h2><ul class='list'>"
+        "<h1>Settings</h1><h2>Appearance</h2><div class='card picks'>"
+        + "".join(
+            f"<button type='button' data-pick='{v}' aria-pressed='false' "
+            f"onclick=\"setTheme('{v}')\">{label}</button>"
+            for v, label in (
+                ("light", "Light"),
+                ("dark", "Dark"),
+                ("auto", "Auto"),
+            )
+        )
+        + "</div><script>(function(){var v='auto';try{v=localStorage.getItem("
+        "'theme')||'auto'}catch(e){}document.querySelectorAll('[data-pick]')"
+        ".forEach(function(b){b.setAttribute('aria-pressed',b.dataset.pick===v)})"
+        "})()</script>"
+        + "".join(
+            f"<h2>{heading}</h2><ul class='list'>"
             + "".join(
                 "<li><div class='actions' style='padding: 6px 16px; margin: 0'>"
                 f"<span style='flex: 1'>{label}</span>"
-                f"<span class='muted'>{'Off' if verb in muted else 'On'}</span>"
+                f"<span class='muted'>{'On' if choices[verb] else 'Off'}</span>"
                 + form(
                     request,
                     f"{home}settings",
                     f"<input type='hidden' name='do' value='{verb}'>",
-                    "Turn On" if verb in muted else "Turn Off",
+                    "Turn Off" if choices[verb] else "Turn On",
                 )
                 + "</div></li>"
-                for verb, label in verbs.items()
+                for verb, label in rows
             )
-            + "</ul><p class='muted'>Codes, parts, Task Lists, content and files. "
-            "Requests always come through.</p>"
-            if request[ADMIN]
-            else ""
+            + "</ul>"
+            for heading, rows in (
+                ("Email me when something is…", list(verbs.items())),
+                ("Email me about", [("news", "New features")]),
+            )
         )
-        + "<h2>📱 Add to your home screen</h2><div class='card'>"
-        "<p><b>iPhone:</b> in Safari, tap Share, then <b>Add to Home Screen</b>.</p>"
-        "<p><b>Android:</b> in Chrome, tap ⋮, then <b>Add to Home screen</b> or "
-        "<b>Install app</b>.</p><p class='muted'>It opens full-screen with its own "
-        "icon, like an app.</p></div>"
         + (
             "<div class='card'><p><b>Email login:</b> "
             f"{html.escape(account['email'])}"
@@ -103,10 +124,13 @@ async def settings(request: web.Request) -> web.Response:
                 request,
                 f"{home}settings",
                 "<input type='hidden' name='do' value='admin'>",
-                "🙋 Request Admin",
+                "Request Admin",
             )
             + "</div>"
-        ),
+        )
+        + "<div class='logout'>"
+        + form(request, f"{home}logout", "", "Log out")
+        + "</div>",
     )
 
 

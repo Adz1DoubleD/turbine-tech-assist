@@ -26,16 +26,16 @@ async def exports(request: web.Request) -> web.Response:
     """Links to download each table, and everything at once for the owner."""
     home = request.app[HOME]
     links = "".join(
-        f"<li><a href='{home}export/{table}.csv'>📤 {label}</a></li>"
+        f"<li><a href='{home}export/{table}.csv'>{label}</a></li>"
         for table, label in EXPORTS.items()
     )
     return respond(
         request,
         "Export",
-        "<h1>📤 Export</h1><p class='muted'>Download a table as a CSV file.</p>"
+        "<h1>Export</h1><p class='muted'>Download a table as a CSV file.</p>"
         + (
             f"<ul class='list'><li><a href='{home}export/everything.zip'>"
-            "📦 Everything (ZIP)</a></li></ul>"
+            "Everything (ZIP)</a></li></ul>"
             if request[OWNER]
             else ""
         )
@@ -107,7 +107,7 @@ async def imports(request: web.Request) -> web.Response:
             return respond(
                 request,
                 "Check the import",
-                f"<h1>📥 {html.escape(headline)}</h1><div class='card text'>"
+                f"<h1>{html.escape(headline)}</h1><div class='card text'>"
                 f"{html.escape(counts)}</div><div class='actions'>"
                 + form(
                     request,
@@ -116,7 +116,7 @@ async def imports(request: web.Request) -> web.Response:
                     "<input type='hidden' name='confirm' value='1'>"
                     "<input type='hidden' name='checked' "
                     f"value='{base64.b64encode(data).decode()}'>",
-                    "✅ Import",
+                    "Import",
                 )
                 + f"<a class='button quiet' href='{home}import'>Cancel</a></div>",
             )
@@ -130,7 +130,7 @@ async def imports(request: web.Request) -> web.Response:
     return respond(
         request,
         "Import",
-        "<h1>📥 Import</h1>"
+        "<h1>Import</h1>"
         + body
         + "<div class='card'><p>Replace every turbine, IO board pin or task list from a "
         "CSV file. To start from what's there now, export it, edit the file and "

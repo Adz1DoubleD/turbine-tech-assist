@@ -22,5 +22,7 @@ async def signed_in(client, user_id=APPROVED, name="Sam"):
 
 async def form_token(client, headers):
     """The anti-forgery token the website puts in its forms."""
-    text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
+    text = await (
+        await client.get("/turbine-tech-assist/settings", headers=headers)
+    ).text()
     return re.search(r"name='csrf' value='([0-9a-f]+)'", text).group(1)

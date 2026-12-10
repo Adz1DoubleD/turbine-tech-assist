@@ -249,6 +249,25 @@ async def init_turbine_tech_assist_db(application: Any) -> None:
                     )
                 """)
 
+            await cur.execute("SHOW TABLES LIKE 'email_wanted'")
+            if not await cur.fetchone():
+                await cur.execute("""
+                    CREATE TABLE email_wanted (
+                        user_id BIGINT NOT NULL,
+                        kind VARCHAR(10) NOT NULL,
+                        PRIMARY KEY (user_id, kind)
+                    )
+                """)
+
+            await cur.execute("SHOW TABLES LIKE 'news_sent'")
+            if not await cur.fetchone():
+                await cur.execute("""
+                    CREATE TABLE news_sent (
+                        version VARCHAR(20) PRIMARY KEY,
+                        sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                """)
+
             await cur.execute(
                 "SELECT id, kind, target, label, user_id, name "
                 "FROM delete_requests ORDER BY id"

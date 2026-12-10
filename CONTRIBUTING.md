@@ -21,6 +21,30 @@ Thanks for helping. To get a copy running, follow [Run it yourself](README.md#ru
 
 Tests mock the database and email, so they need no `.env`, network or MySQL.
 
+## Try it on real data
+
+To see a change with your live data, on your computer or your phone, without touching the live site:
+
+1. Add a local MySQL database to `.env` for the copy (it must be on this computer):
+   ```
+   PREVIEW_DB_URL=mysql://root:dev@localhost:3306/preview
+   ```
+   The copy is made from `DB_URL`. If your `.env` `DB_URL` isn't the live database, put the live one in `PREVIEW_SOURCE_DB_URL` instead. It also needs `OWNER_EMAIL` (or `OWNER_ID`), like a normal start; a host app that passes the owner in code needs it in `.env` for the preview.
+2. Run:
+   ```bash
+   python -m turbine_tech_assist.preview
+   ```
+   It copies the live database into the local one (live is only read), then runs the website on it at `http://localhost:8765/turbine-tech-assist`. Log in with your normal email and password.
+
+The preview always runs in test mode: emails are printed instead of sent, uploads go to a temporary folder and nothing is written to file storage or the live database. Photos and PDFs from file storage don't open in it for the same reason. Without `SECRET_KEY` in `.env` it makes a new one each run, so you log in again after every restart.
+
+- `--wifi` lets phones on your Wi-Fi open it; it prints the address to use. On Windows, allow Python on **Private networks** if the firewall asks, or the phone can't reach it. To try **Install** on an Android phone, open `chrome://flags` in Chrome, enable **Insecure origins treated as secure** and add the printed address.
+- `--no-copy` skips the copy and uses the one made last time.
+- `--prefix` reads settings with a prefix, such as `--prefix TURBINE_TECH_ASSIST_` when it's hosted in another app.
+- `--port` picks a different port (default 8765).
+
+The copy holds real people's emails and hashed passwords, so keep it on your own computer.
+
 ## Feature or content?
 
 Before writing a new page, check which kind it is:
@@ -60,6 +84,6 @@ Releases are prepared by [release-please](https://github.com/googleapis/release-
 2. When it's time to release, the maintainer merges that pull request once CI passes. release-please opens it as the repo's release GitHub App (`RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` secrets), so CI runs on it like any other pull request.
 3. The merge tags `vX.Y.Z` and creates the GitHub release. The tag then runs the tests, builds, and waits for the maintainer to approve the `pypi` deployment before uploading to [PyPI](https://pypi.org/project/turbine-tech-assist/).
 
-If a release changes something users will notice, add a short, plain-language note for its version to `src/turbine_tech_assist/whats_new.py` in the same pull request (no code terms; it's broadcast to technicians once the owner approves it).
+If a release changes something users will notice, add its version and a few short, plain-language lines to `NEWS` in `src/turbine_tech_assist/news.py` in the same pull request (no code terms). Once that release is running, everyone sees the newest entry once on the home page, and people who turned on new-feature emails get it by email once.
 
 A version number can only be published once. Pushing a `vX.Y.Z` tag by hand also publishes, as long as it matches `version`. Hosts pin a version, so nothing reaches a live site until a host moves to the new release.

@@ -143,13 +143,13 @@ def accounts(monkeypatch):
         mail.append((to, subject, text))
         return True
 
-    muted: dict[int, set[str]] = {}
+    tables: dict[str, dict[int, set[str]]] = {"email_muted": {}, "email_wanted": {}}
 
-    async def email_muted():
-        return muted
+    async def email_muted(table="email_muted"):
+        return tables[table]
 
-    async def email_mute_toggle(user_id, kind):
-        kinds = muted.setdefault(user_id, set())
+    async def email_mute_toggle(user_id, kind, table="email_muted"):
+        kinds = tables[table].setdefault(user_id, set())
         if kind in kinds:
             kinds.discard(kind)
             return True
@@ -180,7 +180,12 @@ def accounts(monkeypatch):
     monkeypatch.setattr(web_login, "register", register)
     monkeypatch.setattr(web_login, "send_email", send_email)
     monkeypatch.setattr(web_login, "SENT", {})
-    return SimpleNamespace(store=store, mail=mail, muted=muted)
+    return SimpleNamespace(
+        store=store,
+        mail=mail,
+        muted=tables["email_muted"],
+        wanted=tables["email_wanted"],
+    )
 
 
 @pytest.fixture

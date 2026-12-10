@@ -14,8 +14,9 @@ OFFLINE = (
     "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
     "<meta name='viewport' content='width=device-width, initial-scale=1'>"
     "<title>Offline</title></head><body style='font-family: system-ui, sans-serif; "
-    "padding: 32px; text-align: center'><h1>You're offline</h1><p>There's no signal "
-    "right now. Try again when you're back online.</p></body></html>"
+    "padding: 32px; text-align: center'><h1>You're offline</h1><p>This page isn't saved "
+    "on your phone yet. Pages you've opened before still work without signal.</p>"
+    "<p><a href='javascript:history.back()'>Go back</a></p></body></html>"
 )
 
 
@@ -69,12 +70,24 @@ async def icon(request: web.Request) -> web.Response:
 
 async def service_worker(request: web.Request) -> web.Response:
     return web.Response(
-        text="self.addEventListener('install',()=>self.skipWaiting());"
+        text="const C='pages',H={headers:{'Content-Type':'text/html; charset=utf-8'}};"
+        "self.addEventListener('install',()=>self.skipWaiting());"
         "self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));"
-        "self.addEventListener('fetch',e=>{if(e.request.mode==='navigate'){"
-        "e.respondWith(fetch(e.request).catch(()=>new Response("
-        + json.dumps(OFFLINE)
-        + ",{headers:{'Content-Type':'text/html'}})))}});",
+        "self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);"
+        r"if(r.method==='POST'&&/(login|logout)$/.test(u.pathname)){"
+        "e.waitUntil(caches.delete(C));return}"
+        "if(r.method!=='GET'||u.origin!==location.origin)return;"
+        "const page=r.mode==='navigate';"
+        "if(!(page||u.pathname.includes('/files/'))||u.pathname.endsWith('/weather'))"
+        "return;const net=fetch(r).then(res=>{if(res.ok&&!res.redirected&&"
+        "+(res.headers.get('Content-Length')||0)<1e7){const c=res.clone();"
+        "e.waitUntil(caches.open(C).then(x=>x.put(r,c)))}return res});"
+        "const mark=c=>page?c.text().then(t=>new Response(t.replace('<body>',"
+        "'<body data-saved>'),H)):c;"
+        "const live=net.catch(()=>caches.match(r).then(c=>c?mark(c):page?"
+        "new Response(" + json.dumps(OFFLINE) + ",H):Response.error()));"
+        "e.respondWith(Promise.race([live,new Promise(ok=>setTimeout(ok,4000))"
+        ".then(()=>caches.match(r)).then(c=>c?mark(c):live)]))});",
         content_type="text/javascript",
         headers={"Cache-Control": "no-cache"},
     )

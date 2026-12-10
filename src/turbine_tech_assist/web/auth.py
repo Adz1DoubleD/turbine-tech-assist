@@ -90,7 +90,7 @@ async def signed_in(
                 "<h1>Not approved yet</h1><div class='card'>"
                 "<p>You're logged in, but you haven't been given access yet. Ask the "
                 "owner for it, then come back here once you're approved.</p>"
-                + form(request, asking, "", "🙋 Request Access")
+                + form(request, asking, "", "Request Access")
                 + "</div>",
                 403,
             )

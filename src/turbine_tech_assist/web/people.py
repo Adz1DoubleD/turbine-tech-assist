@@ -81,11 +81,11 @@ async def users(request: web.Request) -> web.Response:
     return respond(
         request,
         "Users",
-        f"<h1>👥 Users ({len(people)})</h1>"
+        f"<h1>Users ({len(people)})</h1>"
         f"<form class='search' action='{home}users'>"
         f"<input type='hidden' name='sort' value='{html.escape(sort_by)}'>"
         f"<input type='search' name='q' value='{html.escape(search)}' "
-        "placeholder='🔍 Search by name or ID'><button type='submit'>Search</button>"
+        "placeholder='Search by name or ID'><button type='submit'>Search</button>"
         f"</form><p class='muted'>Sort: {sorts}</p><div class='card'><table>"
         "<tr><th>Name</th><th>Added</th><th>Edits</th><th>Last seen</th></tr>"
         f"{rows}</table></div>",
@@ -169,15 +169,15 @@ async def requests(request: web.Request) -> web.Response:
         f"<b>{html.escape(str(name))}</b> wants "
         f"{'admin rights' if kind == 'admin' else 'access'}"
         "<div class='actions'>"
-        + form(request, f"{home}requests/{kind}/{uid}/approve", "", "✅ Approve")
-        + form(request, f"{home}requests/{kind}/{uid}/deny", "", "❌ Deny")
+        + form(request, f"{home}requests/{kind}/{uid}/approve", "", "Approve")
+        + form(request, f"{home}requests/{kind}/{uid}/deny", "", "Deny")
         + "</div></div>"
         for uid, name, kind in people
     ] + [
         "<div class='card'>"
         f"<b>{html.escape(str(r['name'] or r['user_id']))}</b> wants to delete the "
         f"{KINDS[r['kind']]}: {html.escape(r['label'])}<div class='actions'>"
-        + form(request, f"{home}requests/delete/{r['id']}/approve", "", "🗑 Delete")
+        + form(request, f"{home}requests/delete/{r['id']}/approve", "", "Delete")
         + form(request, f"{home}requests/delete/{r['id']}/deny", "", "Keep")
         + "</div></div>"
         for r in deletes
@@ -185,7 +185,7 @@ async def requests(request: web.Request) -> web.Response:
     return respond(
         request,
         "Requests",
-        f"<h1>📥 Requests ({len(items)})</h1>"
+        f"<h1>Requests ({len(items)})</h1>"
         + ("".join(items) or "<div class='card'>Nothing waiting.</div>"),
     )
 
@@ -218,6 +218,6 @@ async def undo(request: web.Request) -> web.Response:
         "<h1>Undo this change?</h1><div class='card'><p>This puts back what was "
         "there before the change in the alert email. If it's been changed again "
         "since, nothing is undone.</p>"
-        + form(request, f"{request.app[HOME]}undo/{html.escape(ref)}", "", "↩️ Undo")
+        + form(request, f"{request.app[HOME]}undo/{html.escape(ref)}", "", "Undo")
         + "</div>",
     )

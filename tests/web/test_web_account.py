@@ -54,32 +54,48 @@ async def test_admins_turn_each_kind_of_email_off_and_on(client, accounts):
         )
     ).text()
     assert "Email me when something is…" in page
-    assert page.count("Turn Off") == 3
+    assert page.count("Turn Off") == 3 and page.count("Turn On") == 1
 
     r = await post(client, "settings", {"do": "edited"}, owner)
     text = await r.text()
 
     assert "Emails when something is edited: off" in text
     assert accounts.muted == {owner: {"edited"}}
-    assert text.count("Turn Off") == 2 and text.count("Turn On") == 1
+    assert text.count("Turn Off") == 2 and text.count("Turn On") == 2
 
     r = await post(client, "settings", {"do": "edited"}, owner)
     assert "Emails when something is edited: on" in await r.text()
     assert accounts.muted == {owner: set()}
 
 
-async def test_users_have_no_email_switches(client, accounts):
+async def test_users_turn_on_the_emails_they_want(client, accounts):
     page = await (
         await client.get(
             "/turbine-tech-assist/settings", headers=await signed_in(client)
         )
     ).text()
-    r = await post(client, "settings", {"do": "edited"})
+    assert "Email me when something is…" in page and "New features" in page
+    assert page.count("Turn On") == 4 and "Turn Off" not in page
 
-    assert "Email me when something is" not in page
-    assert "Code update notifications" not in page
-    assert r.status == 400
+    r = await post(client, "settings", {"do": "added"})
+    assert "Emails when something is added: on" in await r.text()
+    r = await post(client, "settings", {"do": "news"})
+    text = await r.text()
+
+    assert "New feature emails: on" in text
+    assert accounts.wanted == {APPROVED: {"added", "news"}}
     assert accounts.muted == {}
+    assert text.count("Turn Off") == 2 and text.count("Turn On") == 2
+
+    r = await post(client, "settings", {"do": "news"})
+    assert "New feature emails: off" in await r.text()
+    assert accounts.wanted == {APPROVED: {"added"}}
+
+
+async def test_an_unknown_setting_is_refused(client):
+    r = await post(client, "settings", {"do": "everything"})
+
+    assert r.status == 400
 
 
 async def test_settings_send_an_admin_request_once(client, site, sent):

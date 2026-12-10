@@ -79,8 +79,8 @@ async def item_new(request: web.Request) -> web.Response:
         f"<label><input type='radio' name='kind' value='{k}'"
         f"{' checked' if values['kind'] == k else ''}> {label}</label>"
         for k, label in (
-            ("page", "📄 Page: text people read, with a photo or PDF if you like"),
-            ("folder", "📁 Folder: a list of more pages"),
+            ("page", "Page: text people read, with a photo or PDF if you like"),
+            ("folder", "Folder: a list of more pages"),
         )
     )
     return respond(

@@ -7,6 +7,7 @@ from typing import Any
 from turbine_tech_assist.db import account_get, close_db, init_turbine_tech_assist_db
 
 from .helpers import is_test_mode
+from .mail import email_news
 from .settings import ENV_VARS, SETTINGS, setup
 from .web import add_web_routes
 
@@ -61,6 +62,7 @@ async def start_turbine_tech_assist(env_prefix: str = "", **options: Any) -> Any
         owner = await account_get(email=str(SETTINGS.owner_email).strip().lower())
         if owner:
             SETTINGS.owner_id = str(owner["user_id"])
+    await email_news()
     mode = "test mode" if is_test_mode() else "live"
     print(f"🚀 {SETTINGS.name} website ready ({mode})")
     return application

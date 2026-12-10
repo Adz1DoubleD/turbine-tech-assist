@@ -21,6 +21,7 @@ from ..actions.parts import (
 from ..actions.task_lists import add_task_list, check_task_list, remove_task_list
 from ..settings import SETTINGS
 from .core import ACTOR, ADMIN, HOME, OWNER, bot_data, done, field, form, respond
+from .pages import PATHS, SVG
 
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
@@ -121,7 +122,7 @@ async def code_new(request: web.Request) -> web.Response:
     return respond(
         request,
         "Add Fault Code",
-        f"<h1>➕ Add Fault Code</h1>{problem}<div class='card'>"
+        f"<h1>Add Fault Code</h1>{problem}<div class='card'>"
         + form(
             request,
             f"{home}codes/new",
@@ -222,7 +223,7 @@ async def part_new(request: web.Request) -> web.Response:
     return respond(
         request,
         "Add Spare Part",
-        f"<h1>➕ Add Spare Part</h1>{problem}<div class='card'>"
+        f"<h1>Add Spare Part</h1>{problem}<div class='card'>"
         + form(request, f"{home}parts/new", part_fields(values), "Add Part")
         + "</div>",
     )
@@ -253,7 +254,7 @@ async def part_edit(request: web.Request) -> web.Response:
         f"<a class='button quiet' href='{home}parts?q={quote(part['part_no'])}'>"
         "Back to the part</a>"
         f"<a class='button quiet danger' href='{home}parts/{part['id']}/remove'>"
-        "🗑 Remove</a></div></div>",
+        "Remove</a></div></div>",
     )
 
 
@@ -271,6 +272,34 @@ async def part_remove(request: web.Request) -> web.Response:
         f"{part['part_no']} – {part['description']}",
         f"parts/{part['id']}/edit",
         f"parts/{part['id']}/remove",
+    )
+
+
+@admins_only
+async def add_entry(request: web.Request) -> web.Response:
+    home = request.app[HOME]
+    return respond(
+        request,
+        "Add Entry",
+        f"<p class='crumbs'><a href='{home}'>Home</a></p><h1>Add Entry</h1>"
+        "<p class='muted'>What are you adding?</p><div class='tiles'>"
+        + "".join(
+            f"<a href='{home}{href}'>"
+            + SVG.format(size=24, width=1.8, extra="", d=PATHS[kind])
+            + f"<div><b>{title}</b><br><span>{sub}</span></div></a>"
+            for href, kind, title, sub in (
+                ("codes/new", "code", "Fault Code", "Code, advice and parts"),
+                (
+                    "parts/new",
+                    "part",
+                    "Spare Part",
+                    f"{SETTINGS.part_no_label} and stock",
+                ),
+                ("task-lists/new", "list", "Task List", "Number and name"),
+                ("content/new?parent=0", "page", "Content", "A page or folder"),
+            )
+        )
+        + "</div>",
     )
 
 
@@ -302,7 +331,7 @@ async def task_list_new(request: web.Request) -> web.Response:
     return respond(
         request,
         "Add Task List",
-        f"<h1>➕ Add Task List</h1>{problem}<div class='card'>"
+        f"<h1>Add Task List</h1>{problem}<div class='card'>"
         + form(request, f"{home}task-lists/new", fields, "Add Task List")
         + "</div>",
     )

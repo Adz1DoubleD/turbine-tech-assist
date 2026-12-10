@@ -4,6 +4,7 @@ import time
 import pytest
 from web_setup import APPROVED, STRANGER, form_token, signed_in
 
+import turbine_tech_assist
 import turbine_tech_assist.weather as weather_module
 from turbine_tech_assist.settings import SETTINGS
 from turbine_tech_assist.web.pages import markdown
@@ -79,10 +80,41 @@ async def test_home_has_the_code_search_tiles_and_the_top_content(client):
     assert "<b>Fault Codes</b><br><span>2 codes</span>" in text
     assert "<b>Spare Parts</b><br><span>1 parts</span>" in text
     assert "<nav class='bar'" in text
+    bar = text[text.index("<nav class='bar'") :]
+    assert [
+        label
+        for label in ("Home", "Search", "Settings", "Task Lists")
+        if f"{label}</a>" in bar
+    ] == ["Home", "Search"]
     assert "/turbine-tech-assist/content/1'>Gearbox" in text
     assert "Oil change" not in text
     assert text.index(">Gearbox<") < text.index(">Lost<")
-    assert "Log out" in text
+    assert (
+        "<a class='round' href='/turbine-tech-assist/settings' aria-label='Settings'>"
+        in text
+    )
+    assert "onclick='toggleTheme()'" not in text and "Log out" not in text
+
+
+async def test_settings_has_the_light_and_dark_choice_and_log_out(client):
+    text = await (
+        await client.get(
+            "/turbine-tech-assist/settings", headers=await signed_in(client)
+        )
+    ).text()
+    login = await (await client.get("/turbine-tech-assist/login")).text()
+
+    for pick in ("light", "dark", "auto"):
+        assert f"data-pick='{pick}'" in text
+    assert (
+        ">Auto</button>" in text
+        and "Requests always" not in text
+        and "function setTheme(" in text
+    )
+    assert "action='/turbine-tech-assist/logout'" in text
+    assert "<button type='submit'>Log out</button>" in text
+    assert "onclick='toggleTheme()'" in login
+    assert "aria-label='Settings'" not in login
 
 
 async def test_an_exact_code_opens_its_page(client):
@@ -218,7 +250,7 @@ async def test_a_form_without_its_token_is_refused(client):
     assert r.status == forged.status == 403
 
 
-async def test_admins_get_the_admin_links_and_everyone_else_does_not(client):
+async def test_admins_get_the_admin_tab_and_everyone_else_does_not(client):
     user = await (
         await client.get("/turbine-tech-assist/", headers=await signed_in(client))
     ).text()
@@ -226,9 +258,78 @@ async def test_admins_get_the_admin_links_and_everyone_else_does_not(client):
         await client.get("/turbine-tech-assist/", headers=await signed_in(client, 9999))
     ).text()
 
-    assert "/turbine-tech-assist/codes/new" not in user
-    assert "/turbine-tech-assist/codes/new'>➕ Add Fault Code" in owner
-    assert "/turbine-tech-assist/parts/new'>➕ Add Spare Part" in owner
+    assert "/turbine-tech-assist/admin'" not in user
+    assert owner.count("href='/turbine-tech-assist/admin'") == 2
+    assert "Admin Panel" not in owner and "/turbine-tech-assist/add'" not in owner
+
+
+async def test_the_admin_page_has_the_admin_links_for_admins_only(client):
+    owner = await client.get(
+        "/turbine-tech-assist/admin", headers=await signed_in(client, 9999)
+    )
+    user = await client.get(
+        "/turbine-tech-assist/admin", headers=await signed_in(client)
+    )
+
+    text = await owner.text()
+    assert owner.status == 200 and user.status == 403
+    for href, label in (
+        ("add", "Add Entry"),
+        ("requests", "Requests (0)"),
+        ("import", "Import"),
+        ("users", "Users"),
+        ("export", "Export"),
+    ):
+        assert f"href='/turbine-tech-assist/{href}'>{label}</a>" in text
+    assert text.count(" class=on>") == 2
+
+
+async def test_computers_get_the_links_in_the_header_instead_of_the_bottom_bar(client):
+    text = await (
+        await client.get("/turbine-tech-assist/", headers=await signed_in(client))
+    ).text()
+
+    assert "<nav class='top' aria-label='Main'>" in text
+    assert "nav.top {{" not in text and "@media (min-width: 760px)" in text
+    assert "nav.bar { display: none; }" in text
+
+
+async def test_add_entry_lets_admins_choose_what_to_add(client):
+    owner = await client.get(
+        "/turbine-tech-assist/add", headers=await signed_in(client, 9999)
+    )
+    user = await client.get("/turbine-tech-assist/add", headers=await signed_in(client))
+
+    text = await owner.text()
+    assert owner.status == 200 and user.status == 403
+    for href, title in (
+        ("codes/new", "Fault Code"),
+        ("parts/new", "Spare Part"),
+        ("task-lists/new", "Task List"),
+        ("content/new?parent=0", "Content"),
+    ):
+        assert f"href='/turbine-tech-assist/{href}'>" in text
+        assert f"<b>{title}</b>" in text
+
+
+async def test_only_people_who_are_not_admins_see_the_feedback_link(client):
+    data = turbine_tech_assist.application.bot_data
+    data["turbine_tech_assist_admins"][1111] = "Sam"
+    admin = await (
+        await client.get("/turbine-tech-assist/", headers=await signed_in(client))
+    ).text()
+    owner = await (
+        await client.get("/turbine-tech-assist/", headers=await signed_in(client, 9999))
+    ).text()
+    del data["turbine_tech_assist_admins"][1111]
+    user = await (
+        await client.get("/turbine-tech-assist/", headers=await signed_in(client))
+    ).text()
+
+    assert "/turbine-tech-assist/feedback'>Feedback" in user
+    assert "/turbine-tech-assist/feedback'" not in admin
+    assert "/turbine-tech-assist/feedback'" not in owner
+    assert "User Panel" not in user + admin
 
 
 @pytest.mark.parametrize(
@@ -298,7 +399,7 @@ async def test_the_weather_shows_today_with_its_chart(client, weather_on):
     assert weather_on == [(False, None)]
     assert "<b>Sea</b>" in text
     assert "data:image/png;base64,cG5n" in text
-    assert "weather?day=tomorrow'>📅 View Tomorrow" in text
+    assert "weather?day=tomorrow'>View Tomorrow" in text
     assert "https://wavenet.cefas.co.uk/details/123/INT" in text
 
 
@@ -427,15 +528,17 @@ async def test_a_code_links_to_the_codes_either_side(client):
         await client.get("/turbine-tech-assist/codes/5", headers=headers)
     ).text()
 
-    assert "href='/turbine-tech-assist/codes/4'>⬅️ Prev" in text
+    assert "href='/turbine-tech-assist/codes/4'>Prev" in text
     assert "href='/turbine-tech-assist/codes/6'>Next ➡️" in text
 
 
-async def test_every_page_has_the_tools_icon(client):
+async def test_every_page_uses_the_app_icon_in_the_browser_tab(client):
     text = await (await client.get("/turbine-tech-assist/")).text()
 
-    assert "<link rel='icon' href=\"data:image/svg+xml," in text
-    assert "🛠</text></svg>" in text
+    assert (
+        "<link rel='icon' type='image/png' href='/turbine-tech-assist/icon-192.png'>"
+        in text
+    )
 
 
 async def test_home_has_the_task_search(client):
@@ -444,7 +547,7 @@ async def test_home_has_the_task_search(client):
     text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
 
     assert "<b>Task Lists</b><br><span>3 lists</span>" in text
-    assert text.count("href='/turbine-tech-assist/task-lists'") == 2
+    assert text.count("href='/turbine-tech-assist/task-lists'") == 1
     assert "Search 3 Task Lists" not in text
 
 
@@ -477,9 +580,7 @@ async def test_every_page_has_the_light_dark_switch(client):
     assert "<nav class='bar'" not in text
 
 
-@pytest.mark.parametrize(
-    ("path", "on"), [("", "Home"), ("search", "Search"), ("task-lists", "Task Lists")]
-)
+@pytest.mark.parametrize(("path", "on"), [("", "Home"), ("search", "Search")])
 async def test_the_bottom_bar_marks_the_page_you_are_on(client, path, on):
     headers = await signed_in(client)
 
@@ -488,7 +589,7 @@ async def test_the_bottom_bar_marks_the_page_you_are_on(client, path, on):
     ).text()
 
     assert f"href='/turbine-tech-assist/{path}' class=on>" in text
-    assert text.count(" class=on>") == 1
+    assert text.count(" class=on>") == 2
     assert text.split(" class=on>", 1)[1].split("</a>", 1)[0].endswith(on)
 
 
@@ -570,3 +671,18 @@ async def test_the_owner_undoes_a_change_from_the_email_link(client, monkeypatch
     admin = await signed_in(client)
     refused = await client.get("/turbine-tech-assist/undo/code:5:0", headers=admin)
     assert refused.status == 403
+
+
+async def test_home_shows_whats_new_once_until_it_is_closed(client):
+    from turbine_tech_assist.news import LATEST, NEWS
+
+    text = await (
+        await client.get("/turbine-tech-assist/", headers=await signed_in(client))
+    ).text()
+
+    assert f"<div id='news' class='card news' data-version='{LATEST}'>" in text
+    assert all(
+        f"<li>{line}</li>" in text.replace("&#x27;", "'") for line in NEWS[LATEST]
+    )
+    assert "localStorage.setItem(k,'1')" in text
+    assert text.index("id='news'") < text.index("What are you working on?")

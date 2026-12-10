@@ -49,6 +49,8 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
         site.router.add_get(path, handler)
         site.router.add_post(path, handler)
     site.router.add_post("/request-access", account.request_access)
+    site.router.add_get("/add", manage.add_entry)
+    site.router.add_get("/admin", browse.admin)
     site.router.add_get("/users", people.users)
     site.router.add_get(r"/users/{id:\d+}", people.person)
     site.router.add_get("/requests", people.requests)

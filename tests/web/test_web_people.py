@@ -80,7 +80,7 @@ async def post(client, path, user_id=OWNER):
 async def test_admins_see_everyone_with_their_role(client, db):
     text = await (await get(client, "users", ADMIN)).text()
 
-    assert "👥 Users (4)" in text
+    assert "Users (4)" in text
     assert "👑 <a href='/turbine-tech-assist/users/9999'>@boss</a>" in text
     assert "🛡️ <a href='/turbine-tech-assist/users/4444'>@ann</a>" in text
     assert "✅ <a href='/turbine-tech-assist/users/1111'>Sam Smith</a>" in text
@@ -156,12 +156,12 @@ async def test_the_owner_sees_and_decides_requests(client, site, db):
         }
     }
 
-    home = await (await get(client, "")).text()
+    home = await (await get(client, "admin")).text()
     page = await (await get(client, "requests")).text()
     access = await post(client, f"requests/access/{NEWBIE}/approve")
     delete = await post(client, "requests/delete/3/deny")
 
-    assert "📥 Requests (2)" in home
+    assert "Requests (2)" in home
     assert "<b>@new_bie</b> wants access" in page
     assert "wants to delete the code: E100" in page
     assert "✅ Gave @new_bie access." in await access.text()

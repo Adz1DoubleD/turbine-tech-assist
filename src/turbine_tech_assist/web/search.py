@@ -169,6 +169,8 @@ async def search(request: web.Request) -> web.Response:
         "t=setTimeout(function(){var v=q.value.trim(),u='search?q='+"
         "encodeURIComponent(v),k=++n;fetch(u+'&partial=1',{credentials:'same-origin'})"
         ".then(function(x){return x.ok?x.text():null}).then(function(h){if(h!==null&&"
-        "k===n){r.innerHTML=h;history.replaceState(null,'',u)}}).catch(function(){})},"
+        "k===n){r.innerHTML=h;history.replaceState(null,'',u)}}).catch(function(){"
+        "if(k===n)r.innerHTML=\"<div class='card note'>📵 No signal. Search needs "
+        "signal, but pages you've opened before still work.</div>\"})},"
         "200)})})()</script>",
     )

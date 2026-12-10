@@ -99,6 +99,7 @@ def respond(
             SETTINGS.name,
             token=request.get(TOKEN, ""),
             path=request.path,
+            admin=bool(request.get(ADMIN)),
         ),
         content_type="text/html",
         status=status,

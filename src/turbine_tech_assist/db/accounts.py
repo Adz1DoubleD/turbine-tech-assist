@@ -57,23 +57,41 @@ async def account_failed(user_id: int, limit: int = 5, minutes: int = 15) -> Non
         )
 
 
-async def email_muted() -> dict[int, set[str]]:
+async def email_muted(table: str = "email_muted") -> dict[int, set[str]]:
+    """Each person's email choices: turned off (email_muted, for admins) or turned
+    on (email_wanted, for users and new-feature emails)."""
+    if table not in ("email_muted", "email_wanted"):
+        raise ValueError(f"Unknown email table: {table}")
     async with db_session() as cur:
-        await cur.execute("SELECT user_id, kind FROM email_muted")
+        await cur.execute(f"SELECT user_id, kind FROM {table}")
         muted: dict[int, set[str]] = {}
         for r in await cur.fetchall():
             muted.setdefault(int(r["user_id"]), set()).add(r["kind"])
         return muted
 
 
-async def email_mute_toggle(user_id: int, kind: str) -> bool:
+async def email_mute_toggle(
+    user_id: int, kind: str, table: str = "email_muted"
+) -> bool:
+    """Flip one choice. Returns True if it was there and has been removed."""
+    if table not in ("email_muted", "email_wanted"):
+        raise ValueError(f"Unknown email table: {table}")
     async with db_session() as cur:
         await cur.execute(
-            "DELETE FROM email_muted WHERE user_id = %s AND kind = %s", (user_id, kind)
+            f"DELETE FROM {table} WHERE user_id = %s AND kind = %s", (user_id, kind)
         )
         if cur.rowcount:
             return True
         await cur.execute(
-            "INSERT INTO email_muted (user_id, kind) VALUES (%s, %s)", (user_id, kind)
+            f"INSERT INTO {table} (user_id, kind) VALUES (%s, %s)", (user_id, kind)
         )
         return False
+
+
+async def news_mark_sent(version: str) -> bool:
+    """Record that a version's news has gone out. Returns False if it already had."""
+    async with db_session() as cur:
+        await cur.execute(
+            "INSERT IGNORE INTO news_sent (version) VALUES (%s)", (version,)
+        )
+        return bool(cur.rowcount)

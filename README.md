@@ -59,10 +59,11 @@ Settings are read from the environment, with an optional prefix (the first argum
 | `wtg_prefix` | `WTG_PREFIX` | Prefix for turbine IDs, e.g. `WT` turns `A5` into `WTA05` |
 | `part_no_label`, `stock_no_label`, `location_label` | `PART_NO_LABEL`, `STOCK_NO_LABEL`, `LOCATION_LABEL` | What a spare part's two numbers and its location are called. Default `Part No`, `Stock No` and `Location` |
 | `timezone` | `TIMEZONE` | Used for edit timestamps and the weather. Default `Europe/London` |
-| `smtp_user`, `smtp_password` | `SMTP_USER`, `SMTP_PASSWORD` | Email account for sending (see [Email](#email)) |
+| `smtp_user`, `smtp_password` | `SMTP_USER`, `SMTP_PASSWORD` | Login for sending email (see [Email](#email)) |
 | `smtp_host`, `smtp_port` | `SMTP_HOST`, `SMTP_PORT` | Only for a provider other than Gmail. Default `smtp.gmail.com`, `587` |
+| `smtp_from` | `SMTP_FROM` | The address emails come from, when it isn't `SMTP_USER` (for a sending service). Default `SMTP_USER` |
 | `r2_account_id`, `r2_access_key_id`, `r2_secret_access_key`, `r2_bucket` | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Cloudflare R2 storage for photos and PDFs (see [Photos and PDFs](#photos-and-pdfs)) |
-| `cefas_buoy` | `CEFAS_BUOY` | CEFAS WaveNet buoy ID for sea state; turns on 🌦 Weather |
+| `cefas_buoy` | `CEFAS_BUOY` | CEFAS WaveNet buoy ID for sea state; turns on the Weather tile |
 | `windquest_api_key`, `windquest_api_token` | `WINDQUEST_API_KEY`, `WINDQUEST_API_TOKEN` | WindQuest credentials for wind, lightning and tides |
 | `windquest_location` | `WINDQUEST_LOCATION` | Preferred WindQuest forecast location (falls back to the main one) |
 | `files_dir` | `FILES_DIR` (standalone) | Folder for photos and PDFs when R2 isn't set up, e.g. `pdf/manual.pdf` inside it |
@@ -87,13 +88,41 @@ The same rules cover fault codes, spare parts, Task Lists and content:
 | Edit | ✅ | ✅ Live at once; the owner's alert email has an **Undo** link | ❌ |
 | Delete | ✅ | Asks the owner by email; the owner decides on the **Requests** page | ❌ |
 
-Undo only works while the item still has the text the admin saved; if it's been changed again since, the site says so. Users can ask for admin rights from **👤 Settings**, and send the admins **💬 Feedback**.
+Undo only works while the item still has the text the admin saved; if it's been changed again since, the site says so. Users can ask for admin rights from **Settings**, and send the admins **Feedback**.
 
 ## Email
 
-Emails go to the owner and admins when something is added, edited or deleted, and when someone asks to delete something or wants admin rights. Each admin chooses which kinds they get in **👤 Settings**. Everyone gets emails about their own account: confirming the email, a new password, being made an admin or losing access.
+Emails go to the owner and admins when something is added, edited or deleted, and when someone asks to delete something or wants admin rights. Each admin chooses which kinds they get in **Settings**; other users can turn the same change emails on there, and anyone can turn on emails about new features. Everyone gets emails about their own account: confirming the email, a new password, being made an admin or losing access.
 
-They're sent through SMTP. With Gmail, turn on 2-Step Verification, create an [app password](https://myaccount.google.com/apppasswords), and set `SMTP_USER` to the Gmail address and `SMTP_PASSWORD` to the 16-letter app password, without spaces.
+They're sent through SMTP (on port 587 with STARTTLS), so any email provider that gives you SMTP details works. Three common ways:
+
+**A Gmail address.** Turn on 2-Step Verification for it, create an [app password](https://myaccount.google.com/apppasswords), and set:
+
+```
+SMTP_USER=your.address@gmail.com
+SMTP_PASSWORD=abcdefghijklmnop
+```
+
+The password is the 16-letter app password, without spaces.
+
+**A mailbox on your own domain**, such as Google Workspace. Same as Gmail, with your domain address as `SMTP_USER` and an app password for it. For a provider other than Google, also set `SMTP_HOST` (and `SMTP_PORT` if it isn't 587) to the SMTP server it gives you:
+
+```
+SMTP_HOST=smtp.example-provider.com
+SMTP_USER=alerts@example.com
+SMTP_PASSWORD=...
+```
+
+**A sending service on your own domain**, such as [Brevo](https://www.brevo.com) or [Resend](https://resend.com). Good when you only need to send, not receive, and most have a free plan that's plenty for this. Add your domain in the service and the DNS records it gives you (they prove you own the domain and keep the emails out of spam), create an SMTP login, and set the address the emails come from in `SMTP_FROM`, since the login usually isn't an email address:
+
+```
+SMTP_HOST=smtp.example-service.com
+SMTP_USER=the-login-it-gives-you
+SMTP_PASSWORD=the-smtp-key-it-gives-you
+SMTP_FROM=alerts@example.com
+```
+
+To check it works, use **Forgot your password?** on the login page with your own email. If nothing arrives, the reason (such as a refused login) goes to Sentry.
 
 ## Photos and PDFs
 
@@ -111,7 +140,7 @@ Each spare part has a unique `part_no`, an optional `stock_no` and `location`, a
 
 Turbines live in `wtgs`, IO board pin-outs in `io_boards`, and Task Lists in `task_lists`. Their pages only appear once there's at least one. Admins add and delete single Task Lists on the Task Lists page; a number that's already used is refused, never overwritten.
 
-Content lives in the `content` table, one row per page or folder, with photos and PDFs in `attachments`. Admins add pages and folders with **➕ Add Content**, and edit or delete them from each page. A folder can only be deleted once it's empty. Titles are up to 60 characters and must differ from the others in the same folder. Page text can use `*bold*`, `_italic_`, `` `code` `` and `[links](https://…)`.
+Content lives in the `content` table, one row per page or folder, with photos and PDFs in `attachments`. Admins add pages and folders from **Admin** → **Add Entry** → **Content**, and edit or delete them from each page. A folder can only be deleted once it's empty. Titles are up to 60 characters and must differ from the others in the same folder. Page text can use `*bold*`, `_italic_`, `` `code` `` and `[links](https://…)`.
 
 ### Importing turbines, IO boards and Task Lists
 
@@ -179,7 +208,9 @@ The site needs a public address with HTTPS, so its login cookie is safe. Hosts l
 - **On its own:** `python -m turbine_tech_assist` serves it on `PORT`. Heroku sets `PORT` for you.
 - **Behind a proxy:** the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its login cookie is only sent over HTTPS. Heroku and most proxies set it.
 
-On a phone, the site can be added to the home screen and opens full-screen like an app.
+On a phone, the **Install** button at the top adds it to the home screen, where it opens full-screen like an app (on iPhone, the button shows how to do it from the Share menu). Pages someone has opened are kept on their phone, so they still open with no signal.
+
+To try changes on a copy of your live data, on a computer or a phone, see [Try it on real data](CONTRIBUTING.md#try-it-on-real-data).
 
 ## Run it yourself
 

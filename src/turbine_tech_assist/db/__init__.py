@@ -8,6 +8,7 @@ from .accounts import (
     account_update,
     email_mute_toggle,
     email_muted,
+    news_mark_sent,
 )
 from .codes import (
     fault_code_add,
@@ -75,6 +76,7 @@ __all__ = [
     "account_update",
     "email_mute_toggle",
     "email_muted",
+    "news_mark_sent",
     "fault_code_add",
     "close_db",
     "db_session",

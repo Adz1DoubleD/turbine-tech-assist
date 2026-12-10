@@ -13,11 +13,6 @@ MARKDOWN = re.compile(
     re.DOTALL,
 )
 
-ICON = (
-    "<link rel='icon' href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' "
-    "viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛠</text></svg>\">"
-)
-
 FONTS = (
     "<link rel='preconnect' href='https://fonts.googleapis.com'>"
     "<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>"
@@ -31,7 +26,12 @@ THEME = (
     "function toggleTheme(){var d=document.documentElement,"
     "now=d.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?"
     "'dark':'light'),next=now==='dark'?'light':'dark';d.dataset.theme=next;"
-    "try{localStorage.setItem('theme',next)}catch(e){}}</script>"
+    "try{localStorage.setItem('theme',next)}catch(e){}}"
+    "function setTheme(v){var d=document.documentElement;"
+    "if(v==='auto')delete d.dataset.theme;else d.dataset.theme=v;"
+    "try{v==='auto'?localStorage.removeItem('theme'):localStorage.setItem('theme',v)"
+    "}catch(e){}document.querySelectorAll('[data-pick]').forEach(function(b){"
+    "b.setAttribute('aria-pressed',b.dataset.pick===v)})}</script>"
 )
 
 LIGHT = """
@@ -73,8 +73,33 @@ header .logo {{
   display: flex; align-items: center; justify-content: center; flex: none;
 }}
 header .tools {{ display: flex; align-items: center; gap: 8px; }}
-header form {{ margin: 0; }}
-header form button {{ white-space: nowrap; }}
+.pill {{
+  display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; min-height: 36px;
+  border-radius: 18px; font-size: 13px;
+}}
+.pill[hidden], .tip[hidden], .offline[hidden] {{ display: none; }}
+.offline {{
+  position: sticky; top: 0; z-index: 30; padding: 10px 16px; text-align: center;
+  font-size: 14px; font-weight: 600; background: var(--tint); color: var(--text);
+  cursor: pointer;
+}}
+.tip {{
+  position: fixed; right: 12px; left: 12px; max-width: 360px; margin-left: auto;
+  z-index: 20; padding: 14px 16px; border-radius: 14px; background: var(--card);
+  color: var(--text); box-shadow: var(--shadow);
+}}
+a.round {{ text-decoration: none; }}
+.news {{ position: relative; margin-bottom: 16px; padding: 16px 44px 12px 16px; }}
+.news ul {{ margin: 8px 0 0; padding-left: 18px; }}
+.news li {{ margin: 4px 0; }}
+.news .close {{ position: absolute; top: 6px; right: 6px; min-height: 36px; }}
+.logout {{ margin: 24px 0; }}
+.logout button {{ width: 100%; background: var(--card); color: var(--text); }}
+.picks {{ display: flex; gap: 6px; padding: 6px; }}
+.picks button {{
+  flex: 1; background: transparent; color: var(--muted); min-height: 40px;
+}}
+.picks button[aria-pressed=true] {{ background: var(--accent); color: var(--accent-text); }}
 .round {{
   width: 44px; height: 44px; padding: 0; border-radius: 22px; background: var(--subtle);
   color: var(--text); display: inline-flex; align-items: center; justify-content: center;
@@ -114,7 +139,7 @@ a {{ color: var(--accent-fg); }}
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
   margin: 0 0 12px;
 }}
-@media (min-width: 600px) {{ .tiles {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }} }}
+@media (min-width: 600px) {{ .tiles {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
 .tiles a {{
   background: var(--card); border-radius: 16px; padding: 16px; min-height: 104px;
   display: flex; flex-direction: column; gap: 10px; color: var(--text);
@@ -188,14 +213,27 @@ nav.bar {{
   border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
 }}
 nav.bar div {{
-  max-width: 760px; margin: 0 auto; display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 760px; margin: 0 auto; display: grid; grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }}
 nav.bar a {{
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0;
   color: var(--muted); text-decoration: none; font-size: 12px; font-weight: 500;
 }}
 nav.bar a.on {{ color: var(--accent-fg); font-weight: 600; }}
+nav.top {{ display: none; }}
+@media (min-width: 760px) {{
+  nav.bar {{ display: none; }}
+  main {{ padding-bottom: 48px; }}
+  header {{ max-width: 960px; }}
+  nav.top {{ display: flex; gap: 4px; margin-left: auto; }}
+  nav.top a {{
+    padding: 8px 14px; border-radius: 10px; color: var(--muted); text-decoration: none;
+    font-weight: 500;
+  }}
+  nav.top a:hover {{ color: var(--text); background: var(--subtle); }}
+  nav.top a.on {{ color: var(--accent-fg); font-weight: 600; background: var(--subtle); }}
+}}
 """
 
 SVG = (
@@ -217,6 +255,10 @@ PATHS = {
     "wtg": "M12 7.6V3 M13.2 9.7l4 2.3 M10.8 9.7l-4 2.3 M12 10.4V21 "
     "M10.6 9a1.4 1.4 0 102.8 0 1.4 1.4 0 10-2.8 0",
     "weather": "M7 18a4 4 0 010-8 5 5 0 019.6-1.5A3.5 3.5 0 1117 18z",
+    "install": "M12 3v12 M7 10l5 5 5-5 M5 21h14",
+    "page": "M6 3h9l5 5v13H6z M14 3v6h6 M9 13h6 M9 17h6",
+    "shield": "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+    "person": "M12 3a4 4 0 100 8 4 4 0 100-8z M4 21a8 8 0 0116 0",
     "moon": "M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z",
     "sun": "M12 8a4 4 0 100 8 4 4 0 100-8z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 "
     "M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4",
@@ -252,30 +294,40 @@ def markdown(text: str | None) -> str:
 
 
 def page(
-    title: str, body: str, home: str, name: str, token: str = "", path: str = ""
+    title: str,
+    body: str,
+    home: str,
+    name: str,
+    token: str = "",
+    path: str = "",
+    admin: bool = False,
 ) -> str:
     """A whole page: the header with the light/dark switch and, when signed in,
     Log out and the bottom bar."""
-    logout = (
-        f"<form method='post' action='{home}logout'>"
-        f"<input type='hidden' name='csrf' value='{token}'>"
-        "<button class='quiet' type='submit'>Log out</button></form>"
-        if token
-        else ""
-    )
     section = path[len(home) :].split("/", 1)[0] if path.startswith(home) else ""
+    if section in ("add", "users", "requests", "import", "export"):
+        section = "admin"
+    links = [("", "home", "Home"), ("search", "search", "Search")] + (
+        [("admin", "shield", "Admin")] if admin else []
+    )
     bar = (
         "<nav class='bar' aria-label='Main'><div>"
         + "".join(
             f"<a href='{home}{href}'{' class=on' if section == href else ''}>"
             f"{SVG.format(size=24, width=2, extra='', d=PATHS[kind])}{label}</a>"
-            for href, kind, label in (
-                ("", "home", "Home"),
-                ("search", "search", "Search"),
-                ("task-lists", "list", "Task Lists"),
-            )
+            for href, kind, label in links
         )
         + "</div></nav>"
+        if token
+        else ""
+    )
+    top = (
+        "<nav class='top' aria-label='Main'>"
+        + "".join(
+            f"<a href='{home}{href}'{' class=on' if section == href else ''}>{label}</a>"
+            for href, kind, label in links
+        )
+        + "</nav>"
         if token
         else ""
     )
@@ -283,7 +335,8 @@ def page(
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1, "
         "viewport-fit=cover'>"
-        f"<title>{html.escape(title)}</title>{ICON}{FONTS}{THEME}"
+        f"<title>{html.escape(title)}</title>"
+        f"<link rel='icon' type='image/png' href='{home}icon-192.png'>{FONTS}{THEME}"
         f"<link rel='manifest' href='{home}manifest.webmanifest'>"
         "<meta name='theme-color' content='#0e7c86'>"
         f"<link rel='apple-touch-icon' href='{home}apple-touch-icon.png'>"
@@ -293,13 +346,45 @@ def page(
         "<script>if('serviceWorker' in navigator)navigator.serviceWorker"
         f".register('{home}sw.js').catch(function(){{}})</script>"
         f"<style>{STYLE}</style></head><body>"
+        "<div id='offline' class='offline' hidden></div>"
         f"<header><a class='brand' href='{home}'><span class='logo'>"
         + SVG.format(size=22, width=1.8, extra=" style=color:#fff", d=PATHS["turbine"])
-        + f"</span>{html.escape(name)}</a><div class='tools'>"
-        "<button class='round' type='button' onclick='toggleTheme()' "
-        "aria-label='Switch light or dark mode'>"
-        + SVG.format(size=20, width=2, extra=" class=moon", d=PATHS["moon"])
-        + SVG.format(size=20, width=2, extra=" class=sun", d=PATHS["sun"])
-        + f"</button>{logout}</div></header>"
+        + f"</span>{html.escape(name)}</a>{top}<div class='tools'>"
+        "<button id='install' class='pill' type='button' hidden>"
+        + SVG.format(size=15, width=2.2, extra="", d=PATHS["install"])
+        + "Install</button>"
+        + (
+            f"<a class='round' href='{home}settings' aria-label='Settings'>"
+            + SVG.format(size=20, width=2, extra="", d=PATHS["person"])
+            + "</a>"
+            if token
+            else "<button class='round' type='button' onclick='toggleTheme()' "
+            "aria-label='Switch light or dark mode'>"
+            + SVG.format(size=20, width=2, extra=" class=moon", d=PATHS["moon"])
+            + SVG.format(size=20, width=2, extra=" class=sun", d=PATHS["sun"])
+            + "</button>"
+        )
+        + "</div></header>"
+        + "<div id='install-tip' class='tip' hidden>Tap Share (⬆), then "
+        "<b>Add to Home Screen</b>.</div>"
+        "<script>(function(){var b=document.getElementById('install'),"
+        "tip=document.getElementById('install-tip'),wait;"
+        "if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)"
+        "return;if(/iPhone|iPad|iPod/.test(navigator.userAgent))b.hidden=false;"
+        "addEventListener('beforeinstallprompt',function(e){e.preventDefault();"
+        "wait=e;b.hidden=false});b.onclick=function(){if(!wait){tip.style.top="
+        "b.closest('header').getBoundingClientRect().bottom+8+'px';tip.hidden="
+        "!tip.hidden;return}wait.prompt();wait.userChoice.then(function(c){"
+        "if(c.outcome==='accepted')b.hidden=true})};tip.onclick=function(){"
+        "tip.hidden=true};addEventListener('appinstalled',function(){"
+        "b.hidden=true})})();(function(){var o=document.getElementById('offline'),"
+        "s=document.body.hasAttribute('data-saved');function f(){o.textContent="
+        "'📵 No signal. Showing a saved copy. Tap to retry.';o.hidden=navigator.onLine"
+        "&&!s}f();o.onclick=function(){location.reload()};"
+        "addEventListener('offline',f);addEventListener('online',function(){"
+        "if(s)location.reload();else f()});document.addEventListener('submit',"
+        "function(e){if(!navigator.onLine){e.preventDefault();o.textContent="
+        "'📵 No signal, so that wasn’t sent. Try again when you have signal.';"
+        "o.hidden=false}})})()</script>"
         f"<main>{body}</main>{bar}</body></html>"
     )
