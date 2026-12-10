@@ -22,13 +22,19 @@ from . import app as install
 from .core import HOME
 
 
-def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -> None:
-    """Add the Turbine Tech Assist website to a host's aiohttp app, under prefix.
+def add_web_routes(
+    app: web.Application,
+    prefix: str = "/turbine-tech-assist",
+    domain: str | None = None,
+) -> None:
+    """Add the Turbine Tech Assist website to a host's aiohttp app, under prefix,
+    or with domain, at the root of that domain (prefix is then not used). Add it
+    before the host's own routes, so the domain's requests reach the site first.
 
     People log in with an email and password and see it only once the owner has
     approved them.
     """
-    prefix = "/" + prefix.strip("/")
+    prefix = "" if domain else "/" + prefix.strip("/")
     site = web.Application(middlewares=[auth.signed_in], client_max_size=25 * 2**20)
     site[HOME] = prefix + "/"
     site.router.add_get("/", browse.home)
@@ -94,6 +100,9 @@ def add_web_routes(app: web.Application, prefix: str = "/turbine-tech-assist") -
     site.router.add_get("/weather", forecast.forecast)
     site.router.add_get("/files/{id}", browse.file)
     site.on_response_prepare.append(auth.headers)
+    if domain:
+        app.add_domain(domain, site)
+        return
 
     async def to_home(request: web.Request) -> web.Response:
         raise web.HTTPFound(prefix + "/")

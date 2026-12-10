@@ -66,6 +66,14 @@ Settings are read from the environment, with an optional prefix (the first argum
 | `files_dir` | `FILES_DIR` (standalone) | Folder for photos and PDFs when R2 isn't set up, e.g. `pdf/manual.pdf` inside it |
 | `test_mode` | `TEST_MODE` | `1` while testing: emails are printed instead of sent. Off by default |
 
+**The secret key** is a password only the site knows. It signs each login cookie, the links in emails (confirming an email, choosing a new password, invites) and the token on every form, so nobody can fake a login or make up a working link. Nobody types it in; make a long random one once and keep it in the host's settings:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Keep it private. Changing it logs everyone out and stops links already sent from working, which is also what to do if you think it has leaked.
+
 ## Accounts
 
 **Create an account** asks for a full name (first and last), email and password, then emails a link to confirm the email (valid 48 hours). Confirming it gives access straight away, with no one to approve. With `ALLOWED_EMAIL_DOMAINS` set, only those work emails can sign up. The owner can remove anyone's access on the Users page, and confirming again doesn't bring it back.
@@ -239,6 +247,7 @@ Everything lives only in the database, so keep a copy: **Export → Everything (
 The site needs a public address with HTTPS, so its login cookie is safe. Hosts like Heroku give you one.
 
 - **Inside a host:** call `add_web_routes(app)` on the host's own `aiohttp` app, as above.
+- **On its own domain inside a host:** `add_web_routes(app, domain="example.com")` serves the site at the root of that domain (`example.com/search` rather than `/turbine-tech-assist/search`), while the host's other addresses carry on as before. Add it before the host's own routes, and set `WEBSITE_URL` to `https://example.com` so email links match.
 - **On its own:** `python -m turbine_tech_assist` serves it on `PORT`. Heroku sets `PORT` for you.
 - **Behind a proxy:** the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its login cookie is only sent over HTTPS. Heroku and most proxies set it.
 

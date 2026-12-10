@@ -94,3 +94,30 @@ async def test_every_script_on_the_page_and_the_service_worker_is_valid(
         path.write_text(script, encoding="utf-8")
         check = subprocess.run(["node", "--check", str(path)], capture_output=True)
         assert check.returncode == 0, check.stderr.decode()
+
+
+async def test_a_domain_serves_the_site_at_its_root(site):
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from turbine_tech_assist import add_web_routes
+
+    app = web.Application()
+    add_web_routes(app, domain="example.test")
+
+    async def host_home(request):
+        return web.Response(text="host")
+
+    app.router.add_get("/", host_home)
+    async with TestClient(TestServer(app)) as client:
+        headers = await signed_in(client)
+        page = await client.get("/", headers={**headers, "Host": "example.test"})
+        other = await client.get("/", headers={"Host": "other.test"})
+        login = await client.get("/login", headers={"Host": "example.test"})
+        text = await page.text()
+        other_text = await other.text()
+
+    assert page.status == 200 and "What are you working on?" in text
+    assert "href='/search'" in text and "/turbine-tech-assist" not in text
+    assert other_text == "host"
+    assert login.status == 200
