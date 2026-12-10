@@ -121,3 +121,23 @@ async def test_a_domain_serves_the_site_at_its_root(site):
     assert "href='/search'" in text and "/turbine-tech-assist" not in text
     assert other_text == "host"
     assert login.status == 200
+
+
+async def test_pages_describe_the_site_for_link_previews(client):
+    text = await (await client.get("/turbine-tech-assist/login")).text()
+
+    assert "<meta name='description' content='Fault codes, spare parts" in text
+    assert "<meta property='og:title' content='Turbine Tech Assist'>" in text
+    assert "<meta property='og:description' content='Fault codes" in text
+
+
+async def test_a_missing_page_shows_the_site_not_found_page(client):
+    headers = await signed_in(client)
+
+    signed = await client.get("/turbine-tech-assist/no-such-page", headers=headers)
+    stranger = await client.get("/turbine-tech-assist/codes/999999")
+    text = await signed.text()
+
+    assert signed.status == 404 and "<h1>Page not found</h1>" in text
+    assert "href='/turbine-tech-assist/'>Go to Home</a>" in text
+    assert stranger.status in (200, 404)

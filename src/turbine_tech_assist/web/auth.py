@@ -97,6 +97,15 @@ async def signed_in(
             SEEN[uid] = time.time()
             await user_seen(uid)
         return await handler(request)
+    except web.HTTPNotFound:
+        return respond(
+            request,
+            "Page not found",
+            "<h1>Page not found</h1><div class='card'><p>There's nothing at this "
+            "address. It may have moved, or the link may be wrong.</p>"
+            f"<a class='button' href='{request.app[HOME]}'>Go to Home</a></div>",
+            404,
+        )
     except web.HTTPException:
         raise
     except Exception as e:

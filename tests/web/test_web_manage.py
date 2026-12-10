@@ -380,7 +380,7 @@ async def test_adding_a_part_asks_for_its_two_numbers_first(client):
 
     assert "<form method='get' action='/turbine-tech-assist/parts/new'>" in text
     assert "name='part_no'" in text and "name='stock_no'" in text
-    assert "name='description'" not in text and ">Next</button>" in text
+    assert "type='text' name='description'" not in text and ">Next</button>" in text
 
 
 async def test_a_part_number_that_exists_is_found_first_and_cannot_be_added(client):
@@ -389,7 +389,7 @@ async def test_a_part_number_that_exists_is_found_first_and_cannot_be_added(clie
     assert "<b>PN123</b> already exists." in text
     assert "href='/turbine-tech-assist/parts?q=PN123'>Open</a>" in text
     assert "href='/turbine-tech-assist/parts/1/edit'>Edit</a>" in text
-    assert "Add anyway" not in text and "name='description'" not in text
+    assert "Add anyway" not in text and "type='text' name='description'" not in text
 
 
 async def test_a_stock_number_in_use_is_shown_but_can_be_added_anyway(client):
@@ -400,7 +400,7 @@ async def test_a_stock_number_in_use_is_shown_but_can_be_added_anyway(client):
 
     assert "<b>998877</b> is already used by:" in text and "YAW MOTOR" in text
     assert "anyway=1'>Add anyway</a>" in text
-    assert "name='description'" in anyway
+    assert "type='text' name='description'" in anyway
 
 
 async def test_a_new_part_goes_straight_to_its_description_and_location(client):
@@ -409,5 +409,5 @@ async def test_a_new_part_goes_straight_to_its_description_and_location(client):
     assert "<b>PN999</b>" in text and "<b>55</b>" in text
     assert "<input type='hidden' name='part_no' value='PN999'>" in text
     assert "<input type='hidden' name='stock_no' value='55'>" in text
-    assert "name='description'" in text and "name='location'" in text
+    assert "type='text' name='description'" in text and "name='location'" in text
     assert "name='part_no' value='PN999' " not in text
