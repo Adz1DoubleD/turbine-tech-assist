@@ -1,5 +1,18 @@
 # Changelog
 
+## [6.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.1.0...v6.2.0) (2026-12-10)
+
+
+### Features
+
+* serve the site at the root of its own domain ([#120](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/120)) ([15a2b90](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/15a2b9041bd90947e6bd1af7b92e2c35d63c6f6b))
+
+
+### Bug Fixes
+
+* vessels list shows only the sail time ([#119](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/119)) ([4bb70ef](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/4bb70effd4ce2b2b70858c738f2b55aa9912439b))
+* vessels list shows only the sail time, not the 10-hour window ([4bb70ef](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/4bb70effd4ce2b2b70858c738f2b55aa9912439b))
+
 ## [6.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.0.0...v6.1.0) (2026-12-10)
 
 
