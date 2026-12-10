@@ -13,6 +13,10 @@ MARKDOWN = re.compile(
     re.DOTALL,
 )
 
+DESCRIPTION = (
+    "Fault codes, spare parts, Task Lists, a turbine map with tidal access, IO "
+    "boards, work weather and a Library of guides, for wind turbine technicians."
+)
 FONTS = (
     "<link rel='preconnect' href='https://fonts.googleapis.com'>"
     "<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>"
@@ -490,6 +494,11 @@ def page(
         "<meta name='viewport' content='width=device-width, initial-scale=1, "
         "viewport-fit=cover'>"
         f"<title>{html.escape(title)}</title>"
+        f"<meta name='description' content='{DESCRIPTION}'>"
+        f"<meta property='og:title' content='{html.escape(name, quote=True)}'>"
+        f"<meta property='og:description' content='{DESCRIPTION}'>"
+        f"<meta property='og:site_name' content='{html.escape(name, quote=True)}'>"
+        "<meta property='og:type' content='website'>"
         f"<link rel='icon' type='image/png' href='{home}icon-192.png'>{FONTS}{THEME}"
         f"<link rel='manifest' href='{home}manifest.webmanifest'>"
         "<meta name='theme-color' content='#0e7c86'>"
