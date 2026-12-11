@@ -1,5 +1,16 @@
 # Changelog
 
+## [7.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.3.0...v7.0.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* Profile moved from /settings to /profile. The database needs the 7.0 one-off before 7.0.0 starts: users.emails becomes alerts, users gains notes_seen, changes_seen and notes_hidden, feedback gains title, added_by and edit history become account numbers, library and attachments rename created_by/created_at to added_by/added_at, library drops updated_by and updated_at, and delete_requests drops name.
+
+### Features
+
+* notifications on the site, feedback conversations and one change history ([#126](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/126)) ([df14284](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/df1428480abf98c432fe96e917d1053c01f0ed46))
+
 ## [6.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.2.0...v6.3.0) (2026-12-10)
 
 
