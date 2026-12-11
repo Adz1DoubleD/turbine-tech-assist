@@ -8,13 +8,9 @@ from email.message import EmailMessage
 
 import sentry_sdk
 
-from .db import account_get, email_choices, setting_save, users_get
-from .helpers import is_owner, is_test_mode
-from .news import LATEST, NEWS
+from .db import account_get
+from .helpers import is_test_mode
 from .settings import SETTINGS
-from .store import DATA
-
-STAFF_EMAILS = frozenset({"added", "edited", "deleted"})
 
 
 async def send_email(to: str, subject: str, text: str) -> bool:
@@ -28,14 +24,68 @@ async def send_email(to: str, subject: str, text: str) -> bool:
     message["To"] = to
     message["Subject"] = subject
     message.set_content(text)
+    site = (SETTINGS.website_url or "").rstrip("/")
+    blocks = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        lines = [x.strip() for x in block.splitlines() if x.strip()]
+        link = re.fullmatch(r"(?:(.{1,40}?):\s*)?(https?://\S+)", " ".join(lines))
+        if link:
+            label = link[1] or "Open"
+            blocks.append(
+                "<p style='margin:24px 0'><a href='"
+                + html.escape(link[2])
+                + "' style='display:inline-block;padding:12px 20px;border-radius:10px;"
+                "background:#0e7c86;color:#ffffff;font-weight:600;text-decoration:none'>"
+                + html.escape(label)
+                + "</a></p>"
+            )
+            continue
+        if all(x.startswith("• ") for x in lines):
+            blocks.append(
+                "<ul style='margin:0 0 16px;padding-left:20px'>"
+                + "".join(
+                    f"<li style='margin:4px 0'>{html.escape(x[2:])}</li>" for x in lines
+                )
+                + "</ul>"
+            )
+            continue
+        parts = []
+        for x in lines:
+            label = re.fullmatch(r"([A-Z][\w ]{0,24}):(?:\s+(.+))?", x)
+            parts.append(
+                f"<strong>{html.escape(label[1])}:</strong>"
+                + (f" {html.escape(label[2])}" if label[2] else "")
+                if label
+                else re.sub(
+                    r"https?://[^\s<\"']+",
+                    lambda m: f"<a href='{m[0]}' style='color:#0e7c86'>{m[0]}</a>",
+                    html.escape(x, quote=False),
+                )
+            )
+        blocks.append(f"<p style='margin:0 0 16px'>{'<br>'.join(parts)}</p>")
+    heading = subject.removeprefix(f"{SETTINGS.name}: ")
     message.add_alternative(
-        "<div style='font-family: sans-serif; font-size: 15px; line-height: 1.5'>"
-        + re.sub(
-            r"https?://[^\s<\"']+",
-            lambda m: f'<a href="{m.group(0)}">{m.group(0)}</a>',
-            html.escape(text, quote=False),
-        ).replace("\n", "<br>")
-        + "</div>",
+        "<!doctype html><html><body style='margin:0;padding:24px 12px;"
+        "background:#f1f4f7;font-family:Inter,-apple-system,Segoe UI,Roboto,sans-serif;"
+        "color:#16202c;font-size:15px;line-height:1.55'>"
+        "<table role='presentation' width='100%' cellspacing='0' cellpadding='0'>"
+        "<tr><td align='center'><table role='presentation' width='100%' "
+        "cellspacing='0' cellpadding='0' style='max-width:560px'>"
+        "<tr><td style='padding:0 4px 16px'>"
+        + (
+            f"<img src='{html.escape(site)}/icon-192.png' width='32' height='32' "
+            "alt='' style='vertical-align:middle;border-radius:8px;margin-right:10px'>"
+            if site
+            else ""
+        )
+        + f"<span style='vertical-align:middle;font-weight:700;font-size:17px'>"
+        f"{html.escape(SETTINGS.name)}</span></td></tr>"
+        "<tr><td style='background:#ffffff;border-radius:14px;padding:28px 28px 12px'>"
+        f"<h1 style='margin:0 0 18px;font-size:20px;line-height:1.3'>"
+        f"{html.escape(heading)}</h1>"
+        + "".join(blocks)
+        + "</td></tr><tr><td style='padding:16px 4px;color:#6b7785;font-size:13px'>"
+        f"Sent by {html.escape(SETTINGS.name)}</td></tr></table></td></tr></table></body></html>",
         subtype="html",
     )
 
@@ -56,86 +106,28 @@ async def send_email(to: str, subject: str, text: str) -> bool:
         return False
 
 
-async def email_alert(
-    text: str,
-    path: str = "",
-    owner_only: bool = False,
-    user_id: int | None = None,
-    skip: int | None = None,
-    undo: str | None = None,
-    verb: str | None = None,
-) -> int:
-    """Email a plain-text alert, whose first line is the subject: to one person
-    (user_id), or
-    to everyone whose email choices include that verb (added, edited or deleted;
-    the owner and admins get them unless they've turned them off), or with no
-    verb to the owner and, unless owner_only, the admins. The owner also gets the
-    Undo link. Returns how many were sent."""
+async def email_alert(text: str, path: str = "", user_id: int | None = None) -> bool:
+    """Email a plain-text alert, whose first line is the subject, to one person
+    (user_id) about their own account, or else to the owner about something
+    waiting for them. Returns whether it was sent."""
     try:
-        if user_id is not None:
-            people = [user_id]
-        else:
-            chosen = await email_choices() if verb else {}
-            people = [
-                int(r["user_id"])
-                for r in await users_get()
-                if int(r["user_id"]) != skip
-                and (is_owner(r["user_id"]) or not owner_only)
-                and (
-                    verb
-                    in chosen.get(
-                        int(r["user_id"]),
-                        STAFF_EMAILS
-                        if is_owner(r["user_id"]) or r.get("is_admin")
-                        else set(),
-                    )
-                    if verb
-                    else is_owner(r["user_id"]) or bool(r.get("is_admin"))
-                )
-            ]
+        person = user_id or int(SETTINGS.owner_id or 0)
+        account = await account_get(user_id=person) if person else None
+        if not (account and account["verified"]):
+            return False
         first, _, rest = text.strip().partition("\n")
         subject = re.sub(r"^\W+", "", first).strip() or SETTINGS.name
         site = (SETTINGS.website_url or "").rstrip("/")
-        sent = 0
-        for person in people:
-            account = await account_get(user_id=person)
-            if not (account and account["verified"]):
-                continue
-            body = (rest.strip() or subject) + (
+        return await send_email(
+            account["email"],
+            subject,
+            (rest.strip() or subject)
+            + (
                 f"\n\n{'Open it' if path else 'Open the website'}: {site}/{path}"
                 if site
                 else ""
-            )
-            if undo and site and is_owner(person):
-                body += f"\n\nUndo this change: {site}/undo/{undo}"
-            sent += await send_email(account["email"], subject, body)
-        return sent
+            ),
+        )
     except Exception as e:
         sentry_sdk.capture_exception(e)
-        return 0
-
-
-async def email_news() -> int:
-    """Email the newest release's news, once, to people who asked for it."""
-    try:
-        if DATA.news_sent == LATEST:
-            return 0
-        DATA.news_sent = LATEST
-        await setting_save("news_sent", LATEST)
-        text = "\n".join(f"• {line}" for line in NEWS[LATEST])
-        site = (SETTINGS.website_url or "").rstrip("/")
-        sent = 0
-        for person, kinds in (await email_choices()).items():
-            account = await account_get(user_id=person)
-            if "news" in kinds and account and account["verified"]:
-                sent += await send_email(
-                    account["email"],
-                    f"What's new in {SETTINGS.name}",
-                    f"What's new:\n\n{text}"
-                    + (f"\n\nOpen the website: {site}/" if site else "")
-                    + "\n\nTurn these emails off in Settings.",
-                )
-        return sent
-    except Exception as e:
-        sentry_sdk.capture_exception(e)
-        return 0
+        return False

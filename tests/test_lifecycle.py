@@ -10,10 +10,7 @@ from turbine_tech_assist.settings import SETTINGS
 def no_db(monkeypatch):
     monkeypatch.setattr(turbine_tech_assist, "init_turbine_tech_assist_db", AsyncMock())
     monkeypatch.setattr(turbine_tech_assist, "close_db", AsyncMock())
-    monkeypatch.setattr(turbine_tech_assist, "email_news", AsyncMock())
-    monkeypatch.setattr(
-        turbine_tech_assist, "account_get", AsyncMock(return_value=None)
-    )
+    monkeypatch.setattr(turbine_tech_assist, "send_news", AsyncMock())
     for name in ("db_url", "secret_key", "owner_id", "owner_email"):
         monkeypatch.setattr(SETTINGS, name, None)
 
@@ -36,22 +33,6 @@ async def test_start_loads_everything_and_needs_no_bot(no_db):
     )
 
     turbine_tech_assist.init_turbine_tech_assist_db.assert_awaited_once_with()
-
-
-@pytest.mark.asyncio
-async def test_the_owner_email_finds_the_owners_account(monkeypatch, no_db):
-    monkeypatch.setattr(
-        turbine_tech_assist,
-        "account_get",
-        AsyncMock(return_value={"user_id": 1000000000000007}),
-    )
-
-    await turbine_tech_assist.start_turbine_tech_assist(
-        db_url="mysql://u:p@h/ts", secret_key="s", owner_email=" Boss@Example.com "
-    )
-
-    turbine_tech_assist.account_get.assert_awaited_once_with(email="boss@example.com")
-    assert SETTINGS.owner_id == "1000000000000007"
 
 
 @pytest.mark.asyncio

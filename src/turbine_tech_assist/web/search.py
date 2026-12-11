@@ -1,4 +1,4 @@
-"""The one search page across fault codes, spare parts and Task Lists."""
+"""The one search page across fault codes, spare parts, Task Lists and the Library."""
 
 import html
 import re
@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from aiohttp import web
 
+from ..db import stat_add
 from ..helpers import find_codes, find_parts, find_task_lists
 from ..settings import SETTINGS
 from ..store import DATA
@@ -44,17 +45,66 @@ async def search(request: web.Request) -> web.Response:
     found_parts = find_parts(text, DATA.parts, limit=10) if text else []
     every = DATA.task_lists
     found_lists = find_task_lists(text) if text else []
-    snippets = {}
-    for c in found_codes:
-        full = " ".join(
-            filter(
-                None,
-                [c.get("advice"), f"Parts: {c['parts']}" if c.get("parts") else None],
+    found_pages = sorted(
+        (
+            n
+            for n in DATA.content
+            if words
+            and all(w in f"{n['title']} {n.get('body') or ''}".lower() for w in words)
+        ),
+        key=lambda n: not all(w in n["title"].lower() for w in words),
+    )[:10]
+    if request.query.get("log"):
+        if len(text) > 1:
+            await stat_add(
+                "search",
+                " ".join(text.lower().split()),
+                len(found_codes)
+                + len(found_parts)
+                + len(found_lists)
+                + len(found_pages),
             )
+        return web.Response(status=204)
+    nodes = {n["id"]: n for n in DATA.content}
+    trails = {}
+    for n in found_pages:
+        names: list[str] = []
+        up = nodes.get(n["parent_id"])
+        while up:
+            names.insert(0, up["title"])
+            up = nodes.get(up["parent_id"])
+        trails[n["id"]] = " › ".join(["Library", *names])
+    snippets = {}
+    for key, full in [
+        (
+            c["code"],
+            " ".join(
+                filter(
+                    None,
+                    [
+                        c.get("advice"),
+                        f"Parts: {c['parts']}" if c.get("parts") else None,
+                    ],
+                )
+            ),
         )
+        for c in found_codes
+    ] + [
+        (
+            f"library:{n['id']}",
+            " ".join(
+                re.sub(
+                    r"[*_]",
+                    "",
+                    re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", n.get("body") or ""),
+                ).split()
+            ),
+        )
+        for n in found_pages
+    ]:
         at = [full.lower().find(w) for w in words if w in full.lower()]
         start = max(0, min(at) - 40) if at else 0
-        snippets[c["code"]] = (
+        snippets[key] = (
             ("…" if start else "")
             + full[start : start + 140]
             + ("…" if len(full) > start + 140 else "")
@@ -121,6 +171,38 @@ async def search(request: web.Request) -> web.Response:
                 for n in found_lists
             ],
         ),
+        (
+            "library",
+            "Library",
+            [
+                f"<a class='hit' href='{home}library/{n['id']}'><b>"
+                + (
+                    mark.sub(
+                        lambda m: f"<mark>{m.group(0)}</mark>",
+                        html.escape(n["title"]),
+                    )
+                    if mark
+                    else html.escape(n["title"])
+                )
+                + f"</b><span class='muted'>{html.escape(trails[n['id']])}</span>"
+                + (
+                    "<span>"
+                    + (
+                        mark.sub(
+                            lambda m: f"<mark>{m.group(0)}</mark>",
+                            html.escape(snippets[f"library:{n['id']}"]),
+                        )
+                        if mark
+                        else html.escape(snippets[f"library:{n['id']}"])
+                    )
+                    + "</span>"
+                    if snippets[f"library:{n['id']}"]
+                    else ""
+                )
+                + "</a>"
+                for n in found_pages
+            ],
+        ),
     ]
     chips = "".join(
         f"<a class='chip{' on' if only == key else ''}' "
@@ -146,7 +228,8 @@ async def search(request: web.Request) -> web.Response:
             else ""
         )
         + (
-            "<p class='muted'>Search fault codes, spare parts and Task Lists. "
+            "<p class='muted'>Search fault codes, spare parts, Task Lists and the "
+            "Library. "
             "Results appear as you type.</p>"
             if not text
             else ""
@@ -161,8 +244,9 @@ async def search(request: web.Request) -> web.Response:
         f"<form class='search' action='{home}search' role='search'>"
         + SVG.format(size=20, width=2, extra="", d=PATHS["search"])
         + f"<input id='q' type='search' name='q' value='{html.escape(text)}' "
-        "aria-label='Search codes, parts and Task Lists' "
-        "placeholder='Codes, parts, Task Lists…' autocomplete='off' autofocus>"
+        "aria-label='Search codes, parts, Task Lists and the Library' "
+        "placeholder='Codes, parts, Task Lists, Library…' autocomplete='off' "
+        "autofocus>"
         + (
             f"<input type='hidden' name='only' value='{html.escape(only)}'>"
             if only
@@ -171,7 +255,10 @@ async def search(request: web.Request) -> web.Response:
         + "<button type='submit'>Search</button></form>"
         f"<div id='results' aria-live='polite'>{results}</div>"
         "<script>(function(){var q=document.getElementById('q'),r=document.getElementById"
-        "('results'),t,n=0;q.addEventListener('input',function(){clearTimeout(t);"
+        "('results'),t,s,n=0;function log(){clearTimeout(s);s=setTimeout(function(){"
+        "var v=q.value.trim();if(v.length>1)fetch('search?log=1&q='+"
+        "encodeURIComponent(v),{credentials:'same-origin'}).catch(function(){})},"
+        "1500)}log();q.addEventListener('input',function(){clearTimeout(t);log();"
         "t=setTimeout(function(){var v=q.value.trim(),u='search?q='+"
         "encodeURIComponent(v),k=++n;fetch(u+'&partial=1',{credentials:'same-origin'})"
         ".then(function(x){return x.ok?x.text():null}).then(function(h){if(h!==null&&"

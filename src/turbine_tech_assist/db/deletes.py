@@ -4,13 +4,13 @@ from .core import db_session
 
 
 async def delete_request_add(
-    kind: str, target: str | int, label: str, user_id: int, name: str
+    kind: str, target: str | int, label: str, user_id: int
 ) -> int | None:
     async with db_session() as cur:
         await cur.execute(
-            "INSERT IGNORE INTO delete_requests (kind, target, label, user_id, name) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (kind, str(target), label[:255], user_id, name),
+            "INSERT IGNORE INTO delete_requests (kind, target, label, user_id) "
+            "VALUES (%s, %s, %s, %s)",
+            (kind, str(target), label[:255], user_id),
         )
         return cur.lastrowid if cur.rowcount else None
 

@@ -1,6 +1,6 @@
 # turbine-tech-assist
 
-A website for wind turbine technicians: search fault codes, spare parts and Task Lists, look up turbines on a site map (serials, positions, lights and tidal access), see IO board pin-outs, check the work weather, and read the Library of guides, documents and photos. People sign up with their email; admins add and edit codes, parts and Library pages.
+A website for wind turbine technicians: search fault codes, spare parts, Task Lists and the Library, look up turbines on a site map (serials, positions, lights and tidal access), see IO board pin-outs, check the work weather, and read the Library of guides, documents and photos. People sign up with their email; admins add and edit codes, parts and Library pages.
 
 It's a Python package that a host application installs and starts, or that runs on its own. All site-specific content lives in its own database and file storage; nothing private lives in this repo.
 
@@ -92,16 +92,20 @@ The same rules cover fault codes, spare parts, Task Lists and Library pages:
 |---|---|---|---|
 | View | ✅ | ✅ | ✅ |
 | Add | ✅ | ✅ Live at once | ❌ |
-| Edit | ✅ | ✅ Live at once; the owner's alert email has an **Undo** link | ❌ |
-| Delete | ✅ | Asks the owner by email; the owner decides at the top of the **Admin** page, where a badge shows how many are waiting | ❌ |
+| Edit | ✅ | ✅ Live at once; the owner's notification of it has an **Undo** link | ❌ |
+| Delete | ✅ | Asks the owner, by email and in **Notifications** at the top of the **Admin** page, where a badge shows how many are waiting | ❌ |
 
-Undo only works while the item still has the text the admin saved; if it's been changed again since, the site says so. Users can ask for admin rights from **Settings**, and send the admins **Feedback**.
+Undo only works while the item still has the text the admin saved; if it's been changed again since, the site says so. Each code, part, Library page and vessel keeps who added it and when, and every edit with who, when and what changed. People are kept as their account number and named from the users list, so a rename shows everywhere at once. The item's page shows this history, **Your contributions** on an admin's Profile lists what they've added and edited, and the Users pages count what each person added, edited and deleted (deletes from 6.4.0 on, as a deleted item leaves only its notification behind).
 
-**Vessels** (**Admin → Vessels**) follow the same rules for deleting, but any admin can add a boat or change its draft or sail time straight away, with no alert emails.
+**Notifications** come in folded cards, one per kind, each line with its own buttons and a coloured edge: teal when someone's waiting on you, red for delete requests, grey for things just to read. The owner's are at the top of the **Admin** page, with a count on the Admin tab: **Requests** (access and admin, each with the person's email, Approve or Deny), **Delete Requests** (Delete or Keep), **New Feedback** (✕ marks one read, **Clear** all) and **Content Changes** made by admins (with Undo, ✕ and **Clear**). The owner is also emailed about requests and feedback, and the email opens the right card. Everyone else's are at the top of their **Profile**, with a count on the person icon: **Feedback Replies**, **Content Changes** (never their own) and **Updates** (What's new after a release, and news about their own account), each line with ✕, each card with **Clear**, and **Clear All** for all but Feedback Replies. Requests can only be cleared by deciding them. **Notify me when something is…** in the Profile chooses which changes each person hears about: admins and the owner start with all three on, users with none.
+
+**Feedback.** Anyone can **Send Feedback** from their Profile, with a title and a message. The owner answers under **Admin › Feedback**, and the person sees each conversation, folded under its title, on **Your feedback** and can reply back. Every message is kept. **Admin › Stats** shows admins what people search for most, what they searched for and didn't find, and the most opened fault codes and Library pages.
+
+**Vessels** (**Admin → Vessels**) follow the same rules for deleting, but any admin can add a boat or change its draft or sail time straight away.
 
 ## Email
 
-Emails go to the owner and admins when something is added, edited or deleted, and when someone asks for access, admin rights or to delete something. The subject says what happened, and the email links straight to it. Each admin chooses which kinds they get in **Settings**; other users can turn the same change emails on there, and anyone can turn on emails about new features. Everyone gets emails about their own account: confirming the email, a new password, being made an admin or losing access.
+Only the owner gets emails about the site: when someone asks for access, admin rights or to delete something, and new feedback. The subject says what happened, and the email links straight to it. Everyone else gets emails only about their own account: confirming the email, choosing a new password, an invite, and the owner letting them in or turning them down. Everything else is a notification on the site.
 
 They're sent through SMTP (on port 587 with STARTTLS), so any email provider that gives you SMTP details works. Three common ways:
 
@@ -143,7 +147,7 @@ Files are stored at paths like `pdf/Torque Chart.pdf`, the same in R2 and `files
 
 ## Database
 
-MySQL, via `DB_URL`. Any missing tables are created on start (existing ones are never changed): `codes`, `parts`, `users` (everyone: name, email, password, role, last seen, email choices in `emails` where empty means their role's default, and any access or admin request waiting for the owner), `library` and `attachments` (the Library), `io_boards`, `wtgs` (turbine serials, IPs and positions), `task_lists`, `vessels` (the boats crews use, with their draft and sail time), `delete_requests`, and `site_settings` (single values: settings admins change on the site, which release's news has been emailed, and the site map's saved cables and other wind farms).
+MySQL, via `DB_URL`. Any missing tables are created on start (existing ones are never changed): `codes`, `parts`, `users` (everyone: name, email, password, role, last seen, which changes they're notified about in `alerts` where empty means their role's default, the newest notifications they've cleared, and any access or admin request waiting for the owner), `library` and `attachments` (the Library), `io_boards`, `wtgs` (turbine serials, IPs and positions), `task_lists`, `vessels` (the boats crews use, with their draft and sail time), `delete_requests`, `feedback` (conversations between people and the owner, one row per message, titled by the first), `notifications` (one row per change, What's new or account news; who sees a change is worked out from each person's choices when they look), `stats` (how often each search was made and whether it found anything, and how often each fault code and Library page is opened; no record of who), and `site_settings` (single values: settings admins change on the site, which release's What's new has been given out, and the site map's saved cables and other wind farms).
 
 Each spare part has a unique `part_no`, an optional `stock_no` and `location`, and a description. Search finds a part by either number, its location or its description.
 

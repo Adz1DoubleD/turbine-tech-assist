@@ -7,7 +7,7 @@ from ..helpers import is_owner
 from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
 from ..store import DATA
-from . import actor_name, local_now
+from . import local_now
 from .deletes import request_delete
 
 PART_FIELDS = {
@@ -63,17 +63,22 @@ async def add_part(
     if any(p["part_no"] == entry["part_no"] for p in parts):
         return None, f"⚠️ {entry['part_no']} already exists."
 
-    added_by = actor_name(user)
     new_id = await part_add(
         entry["part_no"],
         entry["description"],
-        added_by=added_by,
+        added_by=user.id,
         stock_no=entry["stock_no"],
         location=entry["location"],
     )
     if not new_id:
         return None, f"⚠️ {entry['part_no']} already exists."
-    part = {"id": new_id, "added_by": added_by, "edits": [], **entry}
+    part = {
+        "id": new_id,
+        "added_by": user.id,
+        "added_at": local_now(),
+        "edits": [],
+        **entry,
+    }
     parts.append(part)
     await send_notification_turbine_tech_assist(
         user, "part_added", entry["part_no"], entry["description"]
@@ -99,7 +104,7 @@ async def change_part(
     ):
         return False, f"⚠️ {new_no} already exists."
 
-    editor = actor_name(user)
+    editor = user.id
     edited_at = local_now().strftime("%Y-%m-%d %H:%M")
     old = {f: part.get(f) or "" for f in changed}
     await part_update(part["id"], changed, editor, edited_at, old=old)

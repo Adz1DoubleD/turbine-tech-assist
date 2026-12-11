@@ -1,6 +1,22 @@
 from web_setup import signed_in
 
 
+async def test_search_finds_library_pages_with_where_they_are(client):
+    headers = await signed_in(client)
+
+    text = await (
+        await client.get("/turbine-tech-assist/search?q=oil", headers=headers)
+    ).text()
+
+    assert "<h2>Library</h2>" in text
+    assert (
+        "<a class='hit' href='/turbine-tech-assist/library/2'><b><mark>Oil</mark> "
+        "change</b><span class='muted'>Library › Gearbox</span>"
+        "<span>Use new <mark>oil</mark>, see manual</span></a>"
+    ) in text
+    assert "Library · 1</a>" in text
+
+
 async def test_search_finds_codes_parts_and_task_lists_together(client):
     headers = await signed_in(client)
 

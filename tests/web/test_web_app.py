@@ -73,7 +73,7 @@ async def test_every_page_has_an_install_button_hidden_until_it_can_be_used(clie
 
 async def test_settings_no_longer_has_the_home_screen_card(client):
     text = await (
-        await client.get(f"{HOME}settings", headers=await signed_in(client))
+        await client.get(f"{HOME}profile", headers=await signed_in(client))
     ).text()
 
     assert "Add to your home screen" not in text

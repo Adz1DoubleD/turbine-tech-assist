@@ -5,8 +5,11 @@ from typing import Any
 
 import sentry_sdk
 
+from ..settings import SETTINGS
 from ..store import DATA
 from .core import db_session
+from .feedback import feedback_counts
+from .notifications import notes_count
 from .wtgs import WTG_FIELDS, WTG_MARKS
 
 TABLES = (
@@ -15,7 +18,7 @@ TABLES = (
         code VARCHAR(50) NOT NULL UNIQUE,
         advice TEXT,
         parts TEXT,
-        added_by TEXT DEFAULT NULL,
+        added_by BIGINT NULL,
         added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
         edits JSON NULL
     )""",
@@ -31,7 +34,10 @@ TABLES = (
         is_admin TINYINT NOT NULL DEFAULT 0,
         is_approved TINYINT NOT NULL DEFAULT 0,
         last_login DATETIME NULL,
-        emails VARCHAR(100) NULL,
+        alerts VARCHAR(100) NULL,
+        notes_seen INT NULL,
+        changes_seen INT NULL,
+        notes_hidden TEXT NULL,
         request VARCHAR(10) NULL
     ) DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS parts (
@@ -40,7 +46,8 @@ TABLES = (
         stock_no VARCHAR(20) DEFAULT NULL,
         location VARCHAR(40) DEFAULT NULL,
         description VARCHAR(160) NOT NULL,
-        added_by TEXT DEFAULT NULL,
+        added_by BIGINT NULL,
+        added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
         edits JSON NULL,
         UNIQUE KEY part_no (part_no)
     )""",
@@ -50,7 +57,6 @@ TABLES = (
         target VARCHAR(64) NOT NULL,
         label VARCHAR(255) NOT NULL,
         user_id BIGINT NOT NULL,
-        name VARCHAR(255) DEFAULT NULL,
         requested_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
         UNIQUE KEY kind_target (kind, target)
     ) DEFAULT CHARSET=utf8mb4""",
@@ -62,11 +68,8 @@ TABLES = (
         body TEXT NULL,
         sort_order INT NOT NULL DEFAULT 0,
         verified TINYINT NOT NULL DEFAULT 0,
-        created_by BIGINT NULL,
-        updated_by BIGINT NULL,
-        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-            ON UPDATE CURRENT_TIMESTAMP,
+        added_by BIGINT NULL,
+        added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
         edits JSON NULL,
         KEY parent_order (parent_id, sort_order),
         FOREIGN KEY (parent_id) REFERENCES library (id)
@@ -79,8 +82,8 @@ TABLES = (
         status VARCHAR(10) NOT NULL DEFAULT 'saved',
         caption VARCHAR(1024) NULL,
         sort_order INT NOT NULL DEFAULT 0,
-        created_by BIGINT NULL,
-        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        added_by BIGINT NULL,
+        added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
         KEY node_order (node_id, sort_order),
         FOREIGN KEY (node_id) REFERENCES library (id) ON DELETE CASCADE
     ) DEFAULT CHARSET=utf8mb4""",
@@ -117,11 +120,42 @@ TABLES = (
         name VARCHAR(60) NOT NULL UNIQUE,
         draft DOUBLE NOT NULL,
         sail_time VARCHAR(5) NULL,
-        added_by VARCHAR(255) NULL
+        added_by BIGINT NULL,
+        added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP
     ) DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS site_settings (
         name VARCHAR(40) PRIMARY KEY,
         value MEDIUMTEXT NOT NULL
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS feedback (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        thread_id INT NULL,
+        title VARCHAR(100) NULL,
+        user_id BIGINT NOT NULL,
+        from_owner TINYINT NOT NULL DEFAULT 0,
+        message TEXT NOT NULL,
+        sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        read_at DATETIME NULL,
+        KEY thread_id (thread_id)
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS stats (
+        kind VARCHAR(10) NOT NULL,
+        name VARCHAR(100) NOT NULL,
+        hits INT NOT NULL DEFAULT 0,
+        found INT NOT NULL DEFAULT 0,
+        last_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (kind, name)
+    ) DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS notifications (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        kind VARCHAR(10) NOT NULL,
+        user_id BIGINT NULL,
+        by_id BIGINT NULL,
+        text TEXT NOT NULL,
+        path VARCHAR(255) NOT NULL DEFAULT '',
+        undo_ref VARCHAR(64) NULL,
+        sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY user_id (user_id)
     ) DEFAULT CHARSET=utf8mb4""",
 )
 
@@ -129,6 +163,7 @@ TABLES = (
 async def init_turbine_tech_assist_db() -> None:
     codes = {}
     admins = {}
+    names = {}
     parts = []
     requests: dict[str, dict[Any, Any]] = {"access": {}, "admin": {}}
     delete_requests = {}
@@ -154,9 +189,14 @@ async def init_turbine_tech_assist_db() -> None:
                     "edits": json.loads(record["edits"]) if record.get("edits") else [],
                 }
 
-            await cur.execute("SELECT user_id, name FROM users WHERE is_admin = 1")
+            await cur.execute("SELECT user_id, name, email, is_admin FROM users")
+            owner_email = str(SETTINGS.owner_email or "").strip().lower()
             for record in await cur.fetchall():
-                admins[int(record["user_id"])] = record["name"]
+                names[int(record["user_id"])] = record["name"]
+                if record["is_admin"]:
+                    admins[int(record["user_id"])] = record["name"]
+                if owner_email and record.get("email") == owner_email:
+                    SETTINGS.owner_id = str(record["user_id"])
 
             await cur.execute(
                 "SELECT user_id FROM users WHERE is_approved = 1 OR is_admin = 1"
@@ -164,8 +204,8 @@ async def init_turbine_tech_assist_db() -> None:
             approved = {int(r["user_id"]) for r in await cur.fetchall()}
 
             await cur.execute(
-                "SELECT id, part_no, stock_no, location, description, added_by, edits "
-                "FROM parts"
+                "SELECT id, part_no, stock_no, location, description, added_by, "
+                "added_at, edits FROM parts"
             )
             parts = [
                 {
@@ -175,6 +215,7 @@ async def init_turbine_tech_assist_db() -> None:
                     "location": r.get("location") or "",
                     "description": r["description"],
                     "added_by": r.get("added_by"),
+                    "added_at": r.get("added_at"),
                     "edits": json.loads(r["edits"]) if r.get("edits") else [],
                 }
                 for r in await cur.fetchall()
@@ -189,13 +230,14 @@ async def init_turbine_tech_assist_db() -> None:
                     requests[r["request"]][uid] = r["name"] or str(uid)
 
             await cur.execute(
-                "SELECT id, kind, target, label, user_id, name "
+                "SELECT id, kind, target, label, user_id "
                 "FROM delete_requests ORDER BY id"
             )
             for r in await cur.fetchall():
                 delete_requests[int(r["id"])] = r
 
         DATA.codes = codes
+        DATA.names = names
         DATA.admins = admins
         DATA.approved = approved
         DATA.parts = parts
@@ -206,7 +248,7 @@ async def init_turbine_tech_assist_db() -> None:
             async with db_session() as cur:
                 await cur.execute(
                     "SELECT id, parent_id, type, title, body, sort_order, "
-                    "created_by, edits FROM library ORDER BY sort_order, id"
+                    "added_by, added_at, edits FROM library ORDER BY sort_order, id"
                 )
                 nodes = [
                     {**n, "edits": json.loads(n["edits"]) if n.get("edits") else []}
@@ -281,7 +323,7 @@ async def init_turbine_tech_assist_db() -> None:
         try:
             async with db_session() as cur:
                 await cur.execute(
-                    "SELECT id, name, draft, sail_time, added_by FROM vessels "
+                    "SELECT id, name, draft, sail_time, added_by, added_at FROM vessels "
                     "ORDER BY name"
                 )
                 DATA.vessels = [
@@ -307,6 +349,13 @@ async def init_turbine_tech_assist_db() -> None:
                 }
         except Exception as e:
             print(f"❌ [DB] Turbine Tech Assist vessels failed to load: {e}")
+            sentry_sdk.capture_exception(e)
+
+        try:
+            await feedback_counts()
+            await notes_count()
+        except Exception as e:
+            print(f"❌ [DB] Turbine Tech Assist notifications failed to load: {e}")
             sentry_sdk.capture_exception(e)
 
         print(

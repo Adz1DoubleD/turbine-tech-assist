@@ -3,24 +3,24 @@ from types import SimpleNamespace
 import pytest
 
 import turbine_tech_assist.notify as notify
+from turbine_tech_assist.store import DATA
 
 ANN = SimpleNamespace(id=5, username="ann", full_name="Ann")
 
 
 @pytest.fixture
-def emails(monkeypatch):
-    sent = []
+def notes(monkeypatch):
+    added = []
 
-    async def email_alert(text, **kwargs):
-        sent.append((text, kwargs))
-        return 1
+    async def notes_add(kind, text, path="", undo_ref=None, user_id=None, by_id=None):
+        added.append((kind, text, path, undo_ref, user_id, by_id))
 
-    monkeypatch.setattr(notify, "email_alert", email_alert)
-    return sent
+    monkeypatch.setattr(notify, "notes_add", notes_add)
+    return added
 
 
 @pytest.mark.asyncio
-async def test_a_change_is_emailed_with_its_kind_and_the_owners_undo(emails):
+async def test_a_change_is_one_notification_with_who_and_the_owners_undo(notes):
     await notify.send_notification_turbine_tech_assist(
         ANN,
         "code_edited",
@@ -30,41 +30,39 @@ async def test_a_change_is_emailed_with_its_kind_and_the_owners_undo(emails):
         was="Old advice",
     )
 
-    ((text, kwargs),) = emails
+    ((kind, text, path, undo_ref, user_id, by_id),) = notes
     assert text.startswith("Fault code edited: E100\n")
     assert "Advice:\nReset the pump" in text and "By: Ann" in text
     assert text.endswith("Was:\nOld advice")
-    assert kwargs == {
-        "path": "codes?q=E100",
-        "owner_only": False,
-        "skip": 5,
-        "undo": "code:7:0",
-        "verb": "edited",
-    }
-
-
-@pytest.mark.asyncio
-async def test_new_users_go_to_the_owner_only(emails):
-    await notify.send_notification_turbine_tech_assist(ANN)
-
-    assert emails[0][1]["owner_only"] is True
-    assert emails[0][0] == "New user: Ann"
-    assert emails[0][1]["path"] == "admin"
-
-
-@pytest.mark.asyncio
-async def test_losing_access_is_emailed_to_that_person(emails):
-    await notify.send_notification_turbine_tech_assist(
-        action="access_revoked", target_id=1000000000000003
+    assert (kind, path, undo_ref, user_id, by_id) == (
+        "edited",
+        "codes?q=E100",
+        "code:7:0",
+        None,
+        5,
     )
 
-    assert emails == [
-        (emails[0][0], {"user_id": 1000000000000003}),
-    ]
-    assert "access has been removed" in emails[0][0]
+
+@pytest.mark.asyncio
+async def test_whats_new_is_given_to_everyone_once(notes, monkeypatch):
+    saved = {}
+
+    async def setting_save(name, value):
+        saved[name] = value
+
+    monkeypatch.setattr(notify, "setting_save", setting_save)
+    monkeypatch.setattr(DATA, "news_sent", "")
+
+    await notify.send_news()
+    await notify.send_news()
+
+    ((kind, text, *_),) = notes
+    assert kind == "news" and text.startswith(f"What's new in {notify.LATEST}\n\n")
+    assert all(f"• {line}" in text for line in notify.NEWS[notify.LATEST])
+    assert saved == {"news_sent": notify.LATEST}
 
 
 @pytest.mark.asyncio
-async def test_unknown_alerts_are_refused(emails):
+async def test_unknown_alerts_are_refused(notes):
     with pytest.raises(ValueError):
         await notify.send_notification_turbine_tech_assist(ANN, "broadcast")

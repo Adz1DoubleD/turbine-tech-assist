@@ -26,10 +26,10 @@ KINDS = {
 
 
 async def request_delete(user: Any, kind: str, target: str | int, label: str) -> str:
-    """Ask the owner by email to delete something; they decide on the Requests
+    """Ask the owner by email to delete something; they decide on the Admin
     page. Returns what to tell the person who asked."""
     name = actor_name(user)
-    request_id = await delete_request_add(kind, target, label, user.id, name)
+    request_id = await delete_request_add(kind, target, label, user.id)
     if not request_id:
         return "⏳ The owner has already been asked to delete that."
 
@@ -39,13 +39,11 @@ async def request_delete(user: Any, kind: str, target: str | int, label: str) ->
         "target": str(target),
         "label": label,
         "user_id": user.id,
-        "name": name,
     }
     await email_alert(
         f"Delete request: {label}\n\n{name} wants to delete the {KINDS[kind]}: "
-        f"{label}\n\nApprove or keep it on the Admin page.",
-        path="admin",
-        owner_only=True,
+        f"{label}\n\nDelete or keep it on the Admin page.",
+        "admin?open=deletes",
     )
     return "🗑 Sent to the owner to approve. It stays until they do."
 
@@ -61,12 +59,14 @@ async def decide_delete(request_id: int, approve: bool) -> str:
     if not approve:
         await tell_user(
             request["user_id"],
-            f"❌ The owner kept the {kind} you asked to delete: {label}",
+            f"The owner kept the {kind} you asked to delete: {label}",
         )
         return f"❌ Kept the {kind}: {label}"
 
     requester = SimpleNamespace(
-        id=request["user_id"], username=None, full_name=request["name"]
+        id=request["user_id"],
+        username=None,
+        full_name=DATA.names.get(request["user_id"]),
     )
     done = False
     if request["kind"] == "code":
@@ -114,8 +114,8 @@ async def decide_delete(request_id: int, approve: bool) -> str:
             label += " (it has items in it now, so it was kept)"
     await tell_user(
         request["user_id"],
-        f"✅ The owner deleted the {kind} you asked about: {label}"
+        f"The owner deleted the {kind} you asked about: {label}"
         if done
-        else f"ℹ️ The {kind} you asked to delete wasn't deleted: {label}",
+        else f"The {kind} you asked to delete wasn't deleted: {label}",
     )
     return f"✅ Deleted the {kind}: {label}" if done else f"ℹ️ Not deleted: {label}"

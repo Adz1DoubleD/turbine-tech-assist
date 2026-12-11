@@ -3,10 +3,10 @@ its pages to an aiohttp app with add_web_routes."""
 
 from typing import Any
 
-from turbine_tech_assist.db import account_get, close_db, init_turbine_tech_assist_db
+from turbine_tech_assist.db import close_db, init_turbine_tech_assist_db
 
 from .helpers import is_test_mode
-from .mail import email_news
+from .notify import send_news
 from .settings import ENV_VARS, SETTINGS, setup
 from .web import add_web_routes
 
@@ -39,11 +39,9 @@ async def start_turbine_tech_assist(env_prefix: str = "", **options: Any) -> Non
             f"Turbine Tech Assist needs these settings: {', '.join(missing)}"
         )
 
+    SETTINGS.owner_id = None
     await init_turbine_tech_assist_db()
-
-    owner = await account_get(email=str(SETTINGS.owner_email).strip().lower())
-    SETTINGS.owner_id = str(owner["user_id"]) if owner else None
-    await email_news()
+    await send_news()
     mode = "test mode" if is_test_mode() else "live"
     print(f"🚀 {SETTINGS.name} website ready ({mode})")
 

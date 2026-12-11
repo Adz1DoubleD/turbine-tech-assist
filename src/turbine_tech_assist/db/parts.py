@@ -9,7 +9,7 @@ from .core import db_session
 async def part_add(
     part_no: str,
     description: str,
-    added_by: str | None = None,
+    added_by: int | None = None,
     stock_no: str | None = None,
     location: str | None = None,
 ) -> int | None:
@@ -26,7 +26,7 @@ async def part_add(
 async def part_update(
     part_id: int | str,
     values: dict[str, Any],
-    edited_by: str | None = None,
+    edited_by: int | None = None,
     edited_at: str | None = None,
     old: dict[str, Any] | None = None,
 ) -> bool:

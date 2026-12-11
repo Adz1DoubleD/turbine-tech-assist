@@ -1,6 +1,7 @@
 """Content items and their attached files."""
 
 import json
+from datetime import datetime
 from typing import Any
 
 from .core import db_session
@@ -18,8 +19,8 @@ async def content_add(
         order = (await cur.fetchone())["n"]
         await cur.execute(
             "INSERT INTO library (parent_id, type, title, body, sort_order, "
-            "created_by, updated_by) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (parent_id, kind, title, body, order, user_id, user_id),
+            "added_by) VALUES (%s, %s, %s, %s, %s, %s)",
+            (parent_id, kind, title, body, order, user_id),
         )
         return {
             "id": cur.lastrowid,
@@ -28,7 +29,8 @@ async def content_add(
             "title": title,
             "body": body,
             "sort_order": order,
-            "created_by": user_id,
+            "added_by": user_id,
+            "added_at": datetime.now(),
             "edits": [],
         }
 
@@ -37,8 +39,7 @@ async def content_update(
     node_id: int,
     field: str,
     value: Any,
-    user_id: int,
-    edited_by: str,
+    edited_by: int,
     edited_at: str,
     old: Any,
 ) -> bool:
@@ -49,7 +50,6 @@ async def content_update(
             f"""
             UPDATE library SET
                 `{field}` = %s,
-                updated_by = %s,
                 edits = JSON_ARRAY_APPEND(
                     COALESCE(edits, JSON_ARRAY()),
                     '$',
@@ -59,7 +59,6 @@ async def content_update(
             """,
             (
                 value,
-                user_id,
                 edited_by,
                 edited_at,
                 json.dumps({field: [old, value]}, ensure_ascii=False),
@@ -81,7 +80,7 @@ async def attachment_add(
     async with db_session() as cur:
         await cur.execute(
             "INSERT INTO attachments (node_id, type, path, status, sort_order, "
-            "created_by) VALUES (%s, %s, %s, 'saved', 1, %s)",
+            "added_by) VALUES (%s, %s, %s, 'saved', 1, %s)",
             (node_id, kind, path, user_id),
         )
         return {

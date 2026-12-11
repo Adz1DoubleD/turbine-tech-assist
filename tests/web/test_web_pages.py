@@ -78,7 +78,7 @@ async def test_home_has_the_code_search_tiles_and_the_top_content(client):
     text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
 
     assert "action='/turbine-tech-assist/search' role='search'" in text
-    assert "placeholder='Codes, parts, Task Lists…'" in text
+    assert "placeholder='Codes, parts, Task Lists, Library…'" in text
     assert "<b>Fault Codes</b><br><span>2 codes</span>" in text
     assert "<b>Spare Parts</b><br><span>1 parts</span>" in text
     assert "<nav class='bar'" in text
@@ -92,7 +92,7 @@ async def test_home_has_the_code_search_tiles_and_the_top_content(client):
     assert "Oil change" not in text
     assert text.index(">Gearbox<") < text.index(">Lost<")
     assert (
-        "<a class='round' href='/turbine-tech-assist/settings' aria-label='Settings'>"
+        "<a class='round' href='/turbine-tech-assist/profile' aria-label='Profile'>"
         in text
     )
     assert "onclick='toggleTheme()'" not in text and "Log out" not in text
@@ -101,7 +101,7 @@ async def test_home_has_the_code_search_tiles_and_the_top_content(client):
 async def test_settings_has_the_light_and_dark_choice_and_log_out(client):
     text = await (
         await client.get(
-            "/turbine-tech-assist/settings", headers=await signed_in(client)
+            "/turbine-tech-assist/profile", headers=await signed_in(client)
         )
     ).text()
     login = await (await client.get("/turbine-tech-assist/login")).text()
@@ -116,7 +116,7 @@ async def test_settings_has_the_light_and_dark_choice_and_log_out(client):
     assert "action='/turbine-tech-assist/logout'" in text
     assert "<button type='submit'>Log out</button>" in text
     assert "onclick='toggleTheme()'" in login
-    assert "aria-label='Settings'" not in login
+    assert "aria-label='Profile'" not in login
 
 
 async def test_an_exact_code_opens_its_page(client):
@@ -281,9 +281,11 @@ async def test_the_admin_page_has_the_admin_links_for_admins_only(client):
         "href='/turbine-tech-assist/add'>Add Entry</a>",
         "href='/turbine-tech-assist/vessels'>Vessels (0)</a>",
         "<h2>People</h2>",
-        "href='/turbine-tech-assist/users'>Users (1)</a>",
         "href='/turbine-tech-assist/invite'>Invite Someone</a>",
+        "href='/turbine-tech-assist/users'>Users (1)</a>",
+        "href='/turbine-tech-assist/admin/feedback'>Feedback (0)</a>",
         "<h2>Data</h2>",
+        "href='/turbine-tech-assist/admin/stats'>Stats</a>",
         "href='/turbine-tech-assist/import'>Import</a>",
         "href='/turbine-tech-assist/export'>Export</a>",
     ]
@@ -291,7 +293,7 @@ async def test_the_admin_page_has_the_admin_links_for_admins_only(client):
     assert [text.index(link) for link in links] == sorted(
         text.index(link) for link in links
     )
-    assert "Requests" not in text
+    assert "Notifications" not in text
     assert text.count(" class=on>") == 2
 
 
@@ -323,24 +325,20 @@ async def test_add_entry_lets_admins_choose_what_to_add(client):
         assert f"<b>{title}</b>" in text
 
 
-async def test_only_people_who_are_not_admins_see_the_feedback_link(client):
-    data = DATA
-    data.admins[1111] = "Sam"
-    admin = await (
-        await client.get("/turbine-tech-assist/", headers=await signed_in(client))
+async def test_feedback_is_sent_from_profile_not_home(client):
+    headers = await signed_in(client)
+    home = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
+    profile = await (
+        await client.get("/turbine-tech-assist/profile", headers=headers)
     ).text()
-    owner = await (
-        await client.get("/turbine-tech-assist/", headers=await signed_in(client, 9999))
-    ).text()
-    del data.admins[1111]
-    user = await (
-        await client.get("/turbine-tech-assist/", headers=await signed_in(client))
+    form = await (
+        await client.get("/turbine-tech-assist/feedback?new", headers=headers)
     ).text()
 
-    assert "/turbine-tech-assist/feedback'>Feedback" in user
-    assert "/turbine-tech-assist/feedback'" not in admin
-    assert "/turbine-tech-assist/feedback'" not in owner
-    assert "User Panel" not in user + admin
+    assert "/turbine-tech-assist/feedback'" not in home
+    assert "href='/turbine-tech-assist/feedback?new'>Send Feedback</a>" in profile
+    assert "href='/turbine-tech-assist/feedback'>Your feedback</a>" in profile
+    assert "name='title'" in form and "name='message'" in form
 
 
 @pytest.mark.parametrize(
@@ -613,8 +611,15 @@ async def test_the_task_list_and_a_search(client):
     found = await page(q="pmup seels")
     nothing = await page(q="turbine")
 
-    assert "<code>3</code> Pump Retrofit<br><code>7</code> Pump Seals" in every
-    assert "<code>7</code> Pump Seals<br><code>3</code> Pump Retrofit" in found
+    assert (
+        "<span><code>3</code> Pump Retrofit</span></div>"
+        "<div class='row'><span><code>7</code> Pump Seals</span>"
+    ) in every
+    assert (
+        "<span><code>7</code> Pump Seals</span></div>"
+        "<div class='row'><span><code>3</code> Pump Retrofit</span>"
+    ) in found
+    assert "class='remove'" not in every and ">Edit</button>" not in every
     assert "Gearbox" not in found
     assert "No task lists match <b>turbine</b>" in nothing
 
@@ -722,21 +727,6 @@ async def test_the_owner_undoes_a_change_from_the_email_link(client, monkeypatch
     assert refused.status == 403
 
 
-async def test_home_shows_whats_new_once_until_it_is_closed(client):
-    from turbine_tech_assist.news import LATEST, NEWS
-
-    text = await (
-        await client.get("/turbine-tech-assist/", headers=await signed_in(client))
-    ).text()
-
-    assert f"<div id='news' class='card news' data-version='{LATEST}'>" in text
-    assert all(
-        f"<li>{line}</li>" in text.replace("&#x27;", "'") for line in NEWS[LATEST]
-    )
-    assert "localStorage.setItem(k,'1')" in text
-    assert text.index("id='news'") < text.index("What are you working on?")
-
-
 async def test_the_fault_codes_page_offers_add_to_admins_only(client):
     owner = await (
         await client.get(
@@ -839,3 +829,15 @@ async def test_parts_and_content_pages_show_who_added_and_edited_them(
 
     assert "Added by Sam Smith<br>Edited by Ann Lee (2026-12-01 09:00)" in part
     assert "Edited by Ann Lee (2026-12-01 09:00)" in page
+
+
+async def test_admins_remove_task_lists_after_tapping_edit(client):
+    text = await (
+        await client.get(
+            "/turbine-tech-assist/task-lists", headers=await signed_in(client, 9999)
+        )
+    ).text()
+
+    assert "<div class='card task-lists' id='task-lists'>" in text
+    assert "<a class='remove' href='/turbine-tech-assist/task-lists/3/remove'>" in text
+    assert ">Edit</button>" in text and "toggle('editing')" in text

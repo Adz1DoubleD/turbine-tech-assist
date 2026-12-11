@@ -47,8 +47,8 @@ def db(monkeypatch, site):
     async def notify(*args, **kwargs):
         m.notes.append((args, kwargs))
 
-    async def request_add(kind, target, label, user_id, name):
-        m.requests.append((kind, str(target), label, user_id, name))
+    async def request_add(kind, target, label, user_id):
+        m.requests.append((kind, str(target), label, user_id))
         return 3
 
     async def task_list_add(number, name):
@@ -104,7 +104,7 @@ async def test_adding_a_code_asks_first_then_saves_it_and_opens_it(client, site,
     assert r.url.path == "/turbine-tech-assist/codes/77"
     assert "</svg>Code E200 added." in text
     assert "Reset" in text
-    assert site.codes["E200"]["added_by"] == "Sam"
+    assert site.codes["E200"]["added_by"] == OWNER
     assert db.notes[0][0][1:] == ("code_added", "E200", "Reset", "Fuse")
 
 
@@ -144,9 +144,9 @@ async def test_an_admin_asks_the_owner_to_remove_a_code(client, site, db):
 
     assert "Sent to the owner" in await r.text()
     assert "E100" in site.codes
-    assert db.requests == [("code", "E100", "E100", ADMIN, "Sam")]
+    assert db.requests == [("code", "E100", "E100", ADMIN)]
     assert db.sent.await_args.args[0].startswith("Delete request: E100\n")
-    assert db.sent.await_args.kwargs == {"path": "admin", "owner_only": True}
+    assert db.sent.await_args.args[1] == "admin?open=deletes"
 
 
 async def test_the_remove_page_says_who_decides(client, db):
@@ -183,7 +183,7 @@ async def test_adding_a_part_cleans_it_up_like_the_bot(client, site, db):
 
     assert r.url.path == "/turbine-tech-assist/parts"
     assert db.part_adds == [
-        ("PN9", "Valve", {"added_by": "Sam", "stock_no": "", "location": "B1"})
+        ("PN9", "Valve", {"added_by": OWNER, "stock_no": "", "location": "B1"})
     ]
     assert site.parts[-1]["part_no"] == "PN9"
 
@@ -206,7 +206,7 @@ async def test_editing_several_part_fields_is_one_edit_and_one_alert(client, sit
         (
             1,
             {"location": "C2", "description": "YAW MOTOR NEW"},
-            "Sam",
+            OWNER,
             {"location": "B016", "description": "YAW MOTOR"},
         )
     ]
@@ -288,7 +288,7 @@ async def test_an_admin_asks_the_owner_to_delete_a_task(client, db):
 
     assert "Sent to the owner" in await r.text()
     assert 7 in DATA.task_lists
-    assert db.requests == [("task_list", "7", "7 Pump Seals", ADMIN, "Sam")]
+    assert db.requests == [("task_list", "7", "7 Pump Seals", ADMIN)]
 
 
 @pytest.mark.parametrize("path", ["task-lists/new", "task-lists/7/remove"])

@@ -9,9 +9,8 @@ from urllib.parse import quote
 from aiohttp import web
 
 from .. import weather
-from ..db import get_neighbours
+from ..db import get_neighbours, stat_add
 from ..helpers import find_codes, find_parts, find_task_lists
-from ..news import LATEST, NEWS
 from ..settings import SETTINGS
 from ..storage import r2
 from ..store import DATA
@@ -20,14 +19,18 @@ from .pages import PATHS, SVG, markdown
 
 
 def history(item: dict) -> str:
-    """Who added something and the last few people who changed it."""
+    """Who added something and the last few people who changed it. People are
+    kept as account numbers and named from the users list; names from before
+    then, of people no longer on it, are kept as they were."""
     lines = []
     if item.get("added_by"):
-        lines.append(f"Added by {html.escape(str(item['added_by']))}")
+        by = item["added_by"]
+        lines.append(f"Added by {html.escape(str(DATA.names.get(by, by)))}")
     edits = item.get("edits") or []
     if edits:
         names = ", ".join(
-            f"{html.escape(str(e.get('by')))} ({html.escape(str(e.get('at') or ''))})"
+            html.escape(str(DATA.names.get(e.get("by"), e.get("by"))))
+            + f" ({html.escape(str(e.get('at') or ''))})"
             for e in edits[-3:]
         )
         more = f" and {len(edits) - 3} more" if len(edits) > 3 else ""
@@ -51,19 +54,12 @@ async def home(request: web.Request) -> web.Response:
     return respond(
         request,
         SETTINGS.name,
-        f"<div id='news' class='card news' data-version='{LATEST}'>"
-        "<button type='button' class='quiet close' aria-label='Close'>✕</button>"
-        f"<b>What's new</b><ul>"
-        + "".join(f"<li>{html.escape(line)}</li>" for line in NEWS[LATEST])
-        + "</ul></div><script>(function(){var n=document.getElementById('news'),"
-        "k='news-'+n.dataset.version;try{if(localStorage.getItem(k)){n.remove();"
-        "return}}catch(e){}n.querySelector('.close').onclick=function(){"
-        "try{localStorage.setItem(k,'1')}catch(e){}n.remove()}})()</script>"
         "<h1>What are you working on?</h1>"
         f"<form class='search' action='{home}search' role='search'>"
         + SVG.format(size=20, width=2, extra="", d=PATHS["search"])
-        + "<input type='search' name='q' aria-label='Search codes, parts and Task "
-        "Lists' placeholder='Codes, parts, Task Lists…' required>"
+        + "<input type='search' name='q' aria-label='Search codes, parts, Task "
+        "Lists and the Library' placeholder='Codes, parts, Task Lists, Library…' "
+        "required>"
         "<button type='submit'>Search</button></form>"
         "<div class='tiles'>"
         + "".join(
@@ -122,11 +118,6 @@ async def home(request: web.Request) -> web.Response:
             )
             if top_links or request[ADMIN]
             else ""
-        )
-        + (
-            ""
-            if request[ADMIN]
-            else f"<ul class='list'><li><a href='{home}feedback'>Feedback</a></li></ul>"
         ),
     )
 
@@ -136,13 +127,14 @@ async def task_lists(request: web.Request) -> web.Response:
     text = request.query.get("q", "").strip()
     every = DATA.task_lists
     numbers = find_task_lists(text) if text else sorted(every)
-    items = "<br>".join(
-        f"<code>{n}</code> {html.escape(every[n])}"
+    items = "".join(
+        f"<div class='row'><span><code>{n}</code> {html.escape(every[n])}</span>"
         + (
-            f" · <a href='{home}task-lists/{n}/remove'>Remove</a>"
+            f"<a class='remove' href='{home}task-lists/{n}/remove'>Remove</a>"
             if request[ADMIN]
             else ""
         )
+        + "</div>"
         for n in numbers
     )
     return respond(
@@ -153,12 +145,21 @@ async def task_lists(request: web.Request) -> web.Response:
         f"<input type='search' name='q' value='{html.escape(text)}' "
         "placeholder='Task list number or name'><button type='submit'>Search</button></form>"
         + (
-            f"<div class='card'>{items}</div>"
+            f"<div class='card task-lists' id='task-lists'>{items}</div>"
             if items
             else f"<div class='card'>No task lists match <b>{html.escape(text)}</b>.</div>"
         )
         + (
+            "<div class='actions'>"
             f"<a class='button quiet' href='{home}task-lists/new'>Add Task List</a>"
+            + (
+                "<button type='button' class='quiet' onclick=\"this.textContent="
+                "document.getElementById('task-lists').classList.toggle('editing')"
+                "?'Done':'Edit'\">Edit</button>"
+                if items
+                else ""
+            )
+            + "</div>"
             if request[ADMIN]
             else ""
         ),
@@ -235,9 +236,10 @@ async def codes(request: web.Request) -> web.Response:
             back=("", "Home"),
         )
     match = codes.get(text)
+    results = [match] if match else find_codes(text, codes, limit=10)
+    await stat_add("search", " ".join(text.lower().split()), len(results))
     if match:
         raise web.HTTPFound(f"{home}codes/{match['id']}")
-    results = find_codes(text, codes, limit=10)
     found = "".join(
         f"<li><a href='{home}codes/{c['id']}'>{html.escape(str(c['code']))}</a></li>"
         for c in results
@@ -277,6 +279,7 @@ async def code(request: web.Request) -> web.Response:
     )
     if not match:
         raise web.HTTPNotFound()
+    await stat_add("code", str(match["id"]))
     before, after = await get_neighbours(int(match["id"]), "codes", order_by="code")
     return respond(
         request,
@@ -333,6 +336,7 @@ async def parts(request: web.Request) -> web.Response:
             back=("", "Home"),
         )
     results = find_parts(text, DATA.parts, limit=20)
+    await stat_add("search", " ".join(text.lower().split()), len(results))
     cards = []
     for p in results:
         lines = [
@@ -386,6 +390,7 @@ async def content_page(request: web.Request) -> web.Response:
     if node is None:
         raise web.HTTPNotFound()
 
+    await stat_add("library", str(node["id"]))
     parent = nodes.get(str(node["parent_id"]))
     back = (
         (f"library/{parent['id']}", parent["title"])

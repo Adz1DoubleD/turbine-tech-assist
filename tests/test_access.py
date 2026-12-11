@@ -35,6 +35,40 @@ def startup_cursor(make_cursor, rows=None):
 
 
 @pytest.mark.asyncio
+async def test_startup_finds_the_owner_before_counting_notifications(
+    monkeypatch, make_cursor, patch_session
+):
+    monkeypatch.setattr(DATA, "io_boards", {})
+    monkeypatch.setattr(SETTINGS, "owner_id", None)
+    monkeypatch.setattr(SETTINGS, "owner_email", " Boss@Example.com ")
+    cur = startup_cursor(
+        make_cursor,
+        {
+            "SELECT user_id, name, email, is_admin FROM users": [
+                {
+                    "user_id": 5,
+                    "name": "Sam",
+                    "email": "sam@example.com",
+                    "is_admin": 1,
+                },
+                {
+                    "user_id": 7,
+                    "name": "Boss",
+                    "email": "boss@example.com",
+                    "is_admin": 0,
+                },
+            ]
+        },
+    )
+    patch_session(db, cur)
+    await db.init_turbine_tech_assist_db()
+
+    assert SETTINGS.owner_id == "7"
+    ((_, params),) = [c for c in cur.calls if "JOIN notifications" in c[0]]
+    assert params[0] == 7
+
+
+@pytest.mark.asyncio
 async def test_startup_loads_approved_users(monkeypatch, make_cursor, patch_session):
     monkeypatch.setattr(DATA, "io_boards", {})
     cur = startup_cursor(

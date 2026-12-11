@@ -125,13 +125,14 @@ def turbine_tech_assist_settings(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_real_email(monkeypatch):
+    import turbine_tech_assist.actions.users as user_actions
     import turbine_tech_assist.mail as mail
-
-    async def nobody():
-        return []
+    import turbine_tech_assist.notify as notify
 
     async def no_account(email=None, user_id=None):
         return None
 
-    monkeypatch.setattr(mail, "users_get", nobody)
     monkeypatch.setattr(mail, "account_get", no_account)
+    monkeypatch.setattr(notify, "notes_add", AsyncMock())
+    monkeypatch.setattr(notify, "setting_save", AsyncMock())
+    monkeypatch.setattr(user_actions, "notes_add", AsyncMock())

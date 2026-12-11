@@ -1,7 +1,6 @@
 """People: their role, access and admin requests, and when they were last seen.
 Their login is in the same table (see accounts.py)."""
 
-import json
 from typing import Any
 
 from .core import db_session
@@ -89,33 +88,13 @@ def _user_from_row(record: Any) -> dict[str, Any]:
     }
 
 
-async def user_rename(user_id: int, name: str, old: str = "") -> None:
-    """Change someone's name, and the "added by" and "edited by" of everything
-    they've added or edited under their old name."""
+async def user_rename(user_id: int, name: str) -> None:
+    """Change someone's name. Everything they've added or edited follows, as it
+    keeps their account number, not their name."""
     async with db_session() as cur:
         await cur.execute(
             "UPDATE users SET name = %s WHERE user_id = %s", (name, user_id)
         )
-        if not old or old == name:
-            return
-        for table in ("codes", "parts", "vessels"):
-            await cur.execute(
-                f"UPDATE {table} SET added_by = %s WHERE added_by = %s", (name, old)
-            )
-        for table in ("codes", "parts", "library"):
-            await cur.execute(
-                f"SELECT id, edits FROM {table} WHERE edits LIKE %s",
-                (f"%{json.dumps(old)[1:-1]}%",),
-            )
-            for row in await cur.fetchall():
-                edits = json.loads(row["edits"] or "[]")
-                for edit in edits:
-                    if edit.get("by") == old:
-                        edit["by"] = name
-                await cur.execute(
-                    f"UPDATE {table} SET edits = %s WHERE id = %s",
-                    (json.dumps(edits, ensure_ascii=False), row["id"]),
-                )
 
 
 async def user_seen(user_id: int) -> None:

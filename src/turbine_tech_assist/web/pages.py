@@ -96,10 +96,21 @@ header .tools {{ display: flex; align-items: center; gap: 8px; }}
   color: var(--text); box-shadow: var(--shadow);
 }}
 a.round {{ text-decoration: none; }}
-.news {{ position: relative; margin-bottom: 16px; padding: 16px 44px 12px 16px; }}
-.news ul {{ margin: 8px 0 0; padding-left: 18px; }}
-.news li {{ margin: 4px 0; }}
-.news .close, .tip .close {{ position: absolute; top: 6px; right: 6px; min-height: 36px; }}
+.tip .close {{ position: absolute; top: 6px; right: 6px; min-height: 36px; }}
+.notice {{ position: relative; border-left: 4px solid var(--accent-fg); }}
+.notice.info {{ border-left-color: var(--muted); }} .notice.danger {{ border-left-color: var(--danger); }}
+.heading {{ display: flex; align-items: center; justify-content: space-between; }}
+.heading form, .notice > form, .notice .change .buttons form {{ margin: 0; }}
+.notice > details > summary {{ padding-right: 72px; }}
+.notice .close {{ position: absolute; top: 8px; right: 8px; min-height: 36px; }}
+.notice .change {{ display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 0; }}
+.notice .change > div:first-child {{ flex: 1; min-width: 0; }}
+.notice .change .buttons {{ display: flex; gap: 6px; flex: none; margin: -6px -8px 0 0; }}
+.notice .change button {{ min-height: 36px; padding: 6px 12px; }}
+.notice .change + .change {{ border-top: 1px solid var(--line); }}
+.notice .change .body {{ display: block; white-space: pre-line; margin: 4px 0; }}
+.notice .change .muted {{ display: block; font-size: 14px; }}
+body[data-saved] .badge {{ display: none; }}
 .logout {{ margin: 24px 0; }}
 .logout button {{ width: 100%; background: var(--card); color: var(--text); }}
 .picks {{ display: flex; gap: 6px; padding: 6px; }}
@@ -132,6 +143,8 @@ a {{ color: var(--accent-fg); }}
   overflow-wrap: anywhere; color: var(--body); overflow-x: auto;
 }}
 .card b {{ color: var(--text); }}
+.card > p:first-child {{ margin-top: 0; }}
+.card > p:last-child {{ margin-bottom: 0; }}
 .list {{
   list-style: none; padding: 0; margin: 0 0 12px; background: var(--card);
   border-radius: 16px; overflow: hidden;
@@ -141,6 +154,7 @@ a {{ color: var(--accent-fg); }}
   display: flex; align-items: center; min-height: 52px; padding: 12px 16px;
   color: var(--text); text-decoration: none; font-weight: 500;
 }}
+.list a .sub {{ display: block; margin-top: 2px; font-size: 14px; font-weight: 400; color: var(--muted); }}
 .list a::after {{ content: "›"; margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 20px; }}
 ul.plain {{ list-style: none; margin: 0; padding: 0; }}
 ul.plain li + li {{ margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }}
@@ -288,11 +302,25 @@ form:has(input[name=kind][value=folder]:checked) .page-only {{ display: none; }}
 .note.info {{ border-left-color: var(--accent-fg); }} .note.info .icon {{ color: var(--accent-fg); }}
 .note:has(> .close) {{ position: relative; padding-right: 52px; }}
 .note > .close {{ position: absolute; top: 6px; right: 6px; min-height: 36px; }}
+nav.bar .badge {{ position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; }}
+details.thread > summary .gist {{ display: block; font-weight: 400; margin: 6px 0 2px; }}
+details.thread > summary .muted {{ display: block; font-weight: 400; font-size: 14px; }}
+details.thread > summary .new {{ color: var(--accent-fg); }}
+details.thread[open] > summary {{ padding-bottom: 10px; border-bottom: 1px solid var(--line); }}
+details.thread[open] > summary .gist, details.thread[open] > summary .muted {{ display: none; }}
 .actions {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }}
+.task-lists .row {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }}
+.task-lists .row + .row {{ border-top: 1px solid var(--line); }}
+.task-lists .remove {{ display: none; color: var(--danger); font-weight: 600; text-decoration: none; white-space: nowrap; }}
+.task-lists.editing .remove {{ display: inline; }}
 .actions form {{ margin: 0; }}
 .actions a.button {{ margin: 0; }}
 button.danger, a.button.danger {{ background: var(--danger); color: #fff; }}
 .table {{ overflow-x: auto; }}
+.thread .msg {{ margin: 0 0 12px; }}
+.thread .msg.owner {{ padding-left: 10px; border-left: 3px solid var(--accent-fg); }}
+details summary {{ cursor: pointer; font-weight: 600; }}
+details[open] summary {{ margin-bottom: 8px; }}
 table {{ width: 100%; border-collapse: collapse; }}
 th, td {{ text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }}
 th {{ color: var(--muted); font-weight: 600; white-space: nowrap; }}
@@ -330,7 +358,8 @@ nav.bar a.on {{ color: var(--accent-fg); font-weight: 600; }}
   font-weight: 700; line-height: 18px; text-align: center;
 }}
 nav.bar a {{ position: relative; }}
-nav.bar .badge {{ position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; }}
+a.round {{ position: relative; }}
+a.round .badge {{ position: absolute; top: -4px; right: -4px; margin: 0; }}
 .actions button.quiet {{ background: var(--subtle); color: var(--text); padding: 11px 16px; }}
 nav.top {{ display: none; }}
 @media (min-width: 760px) {{
@@ -426,10 +455,12 @@ def page(
     path: str = "",
     admin: bool = False,
     waiting: int = 0,
+    notes: int = 0,
 ) -> str:
     """A whole page: the header with the light/dark switch and, when signed in,
-    Log out and the bottom bar. waiting is how many requests the owner has to
-    answer, shown on the Admin tab."""
+    the Profile button and the bottom bar. waiting is how many requests and
+    unread feedback the owner has, shown on the Admin tab; notes is how many of
+    the person's own notifications are new, shown on the Profile button."""
     body = NOTE.sub(
         lambda m: (
             f"<div class='card note {NOTE_KINDS[m[1][0]][0]}'>"
@@ -517,8 +548,13 @@ def page(
         + SVG.format(size=15, width=2.2, extra="", d=PATHS["install"])
         + "Install</button>"
         + (
-            f"<a class='round' href='{home}settings' aria-label='Settings'>"
+            f"<a class='round' href='{home}profile' aria-label='Profile'>"
             + SVG.format(size=20, width=2, extra="", d=PATHS["person"])
+            + (
+                f"<span class='badge' aria-label='{notes} new'>{notes}</span>"
+                if notes
+                else ""
+            )
             + "</a>"
             if token
             else "<button class='round' type='button' onclick='toggleTheme()' "
@@ -550,5 +586,15 @@ def page(
         "function(e){if(!navigator.onLine){e.preventDefault();o.textContent="
         "'📵 No signal, so that wasn’t sent. Try again when you have signal.';"
         "o.hidden=false}})})()</script>"
-        f"<main>{body}</main>{bar}</body></html>"
+        f"<main>{body}</main>{bar}"
+        "<script>document.addEventListener('submit',function(e){"
+        "if(e.target.hasAttribute('data-keep-place'))try{sessionStorage.setItem("
+        "'place',JSON.stringify({y:scrollY,open:[].map.call(document."
+        "querySelectorAll('.notice details[open]'),function(d){"
+        "return d.parentNode.id})}))}catch(x){}});try{var p=JSON.parse("
+        "sessionStorage.getItem('place')||'null');if(p){sessionStorage.removeItem("
+        "'place');p.open.forEach(function(i){var c=document.getElementById(i);"
+        "if(c)c.querySelector('details').open=true});scrollTo(0,p.y)}}"
+        "catch(x){}addEventListener('pageshow',function(e){if(e.persisted&&"
+        "navigator.onLine)location.reload()})</script></body></html>"
     )

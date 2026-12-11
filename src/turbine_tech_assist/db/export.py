@@ -80,7 +80,7 @@ async def db_tables(table: str | None) -> list[dict[str, Any]] | None:
         if table == "users":
             await cur.execute(
                 "SELECT user_id, name, email, is_admin, is_approved, verified, "
-                "created_at, last_login, emails FROM users ORDER BY name"
+                "created_at, last_login, alerts FROM users ORDER BY name"
             )
             return await cur.fetchall() or None
 

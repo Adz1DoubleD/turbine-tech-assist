@@ -103,7 +103,7 @@ async def test_an_admin_adds_a_vessel(client, site, db):
     assert "Added Boat Two: 2.1 m draft." in text
     assert "<b>Boat Two</b><br><span class='muted'>Draft: 2.1 m" in text
     assert "<br>Sail time: 19:00</span>" in text
-    assert db.added == [("Boat Two", 2.1, "19:00", "Sam")]
+    assert db.added == [("Boat Two", 2.1, "19:00", ADMIN)]
     assert [v["name"] for v in site.vessels] == ["Boat One", "Boat Two"]
 
 

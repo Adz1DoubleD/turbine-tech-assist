@@ -7,8 +7,8 @@ from .accounts import (
     account_failed,
     account_get,
     account_update,
-    email_choices,
-    email_choices_save,
+    alert_choices,
+    alert_choices_save,
 )
 from .codes import (
     fault_code_add,
@@ -36,8 +36,21 @@ from .export import (
     db_export,
     db_tables,
 )
+from .feedback import (
+    feedback_add,
+    feedback_get,
+    feedback_read,
+)
 from .io_boards import (
     io_boards_replace,
+)
+from .notifications import (
+    STAFF_ALERTS,
+    deletes_count,
+    notes_add,
+    notes_get,
+    notes_hide,
+    notes_read,
 )
 from .parts import (
     part_add,
@@ -45,6 +58,10 @@ from .parts import (
 )
 from .schema import (
     init_turbine_tech_assist_db,
+)
+from .stats import (
+    stat_add,
+    stats_get,
 )
 from .task_lists import (
     task_list_add,
@@ -83,8 +100,8 @@ __all__ = [
     "account_failed",
     "account_get",
     "account_update",
-    "email_choices",
-    "email_choices_save",
+    "alert_choices",
+    "alert_choices_save",
     "fault_code_add",
     "close_db",
     "db_session",
@@ -96,6 +113,17 @@ __all__ = [
     "EXPORT_TABLES",
     "db_export",
     "db_tables",
+    "feedback_add",
+    "feedback_get",
+    "feedback_read",
+    "STAFF_ALERTS",
+    "deletes_count",
+    "notes_add",
+    "notes_get",
+    "notes_hide",
+    "notes_read",
+    "stat_add",
+    "stats_get",
     "io_boards_replace",
     "attachment_add",
     "attachments_remove",
