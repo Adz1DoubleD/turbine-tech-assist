@@ -1,6 +1,5 @@
 """People: signing up, feedback, requests, and the owner managing who can do what."""
 
-from collections import Counter
 from typing import Any
 
 import sentry_sdk
@@ -8,6 +7,9 @@ import sentry_sdk
 from ..db import (
     admin_add,
     admin_remove,
+    feedback_add,
+    feedback_get,
+    notes_add,
     request_add,
     request_remove,
     user_add,
@@ -16,7 +18,6 @@ from ..db import (
 )
 from ..helpers import is_owner
 from ..mail import email_alert
-from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
 from ..store import DATA
 from . import actor_name
@@ -58,15 +59,6 @@ def display_name(user: dict[str, Any]) -> str:
     return str(user["name"] or "")
 
 
-def pending_requests() -> list[tuple[int, str, str]]:
-    """Waiting access and admin requests as (user id, name, "access" or "admin")."""
-    return [
-        (uid, name, kind)
-        for kind in ("access", "admin")
-        for uid, name in DATA.requests[kind].items()
-    ]
-
-
 def user_role(user_id: int) -> str:
     """The person's role: owner, admin, approved or locked."""
     if is_owner(user_id):
@@ -87,22 +79,42 @@ def role_changes(role: str) -> list[str]:
     }.get(role, [])
 
 
-def contributions() -> tuple[Counter, Counter]:
-    """How many codes and parts each person added, and how many edits they made to
-    codes, parts and content."""
-    items = [
-        *DATA.codes.values(),
-        *DATA.parts,
-        *DATA.content,
-    ]
-    added = Counter(i["added_by"] for i in items if i.get("added_by"))
-    edited = Counter(e["by"] for i in items for e in (i.get("edits") or []))
-    return added, edited
+def contributions() -> dict[Any, list[dict[str, Any]]]:
+    """Everything each person added or edited, by their account number: each
+    fault code, spare part, Library page or vessel, with its kind, whether they
+    added it and their edits to it. The Users pages count these and Your
+    contributions lists them."""
+    found: dict[Any, list[dict[str, Any]]] = {}
+    for kind, items in (
+        ("Fault code", DATA.codes.values()),
+        ("Spare part", DATA.parts),
+        ("Library", DATA.content),
+        ("Vessel", DATA.vessels),
+    ):
+        for item in items:
+            edits = item.get("edits") or []
+            for person in {item.get("added_by"), *(e.get("by") for e in edits)}:
+                if person is not None:
+                    found.setdefault(person, []).append(
+                        {
+                            "kind": kind,
+                            "item": item,
+                            "added": item.get("added_by") == person,
+                            "edits": [e for e in edits if e.get("by") == person],
+                        }
+                    )
+    return found
 
 
-async def tell_user(user_id: int, text: str) -> None:
-    """Email someone their own news; nothing happens without an email login."""
-    await email_alert(text, user_id=user_id)
+async def tell_user(user_id: int, text: str, email: bool = False) -> None:
+    """Tell someone their own news in their notifications, and by email too when
+    it's about getting in (email), as they can't see the website before."""
+    try:
+        await notes_add("account", text, user_id=user_id)
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+    if email:
+        await email_alert(text, user_id=user_id)
 
 
 def _clear_request(user_id: int) -> None:
@@ -110,18 +122,20 @@ def _clear_request(user_id: int) -> None:
         DATA.requests[kind].pop(user_id, None)
 
 
-async def grant_access(user_id: int) -> None:
-    """Let someone in and welcome them."""
+async def grant_access(user_id: int, email: bool = False) -> None:
+    """Let someone in and welcome them, by email too when the owner let them in
+    (email), as they may not be looking at the site."""
     await user_approve(user_id)
     DATA.approved.add(user_id)
     _clear_request(user_id)
     await request_remove(user_id)
     await tell_user(
         user_id,
-        f"✅ You're in! You now have access to {SETTINGS.name}.\n\n"
-        "• Search fault codes, spare parts and Task Lists\n"
+        f"You're in! You now have access to {SETTINGS.name}.\n\n"
+        "• Search fault codes, spare parts, Task Lists and the Library\n"
         "• Browse the Library for guides, photos and PDFs\n"
-        "• Use Feedback on the home page if something's missing or wrong",
+        "• Use Feedback on your Profile page if something's missing or wrong",
+        email=email,
     )
 
 
@@ -133,7 +147,7 @@ async def grant_admin(user_id: int, name: str) -> None:
     await request_remove(user_id)
     await tell_user(
         user_id,
-        f"🛡️ You're now an admin of {SETTINGS.name}.\n\n"
+        f"You're now an admin of {SETTINGS.name}.\n\n"
         "You can add and edit fault codes, spare parts and Library pages, including "
         "photos and PDFs. Changes go live straight away. Deletes need the "
         "owner's OK first.",
@@ -147,9 +161,7 @@ async def remove_admin(user_id: int) -> None:
     DATA.admins.pop(user_id, None)
     DATA.approved.add(user_id)
     if removed:
-        await send_notification_turbine_tech_assist(
-            action="admin_revoked", target_id=user_id
-        )
+        await tell_user(user_id, f"Your {SETTINGS.name} admin access has been removed")
 
 
 async def remove_access(user_id: int) -> None:
@@ -159,9 +171,7 @@ async def remove_access(user_id: int) -> None:
     DATA.admins.pop(user_id, None)
     DATA.approved.discard(user_id)
     if removed:
-        await send_notification_turbine_tech_assist(
-            action="access_revoked", target_id=user_id
-        )
+        await tell_user(user_id, f"Your {SETTINGS.name} access has been removed")
 
 
 async def change_role(action: str, user_id: int, name: str) -> str:
@@ -169,7 +179,7 @@ async def change_role(action: str, user_id: int, name: str) -> str:
     if action not in role_changes(user_role(user_id)):
         return "ℹ️ Nothing to change."
     if action == "access_add":
-        await grant_access(user_id)
+        await grant_access(user_id, email=True)
         return "✅ Access given."
     if action == "admin_add":
         await grant_admin(user_id, name)
@@ -183,40 +193,58 @@ async def change_role(action: str, user_id: int, name: str) -> str:
 
 async def decide_request(kind: str, approve: bool, user_id: int) -> tuple[str, str]:
     """Approve or deny an access or admin request. Returns the message, with a
-    {name} placeholder, and the person's name, so each screen can format it."""
-    name = DATA.requests[kind].get(user_id)
+    {name} placeholder, and the person's name, so each screen can format it. A
+    request that's already been decided (a second tap) changes nothing."""
+    name = DATA.names.get(user_id) or DATA.requests[kind].get(user_id)
+    if user_id not in DATA.requests[kind]:
+        return "ℹ️ That request has already been dealt with.", str(name or "")
     if not approve:
         DATA.requests[kind].pop(user_id, None)
         await request_remove(user_id)
         what = "admin request" if kind == "admin" else "access request"
-        await tell_user(user_id, f"❌ Your {SETTINGS.name} {what} was declined.")
+        await tell_user(
+            user_id,
+            f"Your {SETTINGS.name} {what} was declined.",
+            email=kind == "access",
+        )
     elif kind == "admin":
         await grant_admin(user_id, name or str(user_id))
     else:
-        await grant_access(user_id)
-    return DECISIONS[kind, "approve" if approve else "deny"], str(name or user_id)
+        await grant_access(user_id, email=True)
+    return DECISIONS[kind, "approve" if approve else "deny"], str(name or "them")
 
 
 async def register(user: Any) -> None:
-    """Record someone the first time they log in, and tell the owner about a new
-    user."""
-    if await user_add(user.id, user.username or user.full_name):
-        await send_notification_turbine_tech_assist(user)
+    """Record someone the first time they log in."""
+    await user_add(user.id, user.username or user.full_name)
 
 
-async def send_feedback(user: Any, text: str) -> str:
-    """Pass someone's feedback to the admins. Returns what to tell them."""
-    text = text.strip()
-    if not text:
-        return "⚠️ Nothing was sent. Type your message first."
+async def send_feedback(
+    user: Any, text: str, thread_id: int | None = None, title: str = ""
+) -> str:
+    """Start a feedback conversation with the owner under a title, or add to one
+    of the person's own (thread_id), and email the owner. Returns what to tell
+    them."""
+    text, title = text.strip()[:MAX_FEEDBACK], title.strip()[:100]
+    if not text or not (title or thread_id):
+        return "⚠️ Nothing was sent. Give it a title and type your message first."
     try:
-        await send_notification_turbine_tech_assist(
-            user, "feedback", message=text[:MAX_FEEDBACK]
+        if thread_id is not None:
+            earlier = await feedback_get(thread_id=thread_id)
+            if not any(m["user_id"] == user.id for m in earlier):
+                return "⚠️ That conversation wasn't found."
+            title = earlier[0]["title"] or ""
+        thread = await feedback_add(
+            user.id, text, thread_id, title=None if thread_id else title
         )
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return "⚠️ Couldn't send it just now. Please try again later."
-    return "✅ Thanks, sent to the admins."
+    await email_alert(
+        f"Feedback from {actor_name(user)}: {title}\n\n{text}",
+        f"admin/feedback#t{thread}",
+    )
+    return "✅ Thanks, sent to the owner."
 
 
 async def request_role(user: Any, kind: str) -> str:
@@ -237,8 +265,8 @@ async def request_role(user: Any, kind: str) -> str:
 
     await email_alert(
         f"{title} request from {name}\n\n{name} has asked for "
-        f"{title.lower()} to {SETTINGS.name}. Approve or deny it on the Admin page.",
-        path="admin",
-        owner_only=True,
+        + ("admin rights" if kind == "admin" else "their access back")
+        + ". Approve or deny it on the Admin page.",
+        "admin?open=requests",
     )
     return "✅ Your request has been sent to the owner."

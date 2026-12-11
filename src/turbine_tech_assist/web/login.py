@@ -21,18 +21,21 @@ from ..actions.users import grant_access, grant_admin, register
 from ..db import account_add, account_get, account_update
 from ..mail import send_email
 from ..settings import SETTINGS
+from ..store import DATA
 from .core import HOME, field, respond
 
 SENT: dict[tuple[str, str], float] = {}
 EMAILS = {
     "verify": (
         "Confirm your email",
-        "Hi {name},\n\nConfirm your email for {site} by opening this link:\n\n{link}\n\n"
+        "Hi {name},\n\nConfirm your email for {site} with this link.\n\n"
+        "Confirm your email: {link}\n\n"
         "It works for 48 hours. If you didn't ask for this, ignore this email.",
     ),
     "reset": (
         "Choose a new password",
-        "Hi {name},\n\nChoose a new password for {site} here:\n\n{link}\n\n"
+        "Hi {name},\n\nChoose a new password for {site} with this link.\n\n"
+        "Choose a new password: {link}\n\n"
         "It works for 1 hour. If you didn't ask for this, ignore this email.",
     ),
 }
@@ -109,6 +112,8 @@ async def signup(request: web.Request) -> web.Response:
             if account is None:
                 user_id = await account_add(email, name, hash_password(password))
                 account = await account_get(user_id=user_id) if user_id else None
+                if user_id:
+                    DATA.names[user_id] = name
             if invited and account:
                 await register(
                     SimpleNamespace(

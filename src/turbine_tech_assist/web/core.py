@@ -5,7 +5,7 @@ import hmac
 import html
 from types import SimpleNamespace
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, unquote
 
 from aiohttp import web
 
@@ -14,6 +14,7 @@ from ..store import DATA
 from .pages import PATHS, SVG, page
 
 SESSION_COOKIE = "turbine_tech_assist_session"
+DONE_COOKIE = "turbine_tech_assist_done"
 SESSION_DAYS = 30
 HOME = web.AppKey("home", str)
 USER = web.RequestKey("user_id", int)
@@ -71,11 +72,19 @@ def field(
 
 
 def done(request: web.Request, path: str, message: str) -> web.HTTPFound:
-    """Go back to a page with a message to show at the top of it."""
-    joiner = "&" if "?" in path else "?"
-    return web.HTTPFound(
-        f"{request.app[HOME]}{path}{joiner}" + urlencode({"done": message})
+    """Go back to a page with a message to show once at the top of it. The
+    message goes in a short-lived cookie, so the page's address stays plain."""
+    found = web.HTTPFound(f"{request.app[HOME]}{path}")
+    found.set_cookie(
+        DONE_COOKIE,
+        quote(message),
+        max_age=60,
+        path=request.app[HOME],
+        httponly=True,
+        secure=request.headers.get("X-Forwarded-Proto", request.scheme) == "https",
+        samesite="Lax",
     )
+    return found
 
 
 def respond(
@@ -85,10 +94,11 @@ def respond(
     status: int = 200,
     back: tuple[str, str] | None = None,
 ) -> web.Response:
-    """A whole page, with the message a form left for it, if any. back is the
-    (path under home, name) of the page above this one, shown as a back link."""
-    message = request.query.get("done", "")
-    return web.Response(
+    """A whole page, with the message a form left for it, if any, shown once.
+    back is the (path under home, name) of the page above this one, shown as a
+    back link."""
+    message = unquote(request.cookies.get(DONE_COOKIE, ""))
+    response = web.Response(
         text=page(
             title,
             (
@@ -114,9 +124,21 @@ def respond(
             waiting=len(DATA.requests["access"])
             + len(DATA.requests["admin"])
             + len(DATA.delete_requests)
+            + DATA.feedback_unread
+            + DATA.unread_notes.get(request.get(USER) or 0, 0)
             if request.get(OWNER)
             else 0,
+            notes=(
+                0
+                if request.get(OWNER)
+                else DATA.unread_notes.get(request.get(USER) or 0, 0)
+            )
+            + DATA.unseen_replies.get(request.get(USER) or 0, 0),
         ),
         content_type="text/html",
         status=status,
     )
+    if message:
+        response.del_cookie(DONE_COOKIE, path=request.app[HOME])
+        response.headers["Cache-Control"] = "no-store"
+    return response

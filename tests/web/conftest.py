@@ -11,7 +11,9 @@ import turbine_tech_assist.web.auth as web_auth
 import turbine_tech_assist.web.browse as web_browse
 import turbine_tech_assist.web.login as web_login
 import turbine_tech_assist.web.people as web_people
+import turbine_tech_assist.web.search as web_search
 from turbine_tech_assist import add_web_routes, windfarms
+from turbine_tech_assist.db import STAFF_ALERTS
 from turbine_tech_assist.settings import SETTINGS
 from turbine_tech_assist.store import DATA
 
@@ -26,6 +28,11 @@ def site(monkeypatch, tmp_path):
     monkeypatch.setattr(
         web_people, "users_get", AsyncMock(return_value=[{"user_id": APPROVED}])
     )
+    monkeypatch.setattr(web_people, "deletes_count", AsyncMock(return_value={}))
+    for module in (web_people, web_account):
+        monkeypatch.setattr(module, "feedback_get", AsyncMock(return_value=[]))
+    for module in (web_browse, web_search):
+        monkeypatch.setattr(module, "stat_add", AsyncMock())
     (tmp_path / "images").mkdir()
     (tmp_path / "images" / "pump.jpg").write_bytes(b"jpeg-bytes")
     (tmp_path / "secret.txt").write_text("not for the web")
@@ -137,12 +144,26 @@ def accounts(monkeypatch):
         return True
 
     choices: dict[int, set[str]] = {}
+    notes: list[dict] = []
 
-    async def email_choices():
+    async def alert_choices():
         return {k: set(v) for k, v in choices.items()}
 
-    async def email_choices_save(user_id, kinds):
+    async def alert_choices_save(user_id, kinds):
         choices[user_id] = set(kinds)
+
+    async def notes_get(user_id, limit=50):
+        return [dict(n) for n in notes if n["new"] and n.get("for") in (None, user_id)]
+
+    async def notes_read(user_id, newest, changes):
+        for n in notes:
+            if n["id"] <= newest and (n["kind"] in STAFF_ALERTS) == changes:
+                n["new"] = 0
+
+    async def notes_hide(user_id, note_id):
+        for n in notes:
+            if n["id"] == note_id:
+                n["new"] = 0
 
     for module in (web_auth, web_account, web_login):
         for name, fake in (
@@ -150,8 +171,11 @@ def accounts(monkeypatch):
             ("account_add", account_add),
             ("account_update", account_update),
             ("account_failed", account_failed),
-            ("email_choices", email_choices),
-            ("email_choices_save", email_choices_save),
+            ("alert_choices", alert_choices),
+            ("alert_choices_save", alert_choices_save),
+            ("notes_get", notes_get),
+            ("notes_read", notes_read),
+            ("notes_hide", notes_hide),
         ):
             if hasattr(module, name):
                 monkeypatch.setattr(module, name, fake)
@@ -170,6 +194,7 @@ def accounts(monkeypatch):
         store=store,
         mail=mail,
         choices=choices,
+        notes=notes,
     )
 
 

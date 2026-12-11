@@ -18,7 +18,7 @@ from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
 from ..storage import r2
 from ..store import DATA
-from . import actor_name, local_now
+from . import local_now
 from .deletes import request_delete
 
 MAX_TITLE = 60
@@ -142,7 +142,7 @@ async def add_item(
     if file:
         await attach(user, node, file)
     await send_notification_turbine_tech_assist(
-        user, "content_added", where(node["id"])
+        user, "content_added", where(node["id"]), path=f"library/{node['id']}"
     )
     return node, f"✅ Added · {where(node['id'])}"
 
@@ -165,9 +165,9 @@ async def change_item(
     old = node[field]
     if (old or "") == value:
         return False, "ℹ️ No change."
-    editor = actor_name(user)
+    editor = user.id
     edited_at = local_now().strftime("%Y-%m-%d %H:%M")
-    await content_update(node["id"], field, value, user.id, editor, edited_at, old)
+    await content_update(node["id"], field, value, editor, edited_at, old)
     node[field] = value
     node["edits"] = (node.get("edits") or []) + [
         {"by": editor, "at": edited_at, "changes": {field: [old, value]}}
@@ -181,6 +181,7 @@ async def change_item(
         if is_owner(user.id)
         else f"turbine:undo:content:{node['id']}:{len(node['edits']) - 1}",
         was=old,
+        path=f"library/{node['id']}",
     )
     return True, f"✅ Saved · {where(node['id'])}"
 
@@ -255,6 +256,7 @@ async def set_file(user: Any, node: dict[str, Any], file: dict[str, Any]) -> str
         where(node["id"]),
         message="File replaced" if replaced else "File added",
         undo=None if is_owner(user.id) else f"turbine:undo:file:{added['id']}:0",
+        path=f"library/{node['id']}",
     )
     return f"✅ Saved · {where(node['id'])}"
 
@@ -266,6 +268,10 @@ async def remove_file(user: Any, node: dict[str, Any]) -> str:
     await attachments_remove(node["id"])
     DATA.attachments[:] = [a for a in DATA.attachments if a["node_id"] != node["id"]]
     await send_notification_turbine_tech_assist(
-        user, "content_edited", where(node["id"]), message="File removed"
+        user,
+        "content_edited",
+        where(node["id"]),
+        message="File removed",
+        path=f"library/{node['id']}",
     )
     return f"✅ File removed · {where(node['id'])}"

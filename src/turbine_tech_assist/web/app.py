@@ -83,6 +83,7 @@ async def service_worker(request: web.Request) -> web.Response:
         "||/(leaflet\\.(js|css)|windfarms\\.json)$/.test(u.pathname))"
         "||u.pathname.endsWith('/weather'))"
         "return;const net=fetch(r).then(res=>{if(res.ok&&!res.redirected&&"
+        "!/no-store/.test(res.headers.get('Cache-Control')||'')&&"
         "+(res.headers.get('Content-Length')||0)<1e7){const c=res.clone();"
         "e.waitUntil(caches.open(C).then(x=>x.put(r,c)))}return res});"
         "const mark=c=>page?c.text().then(t=>new Response(t.replace('<body>',"

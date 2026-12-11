@@ -6,7 +6,7 @@ from ..db import attachments_remove, content_update, fault_code_add, part_update
 from ..helpers import is_owner
 from ..notify import send_notification_turbine_tech_assist
 from ..store import DATA
-from . import actor_name, local_now
+from . import local_now
 
 
 async def undo_change(user: Any, ref: str) -> str:
@@ -69,15 +69,13 @@ async def undo_change(user: Any, ref: str) -> str:
     if any((item.get(f) or "") != (new or "") for f, (_, new) in changes.items()):
         return "⚠️ It's been changed again since, so this edit can't be undone."
 
-    editor = actor_name(user)
+    editor = user.id
     edited_at = local_now().strftime("%Y-%m-%d %H:%M")
     back = {f: [new, old] for f, (old, new) in changes.items()}
 
     if kind == "content":
         for field, (old, new) in changes.items():
-            await content_update(
-                item["id"], field, old, user.id, editor, edited_at, new
-            )
+            await content_update(item["id"], field, old, editor, edited_at, new)
             item[field] = old
         await send_notification_turbine_tech_assist(
             user, "content_edited", item["title"], message="Undone"

@@ -357,6 +357,9 @@ async def test_new_database_starts_empty_without_an_error(
         "task_lists",
         "vessels",
         "site_settings",
+        "feedback",
+        "stats",
+        "notifications",
     ]
     assert all(s.startswith("CREATE TABLE IF NOT EXISTS") for s in sql if "TABLE" in s)
     assert not any(s.startswith(("SHOW", "ALTER", "RENAME", "DROP")) for s in sql)
@@ -382,10 +385,10 @@ async def test_delete_request_add(make_cursor, patch_session, rowcount, expected
     cur = make_cursor(rowcount=rowcount)
     patch_session(ts, cur)
 
-    assert await ts.delete_request_add("part", 12, "PN – Pump", 5, "@ann") == expected
+    assert await ts.delete_request_add("part", 12, "PN – Pump", 5) == expected
     sql, params = cur.execute.call_args.args
     assert sql.startswith("INSERT IGNORE INTO delete_requests")
-    assert params == ("part", "12", "PN – Pump", 5, "@ann")
+    assert params == ("part", "12", "PN – Pump", 5)
 
 
 @pytest.mark.asyncio

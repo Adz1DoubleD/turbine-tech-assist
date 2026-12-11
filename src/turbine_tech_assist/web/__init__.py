@@ -13,6 +13,7 @@ from . import (
     people,
     search,
     site_map,
+    stats,
     tidal,
     transfers,
     turbines,
@@ -61,7 +62,7 @@ def add_web_routes(
         ("/task-lists/new", manage.task_list_new),
         (r"/task-lists/{number:\d{1,4}}/remove", manage.task_list_remove),
         ("/feedback", account.feedback),
-        ("/settings", account.settings),
+        ("/profile", account.profile),
         (r"/users/{id:\d+}/{action}", people.person_change),
         ("/library/new", content.item_new),
         (r"/library/{id:\d+}/edit", content.item_edit),
@@ -69,6 +70,7 @@ def add_web_routes(
         ("/import", transfers.imports),
         (r"/undo/{ref:[a-z_]+:\d+:\d+}", people.undo),
         ("/invite", people.invite),
+        ("/admin/feedback", people.feedback),
         ("/vessels", vessels.vessels),
         ("/tidal", tidal.tidal),
         (r"/tidal/{wtg}", tidal.tidal_edit),
@@ -81,6 +83,8 @@ def add_web_routes(
     site.router.add_post("/vessels/clearance", vessels.keel_clearance)
     site.router.add_get("/add", manage.add_entry)
     site.router.add_get("/admin", people.admin)
+    site.router.add_get("/admin/stats", stats.stats)
+    site.router.add_get("/contributions", account.contributions)
     site.router.add_get("/users", people.users)
     site.router.add_get(r"/users/{id:\d+}", people.person)
     site.router.add_get("/export", transfers.exports)

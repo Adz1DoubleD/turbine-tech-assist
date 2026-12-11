@@ -57,21 +57,21 @@ async def account_failed(user_id: int, limit: int = 5, minutes: int = 15) -> Non
         )
 
 
-async def email_choices() -> dict[int, set[str]]:
-    """The emails each person has chosen to get (added, edited, deleted, news).
-    Anyone missing hasn't chosen, so gets their role's default."""
+async def alert_choices() -> dict[int, set[str]]:
+    """The changes each person has chosen to be told about (added, edited,
+    deleted). Anyone missing hasn't chosen, so gets their role's default."""
     async with db_session() as cur:
-        await cur.execute("SELECT user_id, emails FROM users WHERE emails IS NOT NULL")
+        await cur.execute("SELECT user_id, alerts FROM users WHERE alerts IS NOT NULL")
         return {
-            int(r["user_id"]): {k for k in r["emails"].split(",") if k}
+            int(r["user_id"]): {k for k in r["alerts"].split(",") if k}
             for r in await cur.fetchall()
         }
 
 
-async def email_choices_save(user_id: int, kinds: set[str]) -> None:
+async def alert_choices_save(user_id: int, kinds: set[str]) -> None:
     async with db_session() as cur:
         await cur.execute(
-            "UPDATE users SET emails = %s WHERE user_id = %s",
+            "UPDATE users SET alerts = %s WHERE user_id = %s",
             (",".join(sorted(kinds)), user_id),
         )
 

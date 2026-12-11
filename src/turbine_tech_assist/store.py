@@ -24,12 +24,16 @@ class Store:
     msl_above_cd: float | None = None
     news_sent: str = ""
     map_layers: dict[str, tuple[float, Any]] = field(default_factory=dict)
+    names: dict[int, str] = field(default_factory=dict)
     admins: dict[int, str | None] = field(default_factory=dict)
     approved: set[int] = field(default_factory=set)
     requests: dict[str, dict[int, str]] = field(
         default_factory=lambda: {"access": {}, "admin": {}}
     )
     delete_requests: dict[int, Row] = field(default_factory=dict)
+    feedback_unread: int = 0
+    unseen_replies: dict[int, int] = field(default_factory=dict)
+    unread_notes: dict[int, int] = field(default_factory=dict)
 
     def clear(self) -> None:
         """Back to empty, as before the database is loaded."""

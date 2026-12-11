@@ -4,7 +4,7 @@ from .core import db_session
 
 
 async def vessel_add(
-    name: str, draft: float, sail_time: str | None, added_by: str
+    name: str, draft: float, sail_time: str | None, added_by: int
 ) -> int | None:
     async with db_session() as cur:
         await cur.execute(

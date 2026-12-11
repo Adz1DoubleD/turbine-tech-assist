@@ -7,7 +7,7 @@ from typing import Any
 from ..db import setting_save, vessel_add, vessel_remove, vessel_update
 from ..helpers import is_owner
 from ..store import DATA
-from . import actor_name
+from . import local_now
 from .deletes import request_delete
 
 MAX_NAME = 60
@@ -71,8 +71,7 @@ async def add_vessel(
     name, metres, sail, problem = check_vessel(name, draft, sail_time)
     if metres is None:
         return None, problem
-    added_by = actor_name(user)
-    new_id = await vessel_add(name, metres, sail, added_by)
+    new_id = await vessel_add(name, metres, sail, user.id)
     if not new_id:
         return None, f"⚠️ There's already a vessel called {name}."
     vessel = {
@@ -80,7 +79,8 @@ async def add_vessel(
         "name": name,
         "draft": metres,
         "sail_time": sail,
-        "added_by": added_by,
+        "added_by": user.id,
+        "added_at": local_now(),
     }
     vessels = DATA.vessels
     vessels.append(vessel)

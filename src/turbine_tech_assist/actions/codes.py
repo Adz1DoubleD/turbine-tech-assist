@@ -6,7 +6,7 @@ from ..db import delete_entry, fault_code_add
 from ..helpers import is_owner
 from ..notify import send_notification_turbine_tech_assist
 from ..store import DATA
-from . import actor_name, local_now
+from . import local_now
 from .deletes import request_delete
 
 
@@ -24,7 +24,7 @@ async def add_code(
         "code": code,
         "advice": advice,
         "parts": parts,
-        "added_by": actor_name(user),
+        "added_by": user.id,
         "added_at": local_now(),
     }
     entry["id"] = await fault_code_add(**entry)
@@ -50,7 +50,7 @@ async def change_code(
     if not changes:
         return False, "ℹ️ No change."
 
-    editor = actor_name(user)
+    editor = user.id
     edited_at = local_now().strftime("%Y-%m-%d %H:%M")
     await fault_code_add(
         code=code,
