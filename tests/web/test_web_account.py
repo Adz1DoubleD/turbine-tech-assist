@@ -96,7 +96,7 @@ async def test_notifications_are_grouped_and_cleared(client, accounts):
         {
             "id": 2,
             "kind": "news",
-            "text": "What's new in 6.4.0\n\n• Notifications",
+            "text": "What's new in 7.0.0\n\n• Notifications",
             "path": "",
             "undo_ref": None,
             "sent_at": datetime(2026, 12, 11, 9, 0),

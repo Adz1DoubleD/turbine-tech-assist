@@ -9,7 +9,7 @@ NEWS = {
         "Settings is under the person icon: theme and email choices.",
         "Admins: everything is now under the Admin tab.",
     ],
-    "6.4.0": [
+    "7.0.0": [
         "Notifications are on your Profile (the person icon): replies to your "
         "feedback, content changes and updates.",
         'Choose which changes you hear about under "Notify me when something is…".',
