@@ -19,6 +19,7 @@ from ..db import account_failed, account_get, account_update, user_seen
 from ..helpers import is_owner
 from ..settings import SETTINGS
 from ..store import DATA
+from .app import BROKEN
 from .core import (
     ACTOR,
     ADMIN,
@@ -30,6 +31,7 @@ from .core import (
     TOKEN,
     USER,
     form,
+    let_us_know,
     respond,
     signature,
 )
@@ -46,6 +48,15 @@ async def signed_in(
     """Let through only approved people with a valid session, and only forms that
     carry their token."""
     try:
+        if (
+            request.method == "GET"
+            and request.path.endswith("/")
+            and request.path != request.app[HOME]
+        ):
+            raise web.HTTPMovedPermanently(
+                request.path.rstrip("/")
+                + (f"?{request.query_string}" if request.query_string else "")
+            )
         if request.match_info.route.resource is None or any(
             request.path == request.app[HOME].rstrip("/") + p for p in OPEN_PATHS
         ):
@@ -58,6 +69,7 @@ async def signed_in(
             and session[1].isdigit()
             and int(session[1]) > time.time()
             and hmac.compare_digest(signature(".".join(session[:3])), session[3])
+            and int(session[0]) in DATA.names
         ):
             return await login(request)
 
@@ -87,7 +99,7 @@ async def signed_in(
                 "No access",
                 "<h1>No access</h1><div class='card'>"
                 "<p>You're logged in, but you don't have access at the moment. Ask "
-                "the owner for it, then come back here once it's given.</p>"
+                "for it below, then come back here once it's given.</p>"
                 + form(request, asking, "", "Request Access")
                 + "</div>",
                 403,
@@ -101,9 +113,22 @@ async def signed_in(
         return respond(
             request,
             "Page not found",
-            "<h1>Page not found</h1><div class='card'><p>There's nothing at this "
-            "address. It may have moved, or the link may be wrong.</p>"
-            f"<a class='button' href='{request.app[HOME]}'>Go to Home</a></div>",
+            f"<div class='hero'>{BROKEN}<h1 data-gone>Page not found</h1><p>There's "
+            "nothing at this address. It may have moved, or the link may be wrong.</p>"
+            f"<div class='actions'><a class='button' href='{request.app[HOME]}'>Go to "
+            "Home</a><button type='button' class='quiet' onclick='history.back()'>Go "
+            "back</button></div>"
+            + (
+                ""
+                if request.get(ADMIN)
+                else let_us_know(
+                    request,
+                    "Expected something here?",
+                    "Page not found: "
+                    + request.path.removeprefix(request.app[HOME])[:100],
+                )
+            )
+            + "</div>",
             404,
         )
     except web.HTTPException:
@@ -113,8 +138,10 @@ async def signed_in(
         return respond(
             request,
             "Something went wrong",
-            "<h1>Something went wrong</h1><div class='card'>It's been logged. "
-            "Please try again.</div>",
+            f"<div class='hero'>{BROKEN}<h1>Something went wrong</h1><p>It's been "
+            "logged. Please try again.</p><div class='actions'><button type='button' "
+            "onclick='location.reload()'>Try again</button><a class='button quiet' "
+            f"href='{request.app[HOME]}'>Go to Home</a></div></div>",
             500,
         )
 
@@ -152,10 +179,11 @@ async def login(request: web.Request) -> web.Response:
                 "Confirm your email first: open the link we sent you."
                 f"<form method='post' action='{home}verify'>"
                 f"<input type='hidden' name='email' value='{html.escape(email)}'>"
-                "<button class='quiet' type='submit'>Send the link again</button></form>"
+                "<button class='quiet small' type='submit'>Send the link again</button></form>"
             )
         elif account and ok:
             await account_update(account["user_id"], failed_logins=0)
+            DATA.names[int(account["user_id"])] = account["name"]
             user = SimpleNamespace(
                 id=int(account["user_id"]), username=None, full_name=account["name"]
             )

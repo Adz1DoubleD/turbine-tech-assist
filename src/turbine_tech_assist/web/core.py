@@ -5,7 +5,7 @@ import hmac
 import html
 from types import SimpleNamespace
 from typing import Any
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlencode
 
 from aiohttp import web
 
@@ -71,6 +71,19 @@ def field(
     return f"<label>{html.escape(label)}{box}</label>"
 
 
+def let_us_know(
+    request: web.Request, question: str, title: str, came_from: str = ""
+) -> str:
+    """The line people who can't add things see instead of an Add button: a
+    question and a Let us know link to Send Feedback, with its title filled in
+    and its back link to came_from."""
+    return (
+        f"<p class='muted'>{question} <a href='{request.app[HOME]}feedback?new&amp;"
+        + html.escape(urlencode({"title": title, "from": came_from}))
+        + "'>Let us know</a></p>"
+    )
+
+
 def done(request: web.Request, path: str, message: str) -> web.HTTPFound:
     """Go back to a page with a message to show once at the top of it. The
     message goes in a short-lived cookie, so the page's address stays plain."""
@@ -110,7 +123,7 @@ def respond(
             )
             + (
                 f"<div class='card note'>{html.escape(message)}<button type='button' "
-                "class='quiet close' aria-label='Close' "
+                "class='close' aria-label='Close' "
                 "onclick='this.parentNode.remove()'>✕</button></div>"
                 if message
                 else ""
@@ -121,8 +134,7 @@ def respond(
             token=request.get(TOKEN, ""),
             path=request.path,
             admin=bool(request.get(ADMIN)),
-            waiting=len(DATA.requests["access"])
-            + len(DATA.requests["admin"])
+            waiting=sum(len(r) for r in DATA.requests.values())
             + len(DATA.delete_requests)
             + DATA.feedback_unread
             + DATA.unread_notes.get(request.get(USER) or 0, 0)
@@ -141,4 +153,5 @@ def respond(
     if message:
         response.del_cookie(DONE_COOKIE, path=request.app[HOME])
         response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Offline"] = "no"
     return response

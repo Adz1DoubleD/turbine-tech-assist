@@ -19,7 +19,7 @@ from .users import tell_user
 KINDS = {
     "code": "code",
     "part": "part",
-    "content": "Library item",
+    "content": "library item",
     "task_list": "task list",
     "vessel": "vessel",
 }
@@ -31,7 +31,7 @@ async def request_delete(user: Any, kind: str, target: str | int, label: str) ->
     name = actor_name(user)
     request_id = await delete_request_add(kind, target, label, user.id)
     if not request_id:
-        return "⏳ The owner has already been asked to delete that."
+        return "⏳ That's already waiting for approval to delete."
 
     DATA.delete_requests[request_id] = {
         "id": request_id,
@@ -45,7 +45,7 @@ async def request_delete(user: Any, kind: str, target: str | int, label: str) ->
         f"{label}\n\nDelete or keep it on the Admin page.",
         "admin?open=deletes",
     )
-    return "🗑 Sent to the owner to approve. It stays until they do."
+    return "🗑 Sent for approval. It stays until it's approved."
 
 
 async def decide_delete(request_id: int, approve: bool) -> str:
@@ -59,7 +59,7 @@ async def decide_delete(request_id: int, approve: bool) -> str:
     if not approve:
         await tell_user(
             request["user_id"],
-            f"The owner kept the {kind} you asked to delete: {label}",
+            f"The {kind} you asked to delete was kept: {label}",
         )
         return f"❌ Kept the {kind}: {label}"
 
@@ -114,7 +114,7 @@ async def decide_delete(request_id: int, approve: bool) -> str:
             label += " (it has items in it now, so it was kept)"
     await tell_user(
         request["user_id"],
-        f"The owner deleted the {kind} you asked about: {label}"
+        f"The {kind} you asked to delete has been deleted: {label}"
         if done
         else f"The {kind} you asked to delete wasn't deleted: {label}",
     )

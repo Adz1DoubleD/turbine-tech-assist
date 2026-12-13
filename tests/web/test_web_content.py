@@ -96,7 +96,7 @@ async def test_adding_a_page_inside_a_folder(client, db):
     )
 
     text = await r.text()
-    assert r.url.path == "/turbine-tech-assist/library/50"
+    assert r.url.path == "/turbine-tech-assist/library/gearbox/filters"
     assert "</svg>Added · Gearbox › Filters" in text
     assert "<b>Swap</b> them" in text
     assert db.notes[0][0][1:] == ("content_added", "Gearbox › Filters")
@@ -136,7 +136,7 @@ async def test_a_title_already_there_is_refused(client, db):
         client, "library/new?parent=1", {"kind": "page", "title": "oil change"}
     )
 
-    assert "already there" in await r.text()
+    assert "is already in this folder" in await r.text()
     assert db.added == []
 
 
@@ -229,13 +229,14 @@ async def test_a_folder_with_pages_in_it_is_not_deleted(client, db):
 async def test_the_owner_deletes_a_page_and_goes_back_up(client, db):
     r = await post(client, "library/2/remove", {})
 
-    assert r.url.path == "/turbine-tech-assist/library/1"
+    assert r.url.path == "/turbine-tech-assist/library/gearbox"
     assert "</svg>Deleted · Gearbox › Oil change" in await r.text()
     assert db.deleted == [2]
 
 
 @pytest.mark.parametrize(
-    "path", ["library/new?parent=1", "library/2/edit", "library/2/remove"]
+    "path",
+    ["library/new?parent=1", "library/2/edit", "library/2/remove", "library/2/move"],
 )
 async def test_people_who_are_not_admins_are_turned_away(client, db, path):
     r = await post(client, path, {"title": "X"}, APPROVED)
@@ -248,3 +249,172 @@ def test_a_title_can_use_any_characters():
     from turbine_tech_assist.actions.content import title_problem
 
     assert title_problem(None, "Pitch_motor [A] *new*") is None
+
+
+async def test_adding_asks_where_and_the_title_and_checks_it_first(client, db):
+    headers = await signed_in(client, ADMIN)
+
+    async def page(path):
+        return await (
+            await client.get(f"/turbine-tech-assist/{path}", headers=headers)
+        ).text()
+
+    where = await page("library/new")
+    title_step = await page("library/new?parent=1")
+    exact = await page("library/new?parent=1&title=Oil+Change")
+    similar = await page("library/new?parent=0&title=Oil+changes")
+    carry_on = await page("library/new?parent=0&title=Oil+changes&sure=1")
+    fresh = await page("library/new?parent=0&title=Hydraulics")
+    reserved = await page("library/new?parent=0&title=New")
+
+    assert "<option value='0' selected>Homepage</option>" in where
+    assert "<option value='1'>Gearbox</option>" in where and "name='title'" in where
+    assert "<option value='1' selected>Gearbox</option>" in title_step
+    assert "A library page called Oil change is already in this folder." in exact
+    assert "href='/turbine-tech-assist/library/gearbox/oil-change'>Open it" in exact
+    assert "name='body'" not in exact and "Carry on" not in exact
+    assert "already has something like <b>Oil changes</b>" in similar
+    assert "library/gearbox/oil-change'><span>Oil change" in similar
+    assert "In Gearbox</span>" in similar and ">Carry on</a>" in similar
+    assert "name='body'" not in similar
+    assert "Title: <b>Oil changes</b>" in carry_on and "name='body'" in carry_on
+    assert "name='body'" in fresh and "already has something like" not in fresh
+    assert "Choose a title with other words in it." in reserved
+
+    r = await post(
+        client,
+        "library/new?parent=0",
+        {"title": "Hydraulics", "kind": "page", "body": "Check the oil"},
+        ADMIN,
+    )
+
+    assert r.url.path == "/turbine-tech-assist/library/hydraulics"
+    assert db.added[-1]["title"] == "Hydraulics"
+
+
+async def test_renaming_to_a_name_already_in_the_folder_stays_on_the_form(
+    client, db, monkeypatch
+):
+    monkeypatch.setattr(
+        DATA,
+        "content",
+        DATA.content
+        + [
+            {
+                "id": 4,
+                "parent_id": 1,
+                "type": "page",
+                "title": "Filters",
+                "body": "",
+                "sort_order": 1,
+            }
+        ],
+    )
+
+    r = await post(
+        client,
+        "library/2/edit",
+        {"title": "Filters", "body": "Half-typed new text"},
+        ADMIN,
+    )
+    text = await r.text()
+
+    assert r.url.path == "/turbine-tech-assist/library/2/edit"
+    assert "A library page called Filters is already in this folder." in text
+    assert "value='Filters'" in text and "Half-typed new text" in text
+    assert db.updated == []
+
+
+async def test_a_page_moves_to_the_homepage_as_one_edit(client, db):
+    headers = await signed_in(client, ADMIN)
+    page = await (
+        await client.get("/turbine-tech-assist/library/2/move", headers=headers)
+    ).text()
+
+    r = await post(client, "library/2/move", {"parent": "0"}, ADMIN)
+
+    assert "Now in: Gearbox" in page and "<option value='0'>Homepage</option>" in page
+    assert ">Gearbox</option>" not in page
+    assert r.url.path == "/turbine-tech-assist/library/oil-change"
+    assert "Moved · Oil change" in await r.text()
+    assert db.updated == [(2, "parent_id", None)]
+    assert db.notes[0][1]["message"] == "Moved from Gearbox"
+    assert db.notes[0][1]["undo"] == "turbine:undo:content:2:0"
+
+
+async def test_a_folder_cant_go_inside_itself(client, db):
+    headers = await signed_in(client, ADMIN)
+    page = await (
+        await client.get("/turbine-tech-assist/library/1/move", headers=headers)
+    ).text()
+
+    r = await post(client, "library/1/move", {"parent": "1"}, ADMIN)
+
+    assert "There's nowhere else to move it." in page
+    assert "go inside itself" in await r.text()
+    assert db.updated == []
+
+
+async def test_a_move_is_refused_when_the_folder_has_that_title(client, db):
+    DATA.content.append(
+        {"id": 4, "parent_id": 1, "type": "page", "title": "Lost", "sort_order": 0}
+    )
+
+    r = await post(client, "library/3/move", {"parent": "1"}, ADMIN)
+
+    assert "A library page called Lost is already in this folder." in await r.text()
+    assert db.updated == []
+
+
+async def test_two_adds_at_once_only_save_one(db):
+    import asyncio
+
+    from turbine_tech_assist.actions.content import add_item
+
+    user = SimpleNamespace(id=ADMIN)
+    first, second = await asyncio.gather(
+        add_item(user, None, "folder", "Test"), add_item(user, None, "folder", "Test")
+    )
+
+    assert len(db.added) == 1
+    assert sorted([first[1][:1], second[1][:1]]) == ["⚠", "✅"]
+
+
+async def test_a_folder_called_other_always_comes_last(client, db):
+    DATA.content += [
+        {"id": 8, "parent_id": None, "type": "folder", "title": "Other"},
+        {"id": 9, "parent_id": None, "type": "folder", "title": "Zebra"},
+        {"id": 10, "parent_id": 1, "type": "folder", "title": "Other"},
+        {"id": 11, "parent_id": 1, "type": "page", "title": "Zinc"},
+    ]
+    headers = await signed_in(client, ADMIN)
+
+    async def page(path):
+        return await (
+            await client.get(f"/turbine-tech-assist/{path}", headers=headers)
+        ).text()
+
+    home, folder, where = (
+        await page(""),
+        await page("library/gearbox"),
+        await page("library/new"),
+    )
+
+    assert home.index(">Zebra<") < home.index(">Other<")
+    assert folder.index(">Zinc<") < folder.index(">Other<")
+    assert where.index(">Zebra<") < where.index(">Other<")
+
+
+async def test_the_library_address_opens_the_homepage_list(client, db):
+    headers = await signed_in(client, ADMIN)
+
+    r = await client.get(
+        "/turbine-tech-assist/library", headers=headers, allow_redirects=False
+    )
+    slash = await client.get(
+        "/turbine-tech-assist/library/", headers=headers, allow_redirects=False
+    )
+
+    assert r.status == 302
+    assert r.headers["Location"] == "/turbine-tech-assist/#library"
+    assert slash.headers["Location"] == "/turbine-tech-assist/library"

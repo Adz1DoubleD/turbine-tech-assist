@@ -13,8 +13,6 @@ class Store:
     codes: dict[str, Row] = field(default_factory=dict)
     parts: list[Row] = field(default_factory=list)
     task_lists: dict[int, str] = field(default_factory=dict)
-    io_boards: dict[str, Row] = field(default_factory=dict)
-    io_pins: dict[str, list[Row]] = field(default_factory=dict)
     turbines: dict[str, Row] = field(default_factory=dict)
     content: list[Row] = field(default_factory=list)
     attachments: list[Row] = field(default_factory=list)
@@ -23,12 +21,14 @@ class Store:
     keel_clearance: float = 1.0
     msl_above_cd: float | None = None
     news_sent: str = ""
+    invites: dict[str, Row] = field(default_factory=dict)
+    viewers: list[Row] = field(default_factory=list)
     map_layers: dict[str, tuple[float, Any]] = field(default_factory=dict)
     names: dict[int, str] = field(default_factory=dict)
     admins: dict[int, str | None] = field(default_factory=dict)
     approved: set[int] = field(default_factory=set)
     requests: dict[str, dict[int, str]] = field(
-        default_factory=lambda: {"access": {}, "admin": {}}
+        default_factory=lambda: {"access": {}, "admin": {}, "name": {}}
     )
     delete_requests: dict[int, Row] = field(default_factory=dict)
     feedback_unread: int = 0

@@ -75,7 +75,7 @@ async def export_file(request: web.Request) -> web.Response:
 
 
 async def imports(request: web.Request) -> web.Response:
-    """For the owner: replace every turbine or IO board pin from a CSV file,
+    """For the owner: replace every turbine or task list from a CSV file,
     after seeing what changes."""
     if not request[OWNER]:
         raise web.HTTPForbidden(text="Only the owner can do that.")
@@ -134,7 +134,7 @@ async def imports(request: web.Request) -> web.Response:
         "Import",
         "<h1>Import</h1>"
         + body
-        + "<div class='card'><p>Replace every turbine, IO board pin or task list from a "
+        + "<div class='card'><p>Replace every turbine or task list from a "
         "CSV file. To start from what's there now, export it, edit the file and "
         "import it here. You'll see what changes before anything is saved.</p>"
         + form(

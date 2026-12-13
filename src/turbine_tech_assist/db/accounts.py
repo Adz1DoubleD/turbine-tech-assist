@@ -4,8 +4,6 @@ from typing import Any
 
 from .core import db_session
 
-WEB_IDS = 10**15
-
 
 async def account_get(email: str | None = None, user_id: int | None = None) -> Any:
     async with db_session() as cur:
@@ -23,11 +21,7 @@ async def account_add(
 ) -> int | None:
     async with db_session() as cur:
         if user_id is None:
-            await cur.execute(
-                "SELECT GREATEST(COALESCE(MAX(user_id), %s), %s) + 1 AS next "
-                "FROM users WHERE user_id > %s",
-                (WEB_IDS, WEB_IDS, WEB_IDS),
-            )
+            await cur.execute("SELECT COALESCE(MAX(user_id), 0) + 1 AS next FROM users")
             user_id = int((await cur.fetchone())["next"])
         await cur.execute(
             "INSERT IGNORE INTO users (user_id, email, name, password_hash) "
@@ -38,7 +32,7 @@ async def account_add(
 
 
 async def account_update(user_id: int, **fields: Any) -> None:
-    allowed = {"password_hash", "verified", "failed_logins", "name"}
+    allowed = {"password_hash", "verified", "failed_logins", "name", "invited_by"}
     sets = [f"{k} = %s" for k in fields if k in allowed]
     async with db_session() as cur:
         await cur.execute(

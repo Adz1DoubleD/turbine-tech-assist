@@ -114,7 +114,6 @@ def turbine_tech_assist_settings(monkeypatch):
         monkeypatch.setattr(SETTINGS, name, value)
     DATA.clear()
     DATA.turbines = copy.deepcopy(example_content.WTG_MAP)
-    DATA.io_boards = copy.deepcopy(example_content.IO_BOARDS)
     DATA.task_lists = copy.deepcopy(example_content.TASK_LISTS)
     DATA.content = copy.deepcopy(example_content.CONTENT["nodes"])
     DATA.attachments = copy.deepcopy(example_content.CONTENT["attachments"])

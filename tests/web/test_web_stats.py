@@ -36,7 +36,7 @@ async def test_codes_parts_and_library_pages_are_counted(client):
 
     await client.get("/turbine-tech-assist/codes?q=E100", headers=headers)
     await client.get("/turbine-tech-assist/parts?q=nothing", headers=headers)
-    await client.get("/turbine-tech-assist/library/2", headers=headers)
+    await client.get("/turbine-tech-assist/library/gearbox/oil-change", headers=headers)
 
     assert [c.args for c in browse.stat_add.await_args_list] == [
         ("search", "e100", 1),
@@ -78,7 +78,7 @@ async def test_admins_see_the_stats(client, monkeypatch):
         "</td><td>4</td><td>11 Dec</td>"
     ) in text
     assert "search?q=yaw'>yaw</a></td><td>9</td><td>6</td>" in text
-    assert "codes/5'>E100</a></td><td>3</td>" in text and "codes/99" not in text
+    assert "codes/E100'>E100</a></td><td>3</td>" in text and "codes/99" not in text
     assert (
-        "<h2>Most opened Library pages</h2><div class='card muted'>Nothing yet." in text
+        "<h2>Most opened library pages</h2><div class='card muted'>Nothing yet." in text
     )

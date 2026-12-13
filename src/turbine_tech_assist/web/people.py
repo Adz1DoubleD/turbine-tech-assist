@@ -1,12 +1,12 @@
 """Admin pages for people: the user list, each user, and the owner's requests."""
 
 import html
+from collections import Counter
 from datetime import datetime
-from urllib.parse import quote, urlencode
+from urllib.parse import quote
 
 from aiohttp import web
 
-from ..actions.accounts import EMAIL, link_token
 from ..actions.deletes import KINDS, decide_delete
 from ..actions.undo import undo_change
 from ..actions.users import (
@@ -14,25 +14,21 @@ from ..actions.users import (
     ROLE_CHANGES,
     ROLE_LABELS,
     change_role,
-    contributions,
+    contribution_totals,
     decide_request,
     display_name,
+    rename_user,
     role_changes,
     user_role,
 )
 from ..db import (
     account_emails,
-    account_get,
-    deletes_count,
     feedback_add,
     feedback_get,
     feedback_read,
     user_get,
-    user_rename,
     users_get,
 )
-from ..mail import send_email
-from ..settings import SETTINGS
 from ..store import DATA
 from .account import conversation, notice_card, notices
 from .core import ACTOR, HOME, OWNER, done, field, form, respond
@@ -41,9 +37,8 @@ from .manage import admins_only
 SORTS = {
     "role": "Role",
     "name": "Name",
-    "added": "Most added",
-    "edits": "Most edits",
-    "deletes": "Most deletes",
+    "contributions": "Contributions",
+    "invites": "Invites",
     "login": "Last seen",
 }
 
@@ -84,11 +79,21 @@ async def admin(request: web.Request) -> web.Response:
                         request, f"{home}requests/{kind}/{uid}/deny", "", "Deny"
                     ).replace(*quiet),
                 )
-                for kind, wants in (
-                    ("admin", "wants admin rights"),
-                    ("access", "wants their access back"),
-                )
-                for uid, name in (DATA.requests[kind].items() if owner else [])
+                for kind in ("admin", "access", "name")
+                for uid, asked in (DATA.requests[kind].items() if owner else [])
+                for name, wants in [
+                    (
+                        DATA.names.get(uid) or asked,
+                        f"wants to be called <b>{html.escape(asked)}</b>",
+                    )
+                    if kind == "name"
+                    else (
+                        asked,
+                        "wants admin rights"
+                        if kind == "admin"
+                        else "wants their access back",
+                    )
+                ]
             ],
             "",
         ),
@@ -139,7 +144,7 @@ async def admin(request: web.Request) -> web.Response:
                         "✕",
                     ).replace(
                         "<button type='submit'>",
-                        "<button type='submit' class='quiet' "
+                        "<button type='submit' class='quiet small' "
                         "aria-label='Mark as read'>",
                     ),
                 )
@@ -192,7 +197,6 @@ async def admin(request: web.Request) -> web.Response:
         (
             "People",
             [
-                ("invite", "Invite Someone", owner),
                 ("users", f"Users ({len(await users_get())})", True),
                 (
                     "admin/feedback",
@@ -241,19 +245,22 @@ async def users(request: web.Request) -> web.Response:
     home = request.app[HOME]
     search = request.query.get("q", "").strip().lower()
     sort_by = request.query.get("sort", "role")
-    everything = contributions()
+    everyone = await users_get()
     counts = {
-        "added": {p: sum(c["added"] for c in cs) for p, cs in everything.items()},
-        "edits": {p: sum(len(c["edits"]) for c in cs) for p, cs in everything.items()},
-        "deletes": await deletes_count(),
+        "contributions": await contribution_totals(),
+        "invites": Counter(u["invited_by"] for u in everyone if u.get("invited_by")),
     }
     emails = await account_emails()
+    inviter = request.query.get("invited_by", "")
     people = [
         u
-        for u in await users_get()
-        if not search
-        or search in (u["name"] or "").lower()
-        or search in emails.get(u["user_id"], "").lower()
+        for u in everyone
+        if (
+            not search
+            or search in (u["name"] or "").lower()
+            or search in emails.get(u["user_id"], "").lower()
+        )
+        and (not inviter.isdigit() or u.get("invited_by") == int(inviter))
     ]
     if sort_by in counts:
         people.sort(key=lambda u: counts[sort_by].get(u["user_id"], 0), reverse=True)
@@ -275,7 +282,16 @@ async def users(request: web.Request) -> web.Response:
         "</a><br>"
         f"<span class='muted'>{ROLE_LABELS[user_role(u['user_id'])]}</span>"
         "</td>"
-        + "".join(f"<td>{c.get(u['user_id'], 0)}</td>" for c in counts.values())
+        + "".join(
+            f"<td><a href='{home}{link}'>{n}</a></td>" if n else "<td>0</td>"
+            for key, c in counts.items()
+            for n in [c.get(u["user_id"], 0)]
+            for link in [
+                f"users/{u['user_id']}/contributions"
+                if key == "contributions"
+                else f"users?invited_by={u['user_id']}"
+            ]
+        )
         + f"<td>{u['last_login'].strftime('%d %b' if u['last_login'].year == datetime.now().year else '%d %b %Y') if u.get('last_login') else 'never'}"
         "</td></tr>"
         for u in people
@@ -290,12 +306,19 @@ async def users(request: web.Request) -> web.Response:
         request,
         "Users",
         f"<h1>Users ({len(people)})</h1>"
+        + (
+            "<p class='muted'>Invited by "
+            + html.escape(DATA.names.get(int(inviter)) or inviter)
+            + f" · <a href='{home}users'>Show everyone</a></p>"
+            if inviter.isdigit()
+            else ""
+        )
         + f"<form class='search' action='{home}users'>"
         f"<input type='hidden' name='sort' value='{html.escape(sort_by)}'>"
         f"<input type='search' name='q' value='{html.escape(search)}' "
         "placeholder='Search by name or email'><button type='submit'>Search</button>"
-        f"</form><p class='muted'>Sort: {sorts}</p><div class='card'><table>"
-        "<tr><th>Name</th><th>Added</th><th>Edits</th><th>Deletes</th>"
+        f"</form><p class='muted'>Sort: {sorts}</p><div class='card table'><table>"
+        "<tr><th>Name</th><th>Contributions</th><th>Invites</th>"
         "<th>Last seen</th></tr>"
         f"{rows}</table></div>",
         back=("admin", "Admin"),
@@ -313,7 +336,6 @@ async def person(request: web.Request) -> web.Response:
     role = user_role(user_id)
     email = (await account_emails()).get(user_id)
     name = display_name(user) or email or "No name"
-    mine = contributions().get(user_id, [])
     changes = (
         "<div class='actions'>"
         + "".join(
@@ -326,20 +348,43 @@ async def person(request: web.Request) -> web.Response:
         else ""
     )
     seen = f"{user['last_login']:%d %b %Y}" if user.get("last_login") else "never"
+    invited_by = user.get("invited_by")
+    invites = sum(u.get("invited_by") == user_id for u in await users_get())
+    contributed = (await contribution_totals())[user_id]
     return respond(
         request,
         name,
-        f"<h1>{html.escape(name)}</h1><div class='card'>"
-        f"Role: {ROLE_LABELS[role]}<br>"
-        + (
-            f"Email: {html.escape(email)}<br>"
-            if email
-            else "Email: <span class='muted'>No website login</span><br>"
+        f"<h1>{html.escape(name)}</h1><ul class='list'>"
+        + "".join(
+            (f"<li><a href='{home}{link}'>" if link else "<li><span class='gone'>")
+            + f"<span style='flex: 1'>{label}</span>"
+            f"<span class='muted'>{html.escape(value)}</span>"
+            + ("</a></li>" if link else "</span></li>")
+            for label, value, link in (
+                ("Role", ROLE_LABELS[role], ""),
+                ("Email", email or "No website login", ""),
+                ("Last seen", seen, ""),
+                (
+                    "Invited by",
+                    DATA.names.get(invited_by) or str(invited_by),
+                    f"users/{invited_by}",
+                )
+                if invited_by
+                else ("", "", ""),
+                (
+                    "Contributions",
+                    str(contributed),
+                    f"users/{user_id}/contributions" if contributed else "",
+                ),
+                (
+                    "Invites",
+                    str(invites),
+                    f"users?invited_by={user_id}" if invites else "",
+                ),
+            )
+            if label
         )
-        + f"Last seen: {seen}<br>"
-        f"Added: {sum(c['added'] for c in mine)} · "
-        f"Edits: {sum(len(c['edits']) for c in mine)} · "
-        f"Deletes: {(await deletes_count()).get(user_id, 0)}</div>{changes}"
+        + f"</ul>{changes}"
         + (
             "<h2>Name</h2><div class='card'>"
             + form(
@@ -372,10 +417,7 @@ async def person_change(request: web.Request) -> web.Response:
         if not new:
             raise done(request, f"users/{user_id}", "⚠️ The name can't be blank.")
         if new != name:
-            await user_rename(user_id, new)
-            DATA.names[user_id] = new
-            if user_id in DATA.admins:
-                DATA.admins[user_id] = new
+            await rename_user(user_id, new)
         raise done(request, f"users/{user_id}", f"✅ Name saved: {new}")
     if request.method == "POST":
         status = await change_role(action, user_id, name)
@@ -404,7 +446,7 @@ async def request_decide(request: web.Request) -> web.Response:
     approve = request.match_info["verdict"] == "approve"
     if kind == "delete":
         status = await decide_delete(target, approve)
-    elif kind in ("access", "admin"):
+    elif kind in DATA.requests:
         message, name = await decide_request(kind, approve, target)
         status = message.format(name=name)
     else:
@@ -427,61 +469,6 @@ async def undo(request: web.Request) -> web.Response:
         "since, nothing is undone.</p>"
         + form(request, f"{request.app[HOME]}undo/{html.escape(ref)}", "", "Undo")
         + "</div>",
-    )
-
-
-async def invite(request: web.Request) -> web.Response:
-    """The owner emails someone a link to make an account, even with an email the
-    allowed domains would turn away."""
-    owner_only(request)
-    home = request.app[HOME]
-    sent = await request.post() if request.method == "POST" else {}
-    email = str(sent.get("email", "")).strip().lower()
-    as_admin = sent.get("admin") == "1"
-    problem = ""
-    if sent:
-        if not EMAIL.fullmatch(email):
-            problem = "Enter a valid email address."
-        elif await account_get(email=email):
-            problem = f"{email} already has an account."
-        else:
-            proto = request.headers.get("X-Forwarded-Proto", request.scheme)
-            link = f"{proto}://{request.host}{home}signup?" + urlencode(
-                {"invite": link_token("invite", int(as_admin), email), "email": email}
-            )
-            ok = await send_email(
-                email,
-                f"{SETTINGS.name}: You're invited",
-                f"Hi,\n\nYou've been invited to "
-                f"{SETTINGS.name}{' as an admin' if as_admin else ''}.\n\n"
-                f"Create your account: {link}\n\n"
-                "The link works for 7 days.",
-            )
-            raise done(
-                request,
-                "users",
-                f"✉️ Invite sent to {email}{' as an admin' if as_admin else ''}."
-                if ok
-                else "⚠️ The invite couldn't be sent. Check the email settings.",
-            )
-    return respond(
-        request,
-        "Invite",
-        "<h1>Invite Someone</h1>"
-        + (f"<div class='card note'>{html.escape(problem)}</div>" if problem else "")
-        + "<div class='card'>"
-        + form(
-            request,
-            f"{home}invite",
-            field("Email", "email", email, "email", required=True)
-            + "<label class='check'><input type='checkbox' name='admin' value='1'"
-            + (" checked" if as_admin else "")
-            + "> Invite as admin</label>",
-            "Send Invite",
-        )
-        + "<p class='muted'>They get a link to make their account, which works for "
-        "7 days. It works with any email, even outside the work domain.</p></div>",
-        back=("users", "Users"),
     )
 
 

@@ -43,7 +43,7 @@ async def content_update(
     edited_at: str,
     old: Any,
 ) -> bool:
-    if field not in ("title", "body"):
+    if field not in ("title", "body", "parent_id"):
         raise ValueError(f"Unknown content field: {field}")
     async with db_session() as cur:
         await cur.execute(

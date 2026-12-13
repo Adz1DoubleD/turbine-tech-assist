@@ -5,8 +5,9 @@ import pytest
 from web_setup import APPROVED, form_token, signed_in
 
 from turbine_tech_assist.actions import users as user_actions
+from turbine_tech_assist.settings import SETTINGS
 from turbine_tech_assist.store import DATA
-from turbine_tech_assist.web import account, people
+from turbine_tech_assist.web import account, asking, people
 
 OWNER = 9999
 OTHER = 3333
@@ -73,7 +74,7 @@ def chat(monkeypatch, site, accounts):
                 r["read_at"] = r["read_at"] or start
         await counts()
 
-    for module in (user_actions, account, people):
+    for module in (user_actions, account, asking, people):
         for name, fake in (
             ("feedback_add", feedback_add),
             ("feedback_get", feedback_get),
@@ -114,7 +115,7 @@ async def test_a_conversation_goes_back_and_forth(client, chat):
     )
 
     assert r.url.path == f"{HOME}feedback"
-    assert "Thanks, sent to the owner." in await r.text()
+    assert "Thanks, we&#x27;ve got it." in await r.text()
     assert chat.emails.await_args.args == (
         "Feedback from Sam: Pitch manual\n\nManual is missing",
         "admin/feedback#t1",
@@ -148,7 +149,10 @@ async def test_a_conversation_goes_back_and_forth(client, chat):
     mine = await page(client, "feedback")
     assert "<summary>Pitch manual · <span class='new'>New reply</span>" in mine
     assert "<b>You</b> <span class='muted'>11 Dec 2026 09:01</span><br>Manual" in mine
-    assert "<div class='msg owner'><b>Owner</b>" in mine and "· <b>New</b>" in mine
+    assert (
+        f"<div class='msg owner'><b>{SETTINGS.name}</b>" in mine
+        and "· <b>New</b>" in mine
+    )
     assert ">Mark as Read</button>" in mine
 
     r = await post(client, "feedback", {"thread": "1", "message": "Thanks!"})

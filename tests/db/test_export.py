@@ -87,10 +87,10 @@ async def test_everything_is_one_zip_with_a_csv_per_table_and_counts(monkeypatch
 
     data = {
         "library": [{"id": 1, "path": "Safety"}],
-        "io_boards": [{"board": "io1", "pin": "X1"}, {"board": "io1", "pin": "X2"}],
         "wtgs": [{"name": "WTA01", "serial": "1", "ip": "192.0.2.1"}],
         "task_lists": [{"number": 36, "name": "Blade Bolts"}],
         "vessels": [{"name": "Boat One", "draft": 1.8}],
+        "viewers": [{"name": "Turbine", "link": "https://example.com/v"}],
         "codes": [],
         "parts": None,
     }
@@ -104,7 +104,7 @@ async def test_everything_is_one_zip_with_a_csv_per_table_and_counts(monkeypatch
 
     names = zipfile.ZipFile(io.BytesIO(archive)).namelist()
     assert sorted(names) == [
-        "io_boards.csv",
+        "interactive_viewers.csv",
         "library.csv",
         "task_lists.csv",
         "turbines.csv",
@@ -112,13 +112,23 @@ async def test_everything_is_one_zip_with_a_csv_per_table_and_counts(monkeypatch
     ]
     assert counts == [
         "Library: 1",
-        "IO Boards: 2",
         "Turbines: 1",
         "Task Lists: 1",
         "Vessels: 1",
+        "Interactive Viewers: 1",
         "Fault Codes: 0",
         "Spare Parts: 0",
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_viewers_export_reads_the_saved_setting(make_cursor, patch_session):
+    patch_session(
+        ts,
+        make_cursor(fetchone=[{"value": '[{"name": "Turbine", "link": "https://x"}]'}]),
+    )
+
+    assert await ts.db_tables("viewers") == [{"name": "Turbine", "link": "https://x"}]
 
 
 @pytest.mark.asyncio

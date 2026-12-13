@@ -28,7 +28,6 @@ def test_turbine_ips_are_documentation_addresses():
 
 def test_example_content_stays_small():
     assert len(example_content.WTG_MAP) <= 5
-    assert len(example_content.IO_BOARDS) <= 3
     assert len(example_content.CONTENT["nodes"]) <= 5
     assert example_content.CONTENT["attachments"] == []
 
@@ -37,14 +36,9 @@ def test_example_content_references_no_files():
     everything = [
         example_content.CONTENT,
         example_content.WTG_MAP,
-        example_content.IO_BOARDS,
     ]
     assert not [s for s in strings(everything) if s.startswith("file:")]
 
 
 def test_example_names_are_placeholders():
     assert all(name.startswith("WT") for name in example_content.WTG_MAP)
-    assert all(
-        board["name"].startswith("IO Board ")
-        for board in example_content.IO_BOARDS.values()
-    )

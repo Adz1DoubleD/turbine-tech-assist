@@ -7,10 +7,10 @@ from urllib.parse import quote
 from aiohttp import web
 
 from ..db import stat_add
-from ..helpers import find_codes, find_parts, find_task_lists
+from ..helpers import find_codes, find_parts, find_task_lists, page_path
 from ..settings import SETTINGS
 from ..store import DATA
-from .core import ADMIN, HOME, respond
+from .core import ADMIN, HOME, let_us_know, respond
 from .pages import PATHS, SVG
 
 
@@ -115,7 +115,7 @@ async def search(request: web.Request) -> web.Response:
             "codes",
             "Fault Codes",
             [
-                f"<a class='hit' href='{home}codes/{c['id']}'><b>"
+                f"<a class='hit' href='{home}{page_path('codes', c)}'><b>"
                 f"{html.escape(str(c['code']))}</b><span>"
                 + (
                     mark.sub(
@@ -175,7 +175,7 @@ async def search(request: web.Request) -> web.Response:
             "library",
             "Library",
             [
-                f"<a class='hit' href='{home}library/{n['id']}'><b>"
+                f"<a class='hit' href='{home}{page_path('library', n)}'><b>"
                 + (
                     mark.sub(
                         lambda m: f"<mark>{m.group(0)}</mark>",
@@ -222,14 +222,21 @@ async def search(request: web.Request) -> web.Response:
             else ""
         )
         + (
-            f"<a class='button quiet' href='{home}codes/new?code={quote(text)}'>"
+            f"<a class='button' href='{home}codes/new?code={quote(text)}'>"
             f"Add {html.escape(text)} as a new code</a>"
             if text and not exact and request[ADMIN]
             else ""
         )
         + (
-            "<p class='muted'>Search fault codes, spare parts, Task Lists and the "
-            "Library. "
+            let_us_know(
+                request, "Can't find it?", f"Can't find: {text}", f"search?q={text}"
+            )
+            if text and not shown and not request[ADMIN]
+            else ""
+        )
+        + (
+            "<p class='muted'>Search fault codes, spare parts, task lists and the "
+            "library. "
             "Results appear as you type.</p>"
             if not text
             else ""
@@ -244,8 +251,8 @@ async def search(request: web.Request) -> web.Response:
         f"<form class='search' action='{home}search' role='search'>"
         + SVG.format(size=20, width=2, extra="", d=PATHS["search"])
         + f"<input id='q' type='search' name='q' value='{html.escape(text)}' "
-        "aria-label='Search codes, parts, Task Lists and the Library' "
-        "placeholder='Codes, parts, Task Lists, Library…' autocomplete='off' "
+        "aria-label='Search codes, parts, task lists and the library' "
+        "placeholder='Codes, parts, task lists, library…' autocomplete='off' "
         "autofocus>"
         + (
             f"<input type='hidden' name='only' value='{html.escape(only)}'>"
@@ -263,7 +270,7 @@ async def search(request: web.Request) -> web.Response:
         "encodeURIComponent(v),k=++n;fetch(u+'&partial=1',{credentials:'same-origin'})"
         ".then(function(x){return x.ok?x.text():null}).then(function(h){if(h!==null&&"
         "k===n){r.innerHTML=h;history.replaceState(null,'',u)}}).catch(function(){"
-        "if(k===n)r.innerHTML=\"<div class='card note'>📵 No signal. Search needs "
+        "if(k===n)r.innerHTML=\"<div class='card note'>No signal. Search needs "
         "signal, but pages you've opened before still work.</div>\"})},"
         "200)})})()</script>",
     )

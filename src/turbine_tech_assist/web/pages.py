@@ -14,8 +14,8 @@ MARKDOWN = re.compile(
 )
 
 DESCRIPTION = (
-    "Fault codes, spare parts, Task Lists, a turbine map with tidal access, IO "
-    "boards, work weather and a Library of guides, for wind turbine technicians."
+    "Fault codes, spare parts, task lists, a turbine map, IO boards, offshore "
+    "weather and tides, and a library of guides, for wind turbine technicians."
 )
 FONTS = (
     "<link rel='preconnect' href='https://fonts.googleapis.com'>"
@@ -39,16 +39,16 @@ THEME = (
 )
 
 LIGHT = """
-  --bg: #f3f5f7; --card: #ffffff; --text: #0e1726; --muted: #5b6675;
-  --body: #2a3441; --line: #e2e7ec; --subtle: #e8ecf0; --tint: #e3f2f3;
+  --bg: #f4f6f8; --card: #ffffff; --text: #0e1726; --muted: #5b6675;
+  --body: #2a3441; --line: #dde3ea; --subtle: #eaeef2; --tint: #e3f2f3; --edge: 0 0 0 1px #dde3ea, 0 1px 2px rgba(14,23,38,.05); --hover: rgb(14 23 38 / .05); --press: rgb(14 23 38 / .1); --quiet: #ffffff;
   --accent: #0e7c86; --accent-fg: #0e7c86; --accent-text: #ffffff; --code: #edf0f3;
   --hl: #fdf1dd; --danger: #c62828; --good: #2e7d32; --warn: #b26a00; --tiles: none;
-  --shadow: 0 1px 2px rgba(14,23,38,.06), 0 4px 16px rgba(14,23,38,.05);
+  --shadow: 0 1px 2px rgba(14,23,38,.08), 0 4px 16px rgba(14,23,38,.06);
 """
 
 DARK = """
   --bg: #0b1118; --card: #151d27; --text: #e8edf2; --muted: #9aa5b1;
-  --body: #c9d2dc; --line: #243040; --subtle: #1f2935; --tint: #12343a;
+  --body: #c9d2dc; --line: #243040; --subtle: #1f2935; --tint: #12343a; --edge: none; --hover: rgb(255 255 255 / .06); --press: rgb(255 255 255 / .12); --quiet: #1f2935;
   --accent: #0e7c86; --accent-fg: #4cc3cc; --accent-text: #ffffff; --code: #1f2935;
   --hl: #5a4012; --danger: #e05a5a; --good: #5cb860; --warn: #e3a33b;
   --shadow: none; --tiles: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9);
@@ -74,6 +74,7 @@ header {{
 header .brand {{
   display: flex; align-items: center; gap: 10px; color: var(--text);
   text-decoration: none; font: 700 18px/1.2 "Space Grotesk", Inter, sans-serif;
+  margin: -6px; padding: 6px 12px 6px 6px; border-radius: 14px;
 }}
 header .logo {{
   width: 36px; height: 36px; border-radius: 10px; background: var(--accent);
@@ -96,23 +97,22 @@ header .tools {{ display: flex; align-items: center; gap: 8px; }}
   color: var(--text); box-shadow: var(--shadow);
 }}
 a.round {{ text-decoration: none; }}
-.tip .close {{ position: absolute; top: 6px; right: 6px; min-height: 36px; }}
+.tip .close {{ position: absolute; top: 6px; right: 6px; }}
 .notice {{ position: relative; border-left: 4px solid var(--accent-fg); }}
-.notice.info {{ border-left-color: var(--muted); }} .notice.danger {{ border-left-color: var(--danger); }}
+.notice.info {{ border-left-color: var(--muted); }} .notice.danger {{ border-left-color: var(--danger); }} .notice.warn {{ border-left-color: var(--warn); }}
 .heading {{ display: flex; align-items: center; justify-content: space-between; }}
 .heading form, .notice > form, .notice .change .buttons form {{ margin: 0; }}
 .notice > details > summary {{ padding-right: 72px; }}
-.notice .close {{ position: absolute; top: 8px; right: 8px; min-height: 36px; }}
+.notice .close {{ position: absolute; top: 8px; right: 8px; }}
 .notice .change {{ display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 0; }}
 .notice .change > div:first-child {{ flex: 1; min-width: 0; }}
 .notice .change .buttons {{ display: flex; gap: 6px; flex: none; margin: -6px -8px 0 0; }}
-.notice .change button {{ min-height: 36px; padding: 6px 12px; }}
 .notice .change + .change {{ border-top: 1px solid var(--line); }}
 .notice .change .body {{ display: block; white-space: pre-line; margin: 4px 0; }}
 .notice .change .muted {{ display: block; font-size: 14px; }}
 body[data-saved] .badge {{ display: none; }}
 .logout {{ margin: 24px 0; }}
-.logout button {{ width: 100%; background: var(--card); color: var(--text); }}
+.logout button {{ width: 100%; }}
 .picks {{ display: flex; gap: 6px; padding: 6px; }}
 .picks button {{
   flex: 1; background: transparent; color: var(--muted); min-height: 40px;
@@ -149,12 +149,12 @@ a {{ color: var(--accent-fg); }}
   list-style: none; padding: 0; margin: 0 0 12px; background: var(--card);
   border-radius: 16px; overflow: hidden;
 }}
-.list li + li {{ border-top: 1px solid var(--line); }}
-.list a {{
+.list li + li {{ border-top: 1px solid var(--line); }} .list li > * > .muted {{ flex: none; padding-left: 12px; white-space: nowrap; }}
+.list a, .list .gone {{
   display: flex; align-items: center; min-height: 52px; padding: 12px 16px;
   color: var(--text); text-decoration: none; font-weight: 500;
 }}
-.list a .sub {{ display: block; margin-top: 2px; font-size: 14px; font-weight: 400; color: var(--muted); }}
+.list a .sub, .list .gone .sub {{ display: block; margin-top: 2px; font-size: 14px; font-weight: 400; color: var(--muted); }}
 .list a::after {{ content: "›"; margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 20px; }}
 ul.plain {{ list-style: none; margin: 0; padding: 0; }}
 ul.plain li + li {{ margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }}
@@ -162,7 +162,7 @@ ul.plain li + li {{ margin-top: 10px; padding-top: 10px; border-top: 1px solid v
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
   margin: 0 0 12px;
 }}
-@media (min-width: 600px) {{ .tiles {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+@media (min-width: 600px) {{ .tiles {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }} .tiles a:last-child:nth-child(odd) {{ grid-column: 1 / -1; }}
 .tiles a {{
   background: var(--card); border-radius: 16px; padding: 16px; min-height: 104px;
   display: flex; flex-direction: column; gap: 10px; color: var(--text);
@@ -179,20 +179,15 @@ input[type=search] {{
   flex: 1; min-width: 0; padding: 12px 0; font: inherit; color: var(--text);
   background: transparent; border: 0; outline: none;
 }}
-form.search button {{ padding: 8px 14px; }}
-button {{
-  padding: 11px 16px; font: 600 15px Inter, sans-serif; border: 0; border-radius: 12px;
-  background: var(--accent); color: var(--accent-text); cursor: pointer; min-height: 44px;
+button, a.button {{
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
+  padding: 10px 16px; font: 600 15px Inter, sans-serif; border: 0; border-radius: 12px;
+  background: var(--accent); color: var(--accent-text); text-decoration: none; cursor: pointer;
 }}
-button.quiet {{ background: transparent; color: var(--muted); padding: 4px 8px; }}
-a.button {{
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 8px 8px 0 0;
-  padding: 10px 16px; border-radius: 12px; background: var(--accent);
-  color: var(--accent-text); text-decoration: none; font-weight: 600;
-}}
-a.button.quiet {{ background: var(--card); color: var(--accent-fg); }}
+a.button {{ margin: 8px 8px 0 0; }} :is(button, a.button).quiet {{ background: var(--quiet); color: var(--accent-fg); box-shadow: var(--edge); }} :is(button, a.button).danger {{ background: var(--danger); color: #fff; }} :is(button, a.button).small, form.search button, .notice .change button {{ min-height: 36px; padding: 6px 14px; font-size: 14px; }} button.close {{ min-height: 36px; padding: 4px 10px; background: transparent; color: var(--muted); }}
+:is(button, a.button, .chip, .list a, .tiles a, .round, .back, nav.top a, header .brand) {{ -webkit-tap-highlight-color: transparent; }} :is(button, a.button, .chip, .list a, .tiles a, .round, .back, nav.top a, header .brand):active {{ background-image: linear-gradient(var(--press), var(--press)); }} @media (hover: hover) {{ :is(button, a.button, .chip, .list a, .tiles a, .round, .back, nav.top a, header .brand):hover {{ background-image: linear-gradient(var(--hover), var(--hover)); }} }} .card, .list, .tiles a, a.hit {{ box-shadow: var(--edge); }}
 .card.split {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; }}
-.card.split a.button {{ margin: 0; min-height: 0; padding: 4px 8px; white-space: nowrap; }}
+.card.split a.button {{ margin: 0; white-space: nowrap; }}
 .muted {{ color: var(--muted); }}
 .history {{ margin: 10px 0 0; font-size: 13px; }}
 .level {{ white-space: nowrap; }}
@@ -206,7 +201,7 @@ a.button.quiet {{ background: var(--card); color: var(--accent-fg); }}
 .alert {{ border-left: 4px solid var(--warn); }}
 .alert.red {{ border-left-color: var(--danger); }}
 .weather .now {{ margin: 0 0 8px; font-size: 1.1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }}
-.weather .now a.button {{ margin: 0 0 0 auto; min-height: 0; padding: 4px 8px; font-size: 0.9rem; }}
+.weather .now a.button {{ margin: 0 0 0 auto; }}
 .weather img {{ display: block; width: 100%; height: auto; margin-top: 12px; border-radius: 10px; }}
 .key {{ display: flex; flex-wrap: wrap; gap: 4px 16px; }}
 .site-map {{
@@ -249,15 +244,8 @@ a.button.quiet {{ background: var(--card); color: var(--accent-fg); }}
 }}
 .leaflet-tooltip.wtg-label.here {{ font-size: 13px; color: var(--danger); }}
 #site-map.far .wtg-label:not(.here) {{ display: none; }}
-button.chip {{
-  min-height: 36px; padding: 6px 14px; border-radius: 999px; font-size: 14px;
-  background: var(--subtle); color: var(--text); border: 1px solid var(--line);
-}}
-button.chip[aria-pressed=true] {{
-  background: var(--accent); color: var(--accent-text); border-color: var(--accent);
-}}
 .text {{ white-space: pre-wrap; }}
-.sheet section + section {{ margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }}
+.sheet section + section {{ margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }} .sheet section:has(> h2:only-child) + section {{ margin-top: 6px; padding-top: 0; border-top: 0; }}
 .sheet h3 {{ margin: 0 0 4px; font-size: 1rem; }}
 .sheet h2 {{ margin: 0; font-size: 1.1rem; color: var(--accent-fg); text-transform: none; letter-spacing: 0; }}
 .sheet h3 b, .sheet h2 b {{ font-weight: inherit; }}
@@ -274,14 +262,13 @@ img {{ max-width: 100%; height: auto; border-radius: 10px; display: block; }}
   padding: 0 8px 0 2px; border-radius: 8px; color: var(--accent-fg); text-decoration: none;
   font-size: .95rem; font-weight: 500;
 }}
-.back:hover {{ background: var(--subtle); }}
 label {{ display: block; margin: 0 0 14px; color: var(--muted); font-size: .9rem; }}
 label input, label textarea, label select {{
   display: block; width: 100%; margin-top: 6px; padding: 12px 14px; font: inherit;
   font-size: 16px; color: var(--text); background: var(--card);
   border: 1px solid var(--line); border-radius: 12px;
 }}
-label input[type=checkbox], label input[type=radio] {{ display: inline; width: auto; margin: 0 8px 0 0; }}
+label input[type=checkbox], label input[type=radio] {{ appearance: none; -webkit-appearance: none; display: inline-block; width: 20px; height: 20px; margin: 0 10px 0 0; padding: 0; vertical-align: -4px; border: 1.5px solid var(--muted); border-radius: 6px; background: var(--card) center / 14px no-repeat; cursor: pointer; }} label input[type=radio] {{ border-radius: 50%; }} label input:checked {{ background-color: var(--accent); border-color: var(--accent); }} label input[type=checkbox]:checked {{ background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3 8.5l3 3 7-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>"); }} label input[type=radio]:checked {{ box-shadow: inset 0 0 0 4px var(--card); }} .field-error {{ margin: -8px 0 14px; color: var(--danger); font-size: 14px; }} label :is(input, textarea, select) {{ transition: border-color .15s, box-shadow .15s; }} @media (hover: hover) {{ label :is(input, textarea, select):hover {{ border-color: var(--muted); }} }} label :is(input, textarea, select):focus-visible, label :is(input, textarea, select):focus {{ outline: none; border-color: var(--accent-fg); box-shadow: 0 0 0 3px var(--tint); }} form.search:focus-within {{ box-shadow: 0 0 0 2px var(--accent-fg); }} label :is(input, textarea, select).bad {{ border-color: var(--danger); }} form.search:has(.bad) {{ box-shadow: 0 0 0 2px var(--danger); }} label select {{ appearance: none; -webkit-appearance: none; padding-right: 42px; cursor: pointer; }} label:has(> select) {{ position: relative; }} label:has(> select)::after {{ content: ''; position: absolute; right: 18px; bottom: 22px; width: 8px; height: 8px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }} label select option {{ background: var(--card); color: var(--text); }} @supports (appearance: base-select) {{ label select, label select::picker(select) {{ appearance: base-select; }} label select::picker-icon {{ display: none; }} label select::picker(select) {{ margin-top: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 8px 24px rgb(0 0 0 / .25); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }} label select option {{ padding: 10px 12px; border-radius: 8px; }} label select option:hover, label select option:checked {{ background: var(--subtle); }} label select option::checkmark {{ display: none; }} }}
 textarea {{ min-height: 140px; resize: vertical; }}
 label input[type=file] {{
   padding: 10px; border-style: dashed; color: var(--muted); font-size: 14px; cursor: pointer;
@@ -301,28 +288,27 @@ form:has(input[name=kind][value=folder]:checked) .page-only {{ display: none; }}
 .note.warn {{ border-left-color: var(--warn); }} .note.warn .icon {{ color: var(--warn); }}
 .note.info {{ border-left-color: var(--accent-fg); }} .note.info .icon {{ color: var(--accent-fg); }}
 .note:has(> .close) {{ position: relative; padding-right: 52px; }}
-.note > .close {{ position: absolute; top: 6px; right: 6px; min-height: 36px; }}
+.note > .close {{ position: absolute; top: 6px; right: 6px; }}
 nav.bar .badge {{ position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; }}
 details.thread > summary .gist {{ display: block; font-weight: 400; margin: 6px 0 2px; }}
 details.thread > summary .muted {{ display: block; font-weight: 400; font-size: 14px; }}
 details.thread > summary .new {{ color: var(--accent-fg); }}
 details.thread[open] > summary {{ padding-bottom: 10px; border-bottom: 1px solid var(--line); }}
 details.thread[open] > summary .gist, details.thread[open] > summary .muted {{ display: none; }}
-.actions {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }}
+.actions {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }} .list .actions {{ min-height: 52px; padding: 6px 16px; margin: 0; }} .card .text + .text {{ margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }}
 .task-lists .row {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }}
 .task-lists .row + .row {{ border-top: 1px solid var(--line); }}
 .task-lists .remove {{ display: none; color: var(--danger); font-weight: 600; text-decoration: none; white-space: nowrap; }}
 .task-lists.editing .remove {{ display: inline; }}
 .actions form {{ margin: 0; }}
 .actions a.button {{ margin: 0; }}
-button.danger, a.button.danger {{ background: var(--danger); color: #fff; }}
 .table {{ overflow-x: auto; }}
 .thread .msg {{ margin: 0 0 12px; }}
 .thread .msg.owner {{ padding-left: 10px; border-left: 3px solid var(--accent-fg); }}
 details summary {{ cursor: pointer; font-weight: 600; }}
 details[open] summary {{ margin-bottom: 8px; }}
 table {{ width: 100%; border-collapse: collapse; }}
-th, td {{ text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }}
+th, td {{ text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: normal; }}
 th {{ color: var(--muted); font-weight: 600; white-space: nowrap; }}
 tr:last-child td {{ border-bottom: 0; }}
 a.hit {{
@@ -333,12 +319,12 @@ a.hit b {{ font: 700 17px/1.3 "Space Grotesk", Inter, sans-serif; }}
 a.hit span {{ font-size: 14px; line-height: 20px; color: var(--body); }}
 mark {{ background: var(--hl); color: var(--text); border-radius: 3px; padding: 0 2px; }}
 .chips {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }}
-a.chip {{
+a.chip, button.chip {{
   display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px;
   border-radius: 18px; border: 1px solid var(--line); background: var(--card);
   color: var(--text); text-decoration: none; font-size: 14px; font-weight: 500;
 }}
-a.chip.on {{ background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }}
+a.chip.on, button.chip[aria-pressed=true] {{ background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }}
 nav.bar {{
   position: fixed; left: 0; right: 0; bottom: 0; background: var(--card);
   border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
@@ -360,7 +346,6 @@ nav.bar a.on {{ color: var(--accent-fg); font-weight: 600; }}
 nav.bar a {{ position: relative; }}
 a.round {{ position: relative; }}
 a.round .badge {{ position: absolute; top: -4px; right: -4px; margin: 0; }}
-.actions button.quiet {{ background: var(--subtle); color: var(--text); padding: 11px 16px; }}
 nav.top {{ display: none; }}
 @media (min-width: 760px) {{
   nav.bar {{ display: none; }}
@@ -371,9 +356,13 @@ nav.top {{ display: none; }}
     padding: 8px 14px; border-radius: 10px; color: var(--muted); text-decoration: none;
     font-weight: 500;
   }}
-  nav.top a:hover {{ color: var(--text); background: var(--subtle); }}
   nav.top a.on {{ color: var(--accent-fg); font-weight: 600; background: var(--subtle); }}
 }}
+.hero {{ text-align: center; margin: 8px 0 28px; }} .hero p {{ max-width: 440px; margin: 0 auto 20px; color: var(--muted); }} .hero .actions {{ justify-content: center; }} .hero .actions + p {{ margin: 20px auto 0; }}
+.broken {{ display: block; width: 140px; height: 140px; margin: 0 auto 8px; filter: drop-shadow(0 10px 24px color-mix(in srgb, var(--accent-fg) 20%, transparent)); }}
+.broken .left {{ animation: crack-left 4s ease-in-out infinite; transform-origin: 50px 70px; }} .broken .right {{ animation: crack-right 4s ease-in-out infinite; transform-origin: 70px 50px; }} .broken .chip {{ animation: chip 4s ease-in-out infinite; }}
+@keyframes crack-left {{ 0%, 100% {{ transform: translate(-6px, 4px) rotate(-7deg); }} 50% {{ transform: translate(-9px, 7px) rotate(-10deg); }} }} @keyframes crack-right {{ 0%, 100% {{ transform: translate(6px, -2px) rotate(6deg); }} 50% {{ transform: translate(9px, -5px) rotate(9deg); }} }}
+@keyframes chip {{ 0%, 100% {{ transform: translate(0, 0); opacity: .8; }} 50% {{ transform: translate(3px, 6px); opacity: .5; }} }} @media (prefers-reduced-motion: reduce) {{ .broken * {{ animation: none; }} }}
 """
 
 SVG = (
@@ -564,8 +553,8 @@ def page(
             + "</button>"
         )
         + "</div></header>"
-        + "<div id='install-tip' class='tip' hidden>Tap Share (⬆), then "
-        "<b>Add to Home Screen</b>.<button type='button' class='quiet close' "
+        + "<div id='install-tip' class='tip' hidden>Tap Share (the square with an arrow), then "
+        "<b>Add to Home Screen</b>.<button type='button' class='close' "
         "aria-label='Close'>✕</button></div>"
         "<script>(function(){var b=document.getElementById('install'),"
         "tip=document.getElementById('install-tip'),wait;"
@@ -579,15 +568,15 @@ def page(
         "tip.hidden=true};addEventListener('appinstalled',function(){"
         "b.hidden=true})})();(function(){var o=document.getElementById('offline'),"
         "s=document.body.hasAttribute('data-saved');function f(){o.textContent="
-        "'📵 No signal. Showing a saved copy. Tap to retry.';o.hidden=navigator.onLine"
+        "'No signal. Showing a saved copy. Tap to retry.';o.hidden=navigator.onLine"
         "&&!s}f();o.onclick=function(){location.reload()};"
         "addEventListener('offline',f);addEventListener('online',function(){"
         "if(s)location.reload();else f()});document.addEventListener('submit',"
         "function(e){if(!navigator.onLine){e.preventDefault();o.textContent="
-        "'📵 No signal, so that wasn’t sent. Try again when you have signal.';"
+        "'No signal, so that wasn’t sent. Try again when you have signal.';"
         "o.hidden=false}})})()</script>"
         f"<main>{body}</main>{bar}"
-        "<script>document.addEventListener('submit',function(e){"
+        "<script>function fieldNote(f){var w=f.closest('label')||f.closest('form'),n=w.nextElementSibling;return n&&n.classList.contains('field-error')?n:null}document.addEventListener('invalid',function(e){e.preventDefault();var f=e.target,n=fieldNote(f);if(!n){n=document.createElement('p');n.className='field-error';(f.closest('label')||f.closest('form')).after(n)}n.textContent=f.validationMessage;f.classList.add('bad');if(f.form&&f===f.form.querySelector(':invalid'))f.focus()},true);document.addEventListener('input',function(e){var f=e.target,n;if(f.classList&&f.classList.contains('bad')&&f.checkValidity()){f.classList.remove('bad');n=fieldNote(f);if(n)n.remove()}});document.addEventListener('submit',function(e){var t=e.target;if(e.defaultPrevented||t.method!=='post')return;if(t.dataset.sent){e.preventDefault();return}t.dataset.sent=1;try{sessionStorage.setItem('sent:'+location.pathname+location.search,1)}catch(x){}"
         "if(e.target.hasAttribute('data-keep-place'))try{sessionStorage.setItem("
         "'place',JSON.stringify({y:scrollY,open:[].map.call(document."
         "querySelectorAll('.notice details[open]'),function(d){"
@@ -595,6 +584,6 @@ def page(
         "sessionStorage.getItem('place')||'null');if(p){sessionStorage.removeItem("
         "'place');p.open.forEach(function(i){var c=document.getElementById(i);"
         "if(c)c.querySelector('details').open=true});scrollTo(0,p.y)}}"
-        "catch(x){}addEventListener('pageshow',function(e){if(e.persisted&&"
-        "navigator.onLine)location.reload()})</script></body></html>"
+        "catch(x){}(function(){var here=location.pathname+location.search,k='sent:'+here,n=performance.getEntriesByType('navigation')[0],s=sessionStorage;function skip(){try{if(s.getItem(k)&&document.querySelector('form[method=post]')||s.getItem('skip')&&(s.getItem('landed')===here||document.querySelector('[data-gone]'))){s.setItem('skip',1);history.back();return true}s.removeItem('skip')}catch(x){}}"
+        "try{if(n&&n.type==='navigate'){s.removeItem(k);s.removeItem('skip');s.setItem('landed',here)}}catch(x){}if(n&&n.type==='back_forward')skip();addEventListener('pageshow',function(e){if(e.persisted&&!skip()&&navigator.onLine)location.reload()})})()</script></body></html>"
     )

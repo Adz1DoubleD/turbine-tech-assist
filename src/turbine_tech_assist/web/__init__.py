@@ -4,9 +4,11 @@ from aiohttp import web
 
 from . import (
     account,
+    asking,
     auth,
     browse,
     content,
+    contributions,
     forecast,
     login,
     manage,
@@ -61,30 +63,35 @@ def add_web_routes(
         ("/parts/{id}/remove", manage.part_remove),
         ("/task-lists/new", manage.task_list_new),
         (r"/task-lists/{number:\d{1,4}}/remove", manage.task_list_remove),
-        ("/feedback", account.feedback),
+        ("/feedback", asking.feedback),
         ("/profile", account.profile),
+        ("/profile/name", asking.name_change),
+        ("/profile/admin", asking.admin_rights),
+        (r"/users/{id:\d+}/contributions", contributions.contributions),
         (r"/users/{id:\d+}/{action}", people.person_change),
         ("/library/new", content.item_new),
         (r"/library/{id:\d+}/edit", content.item_edit),
         (r"/library/{id:\d+}/remove", content.item_remove),
+        (r"/library/{id:\d+}/move", content.item_move),
         ("/import", transfers.imports),
         (r"/undo/{ref:[a-z_]+:\d+:\d+}", people.undo),
-        ("/invite", people.invite),
+        ("/invite", login.invite),
         ("/admin/feedback", people.feedback),
         ("/vessels", vessels.vessels),
+        ("/wtg/viewers", turbines.viewers),
         ("/tidal", tidal.tidal),
         (r"/tidal/{wtg}", tidal.tidal_edit),
-        (r"/vessels/{id:\d+}", vessels.vessel_edit),
+        (r"/vessels/{id:\d+(?:-[a-z0-9-]*)?}", vessels.vessel_edit),
         (r"/vessels/{id:\d+}/remove", vessels.vessel_delete),
     ):
         site.router.add_get(path, handler)
         site.router.add_post(path, handler)
-    site.router.add_post("/request-access", account.request_access)
+    site.router.add_post("/request-access", asking.request_access)
     site.router.add_post("/vessels/clearance", vessels.keel_clearance)
     site.router.add_get("/add", manage.add_entry)
     site.router.add_get("/admin", people.admin)
     site.router.add_get("/admin/stats", stats.stats)
-    site.router.add_get("/contributions", account.contributions)
+    site.router.add_get("/contributions", contributions.contributions)
     site.router.add_get("/users", people.users)
     site.router.add_get(r"/users/{id:\d+}", people.person)
     site.router.add_get("/export", transfers.exports)
@@ -93,14 +100,13 @@ def add_web_routes(
         r"/requests/{kind}/{id:\d+}/{verdict:approve|deny}", people.request_decide
     )
     site.router.add_get("/codes", browse.codes)
-    site.router.add_get("/codes/{id}", browse.code)
+    site.router.add_get("/codes/{id:.+}", browse.code)
     site.router.add_get("/parts", browse.parts)
-    site.router.add_get("/library/{id}", browse.content_page)
+    site.router.add_get("/library", browse.content_page)
+    site.router.add_get("/library/{id:.*}", browse.content_page)
     site.router.add_get("/wtg", turbines.wtg)
     site.router.add_get("/task-lists", browse.task_lists)
     site.router.add_get("/search", search.search)
-    site.router.add_get("/io", browse.io_boards)
-    site.router.add_get("/io/{board}", browse.io_board)
     site.router.add_get("/weather", forecast.forecast)
     site.router.add_get("/files/{id}", browse.file)
     site.on_response_prepare.append(auth.headers)

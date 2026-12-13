@@ -3,9 +3,36 @@
 import difflib
 import re
 from typing import Any
+from urllib.parse import quote
 
 from turbine_tech_assist.settings import SETTINGS, SKIPPED_WORDS
 from turbine_tech_assist.store import DATA
+
+
+def page_path(kind: str, item: dict[str, Any]) -> str:
+    """The readable address of a fault code ("codes/14006"), library page
+    ("library/gearbox/oil-change", its folders then its own title in words,
+    which no other page in the same folder can share) or vessel
+    ("vessels/3-windcat-38", found by the number, the words only for reading)."""
+    if kind == "codes":
+        return "codes/" + quote(str(item["code"]), safe="")
+    words = re.sub(
+        r"[^a-z0-9]+", "-", str(item.get("title") or item.get("name") or "").lower()
+    ).strip("-")
+    if kind == "library":
+        parent = next(
+            (n for n in DATA.content if n["id"] == item.get("parent_id")), None
+        )
+        return (page_path("library", parent) if parent else "library") + f"/{words}"
+    return f"{kind}/{item['id']}" + (f"-{words}" if words else "")
+
+
+def library_order(title: str) -> tuple[bool, list[Any]]:
+    """Where a title sorts in the library: A to Z, numbers in number order, and
+    anything called Other last."""
+    return title.lower() == "other", [
+        int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", title)
+    ]
 
 
 def is_test_mode() -> bool:

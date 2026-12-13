@@ -102,6 +102,15 @@ async def test_notifications_are_grouped_and_cleared(client, accounts):
             "sent_at": datetime(2026, 12, 11, 9, 0),
             "by_name": None,
         },
+        {
+            "id": 1,
+            "kind": "account",
+            "text": "Your admin request was declined.",
+            "path": "",
+            "undo_ref": None,
+            "sent_at": datetime(2026, 12, 10, 9, 0),
+            "by_name": None,
+        },
     ]
     for n in accounts.notes:
         n["new"] = 1
@@ -124,20 +133,29 @@ async def test_notifications_are_grouped_and_cleared(client, accounts):
     assert "Content Changes" not in owner_profile
     assert "<summary>Content Changes (1)</summary>" in user and "Undo" not in user
     assert "<summary>Updates (1)</summary>" in user and ">Clear All</button>" in user
-    assert user.count("aria-label='Clear this one'>✕</button>") == 2
-    assert user.count("aria-label='Clear all of these'>Clear</button>") == 2
+    assert "<summary>Requests (1)</summary>" in user
+    assert "<div class='card notice warn' id='n-account'>" in user
+    assert "<div class='card notice info' id='n-news'>" in user
+    assert user.index("Requests (1)") < user.index("Updates (1)")
+    assert user.count("aria-label='Clear this one'>✕</button>") == 3
+    assert user.count("aria-label='Clear all of these'>Clear</button>") == 3
 
-    r = await post(client, "profile", {"do": "hide", "id": "3", "group": "other"})
+    r = await post(client, "profile", {"do": "hide", "id": "3", "group": "changes"})
     text = await r.text()
 
     assert r.url.query_string == "" and "cleared" not in text
-    assert "id='n-other'><form" in text and "data-keep-place" in text
-    assert [n["new"] for n in accounts.notes] == [0, 1]
+    assert "id='n-account'><form" in text and "data-keep-place" in text
+    assert "Content Changes" not in text
+    assert [n["new"] for n in accounts.notes] == [0, 1, 1]
+
+    r = await post(client, "profile", {"do": "seen", "group": "news", "id": "3"})
+
+    assert [n["new"] for n in accounts.notes] == [0, 0, 1]
 
     r = await post(client, "profile", {"do": "seen", "group": "all", "id": "3"})
 
     assert r.url.path.endswith("/profile") and "cleared" not in await r.text()
-    assert [n["new"] for n in accounts.notes] == [0, 0]
+    assert [n["new"] for n in accounts.notes] == [0, 0, 0]
 
 
 async def test_an_unknown_setting_is_refused(client):
@@ -150,7 +168,7 @@ async def test_settings_send_an_admin_request_once(client, site, sent):
     first = await post(client, "profile", {"do": "admin"})
     again = await post(client, "profile", {"do": "admin"})
 
-    assert "sent to the owner" in await first.text()
+    assert "sent for approval" in await first.text()
     assert "already waiting" in await again.text()
     assert site.requests["admin"] == {APPROVED: "Sam"}
     assert sent.emails.await_count == 1
@@ -159,20 +177,70 @@ async def test_settings_send_an_admin_request_once(client, site, sent):
     assert email.args[1] == "admin?open=requests"
 
 
-async def test_admins_are_not_offered_admin_rights(client):
-    headers = await signed_in(client, 9999)
-
-    text = await (
-        await client.get("/turbine-tech-assist/profile", headers=headers)
+async def test_admin_rights_are_a_row_for_people_who_arent_admins(
+    client, site, accounts
+):
+    for user_id in (9999, APPROVED):
+        accounts.store[user_id] = {
+            "user_id": user_id,
+            "email": f"{user_id}@example.com",
+            "name": "Sam Smith",
+            "password_hash": "x",
+            "verified": 1,
+            "failed_logins": 0,
+        }
+    owner = await (
+        await client.get(
+            "/turbine-tech-assist/profile", headers=await signed_in(client, 9999)
+        )
+    ).text()
+    user = await (
+        await client.get(
+            "/turbine-tech-assist/profile", headers=await signed_in(client)
+        )
+    ).text()
+    site.requests["admin"][APPROVED] = "Sam"
+    waiting = await (
+        await client.get(
+            "/turbine-tech-assist/profile", headers=await signed_in(client)
+        )
     ).text()
 
-    assert "Request Admin" not in text
+    assert "Admin rights" not in owner
+    assert (
+        "<a href='/turbine-tech-assist/profile/admin'><span style='flex: 1'>"
+        "Admin rights<span class='sub'>"
+    ) in user
+    assert "<span class='muted'>Request</span></a>" in user
+    assert "<span class='muted'>Waiting for approval</span></span>" in waiting
+    assert "profile/admin'" not in waiting
+
+    asked = await (
+        await client.get(
+            "/turbine-tech-assist/profile/admin", headers=await signed_in(client)
+        )
+    ).text()
+    site.requests["admin"].clear()
+    page = await (
+        await client.get(
+            "/turbine-tech-assist/profile/admin", headers=await signed_in(client)
+        )
+    ).text()
+    as_owner = await client.get(
+        "/turbine-tech-assist/profile/admin",
+        headers=await signed_in(client, 9999),
+        allow_redirects=False,
+    )
+
+    assert "asked already" in asked and "value='admin'" not in asked
+    assert "value='admin'" in page and "Ask for Admin Rights" in page
+    assert as_owner.status == 302
 
 
 async def test_someone_not_approved_can_ask_for_access(client, site, sent):
     r = await post(client, "request-access", {}, STRANGER)
 
-    assert "sent to the owner" in await r.text()
+    assert "sent for approval" in await r.text()
     assert site.requests["access"] == {STRANGER: "Sam"}
     assert sent.emails.await_args.args[0].startswith("Access request from Sam")
 
@@ -200,6 +268,35 @@ async def test_settings_show_your_name_but_not_to_change(client, accounts):
         )
     ).text()
 
-    assert "<b>Name:</b> Sam Smith" in text
-    assert "Only the owner can change it." in text
+    assert (
+        "<a href='/turbine-tech-assist/profile/name'><span style='flex: 1'>Sam Smith"
+        "<span class='sub'>Shown on your feedback and invites</span></span>"
+        "<span class='muted'>Change</span></a>"
+    ) in text
+    assert "href='/turbine-tech-assist/forgot'><span style='flex: 1'>Password" in text
     assert "name='name'" not in text
+
+
+async def test_the_feedback_form_offers_admin_rights_to_people_who_arent_admins(
+    client, site
+):
+    async def form_for(user_id):
+        return await (
+            await client.get(
+                "/turbine-tech-assist/feedback?new",
+                headers=await signed_in(client, user_id),
+            )
+        ).text()
+
+    user = await form_for(APPROVED)
+    owner = await form_for(9999)
+    site.requests["admin"][APPROVED] = "Sam"
+    waiting = await form_for(APPROVED)
+
+    assert (
+        "Rather add things yourself? "
+        "<a href='/turbine-tech-assist/profile/admin'>Ask for admin rights</a>"
+    ) in user
+    assert "admin rights" not in owner and "admin request" not in owner
+    assert "Your admin request is waiting for approval." in waiting
+    assert "profile/admin" not in waiting

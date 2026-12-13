@@ -6,7 +6,9 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 from web_setup import APPROVED, TOKEN
 
+import turbine_tech_assist.actions.users as user_actions
 import turbine_tech_assist.web.account as web_account
+import turbine_tech_assist.web.asking as web_asking
 import turbine_tech_assist.web.auth as web_auth
 import turbine_tech_assist.web.browse as web_browse
 import turbine_tech_assist.web.login as web_login
@@ -28,8 +30,8 @@ def site(monkeypatch, tmp_path):
     monkeypatch.setattr(
         web_people, "users_get", AsyncMock(return_value=[{"user_id": APPROVED}])
     )
-    monkeypatch.setattr(web_people, "deletes_count", AsyncMock(return_value={}))
-    for module in (web_people, web_account):
+    monkeypatch.setattr(user_actions, "deletes_count", AsyncMock(return_value={}))
+    for module in (web_people, web_account, web_asking):
         monkeypatch.setattr(module, "feedback_get", AsyncMock(return_value=[]))
     for module in (web_browse, web_search):
         monkeypatch.setattr(module, "stat_add", AsyncMock())
@@ -55,12 +57,6 @@ def site(monkeypatch, tmp_path):
         }
     ]
     DATA.approved = {APPROVED}
-    DATA.io_pins = {
-        "io1": [
-            {"pin": "X1.1", "description": "24V <supply>", "section": "Power"},
-            {"pin": "X2.1", "description": "nan", "section": "Signals"},
-        ]
-    }
     DATA.content = [
         {
             "id": 1,
@@ -119,7 +115,7 @@ def accounts(monkeypatch):
     async def account_add(email, name, password_hash, user_id=None):
         if any(a["email"] == email for a in store.values()):
             return None
-        user_id = user_id or max([10**15, *store]) + 1
+        user_id = user_id or max([0, *store]) + 1
         store[user_id] = {
             "user_id": user_id,
             "email": email,
@@ -190,6 +186,9 @@ def accounts(monkeypatch):
     monkeypatch.setattr(web_login, "register", register)
     monkeypatch.setattr(web_login, "send_email", send_email)
     monkeypatch.setattr(web_login, "SENT", {})
+    monkeypatch.setattr(DATA, "invites", {})
+    monkeypatch.setattr(web_login, "setting_save", AsyncMock())
+    monkeypatch.setattr(web_login, "users_get", AsyncMock(return_value=[]))
     return SimpleNamespace(
         store=store,
         mail=mail,

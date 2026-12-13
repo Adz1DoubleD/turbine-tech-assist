@@ -1,12 +1,17 @@
-"""Pages for everyone: sending feedback and their own Profile."""
+"""Pages for everyone: their own Profile and its notifications."""
 
 import html
-from urllib.parse import quote
+import time
+from importlib.metadata import metadata
 
 from aiohttp import web
 
-from ..actions.users import MAX_FEEDBACK, request_role, send_feedback
-from ..actions.users import contributions as users_contributions
+from ..actions.accounts import LINK_HOURS
+from ..actions.users import (
+    MAX_FEEDBACK,
+    contribution_totals,
+    request_role,
+)
 from ..db import (
     STAFF_ALERTS,
     account_get,
@@ -18,71 +23,12 @@ from ..db import (
     notes_hide,
     notes_read,
 )
+from ..settings import SETTINGS
 from ..store import DATA
 from .core import ACTOR, ADMIN, HOME, OWNER, USER, done, field, form, respond
 
-
-async def feedback(request: web.Request) -> web.Response:
-    """Your conversations with the owner, to read and answer, or with ?new the
-    form to start one. The owner's replies also show on your Profile page."""
-    home = request.app[HOME]
-    if request.method == "POST":
-        sent = await request.post()
-        number = str(sent.get("thread", ""))
-        thread = int(number) if number.isdigit() else None
-        if thread and sent.get("do") == "read":
-            await feedback_read(thread, by_owner=False, user_id=request[USER])
-            raise done(request, "feedback", "✅ Marked as read.")
-        status = await send_feedback(
-            request[ACTOR],
-            str(sent.get("message", "")),
-            thread,
-            str(sent.get("title", "")),
-        )
-        raise done(request, "feedback", status)
-    if "new" in request.query:
-        return respond(
-            request,
-            "Send Feedback",
-            "<h1>Send Feedback</h1><div class='card'>"
-            "<p>What would you like to tell the owner? For example: advice that's "
-            "out of date, or a manual that's missing.</p>"
-            + form(
-                request,
-                f"{home}feedback",
-                field("Title", "title", "", required=True, maxlength=100)
-                + field(
-                    "Message",
-                    "message",
-                    "",
-                    "textarea",
-                    maxlength=MAX_FEEDBACK,
-                    required=True,
-                ),
-                "Send",
-            )
-            + "</div>",
-            back=("profile", "Profile"),
-        )
-    threads: dict[int, list] = {}
-    for m in await feedback_get(user_id=request[USER]):
-        threads.setdefault(m["thread"], []).append(m)
-    return respond(
-        request,
-        "Your feedback",
-        "<h1>Your feedback</h1>"
-        + (
-            "".join(
-                conversation(request, messages, "feedback", by_owner=False)
-                for messages in sorted(
-                    threads.values(), key=lambda t: t[-1]["id"], reverse=True
-                )
-            )
-            if threads
-            else "<div class='card'>No feedback sent yet.</div>"
-        ),
-        back=("profile", "Profile"),
-    )
+PROJECT = metadata("turbine-tech-assist")
+LINKS = dict(u.split(", ", 1) for u in PROJECT.get_all("Project-URL") or [])
 
 
 def conversation(
@@ -130,7 +76,7 @@ def conversation(
         + "".join(
             f"<div class='msg{' owner' if m['from_owner'] else ''}'><b>"
             + html.escape(
-                ("You" if by_owner else "Owner")
+                ("You" if by_owner else SETTINGS.name)
                 if m["from_owner"]
                 else (person if by_owner else "You")
             )
@@ -173,7 +119,9 @@ def conversation(
                 f"<input type='hidden' name='thread' value='{thread}'>"
                 "<input type='hidden' name='do' value='read'>",
                 "Mark as Read",
-            ).replace("<button type='submit'>", "<button type='submit' class='quiet'>")
+            ).replace(
+                "<button type='submit'>", "<button type='submit' class='quiet small'>"
+            )
             if unread
             else ""
         )
@@ -203,9 +151,16 @@ async def profile(request: web.Request) -> web.Response:
                 await feedback_read(int(thread), by_owner=False, user_id=request[USER])
             elif do == "hide":
                 await notes_hide(request[USER], int(newest))
-            for group, of_changes in (("changes", True), ("other", False)):
-                if do == "seen" and sent.get("group") in ("all", group):
-                    await notes_read(request[USER], int(newest), changes=of_changes)
+            if do == "seen" and sent.get("group") in ("all", "changes"):
+                await notes_read(request[USER], int(newest), changes=True)
+            if do == "seen" and sent.get("group") == "all":
+                await notes_read(request[USER], int(newest), changes=False)
+            if do == "seen" and sent.get("group") in ("news", "account"):
+                for n in await notes_get(request[USER]):
+                    if (n["kind"] == "news") == (sent.get("group") == "news") and n[
+                        "kind"
+                    ] not in STAFF_ALERTS:
+                        await notes_hide(request[USER], n["id"])
             if do == "seen" and sent.get("group") == "replies":
                 for thread_id in {
                     m["thread"]
@@ -239,6 +194,10 @@ async def profile(request: web.Request) -> web.Response:
     account = await account_get(user_id=request[USER])
     choices = {verb: verb in current for verb in verbs}
     new, latest = await notices(request, "profile")
+    conversations = len(
+        {m["thread"] for m in await feedback_get(user_id=request[USER])}
+    )
+    contributed = (await contribution_totals())[request[USER]]
     return respond(
         request,
         "Profile",
@@ -252,7 +211,9 @@ async def profile(request: web.Request) -> web.Response:
                 "<input type='hidden' name='group' value='all'>"
                 f"<input type='hidden' name='id' value='{latest}'>",
                 "Clear All",
-            ).replace("<button type='submit'>", "<button type='submit' class='quiet'>")
+            ).replace(
+                "<button type='submit'>", "<button type='submit' class='quiet small'>"
+            )
             + "</div>"
             if any("value='replies'" not in card for card in new)
             else "<h2>Notifications</h2>"
@@ -262,7 +223,7 @@ async def profile(request: web.Request) -> web.Response:
         + "".join(new)
         + "<h2>Notify me when something is…</h2><ul class='list'>"
         + "".join(
-            "<li><div class='actions' style='padding: 6px 16px; margin: 0'>"
+            "<li><div class='actions'>"
             f"<span style='flex: 1'>{label}</span>"
             f"<span class='muted'>{'On' if choices[verb] else 'Off'}</span>"
             + form(
@@ -270,47 +231,81 @@ async def profile(request: web.Request) -> web.Response:
                 f"{home}profile",
                 f"<input type='hidden' name='do' value='{verb}'>",
                 "Turn Off" if choices[verb] else "Turn On",
+            ).replace(
+                "<button type='submit'>",
+                "<button type='submit' class='"
+                + ("quiet small'>" if choices[verb] else "small'>"),
             )
             + "</div></li>"
             for verb, label in verbs.items()
         )
         + "</ul>"
-        + "<h2>Feedback</h2><div class='card'><p>Something missing, wrong or out "
-        "of date? Tell the owner.</p>"
-        f"<a class='button' href='{home}feedback?new'>Send Feedback</a></div>"
-        + "<h2>History</h2><ul class='list'>"
-        f"<li><a href='{home}feedback'>Your feedback</a></li>"
+        + "<h2>Account</h2>"
         + (
-            f"<li><a href='{home}contributions'>Your contributions</a></li>"
-            if request[ADMIN]
-            else ""
-        )
-        + "</ul>"
-        + "<h2>Account</h2><div class='card'>"
-        + (
-            "<p><b>Name:</b> "
-            f"{html.escape(account['name'] or '')}<br>"
-            "<span class='muted'>Shown on anything you add, edit or delete. Only the owner can change it.</span></p>"
-            "<p><b>Email login:</b> "
-            f"{html.escape(account['email'])}"
-            + ("" if account["verified"] else " (not confirmed yet)")
-            + f"</p><p><a href='{home}forgot'>Change your password</a></p>"
+            "<ul class='list'>"
+            + "".join(
+                (f"<li><a href='{home}{link}'>" if link else "<li><span class='gone'>")
+                + f"<span style='flex: 1'>{label}"
+                + (f"<span class='sub'>{html.escape(sub)}</span>" if sub else "")
+                + f"</span><span class='muted'>{html.escape(value)}</span>"
+                + ("</a></li>" if link else "</span></li>")
+                for row in (
+                    (
+                        html.escape(account["name"] or "Your name"),
+                        "Change",
+                        "Waiting for approval: " + DATA.requests["name"][request[USER]]
+                        if request[USER] in DATA.requests["name"]
+                        else "Shown on your contributions"
+                        if request[ADMIN]
+                        else "Shown on your feedback and invites",
+                        f"users/{request[USER]}" if request[OWNER] else "profile/name",
+                    ),
+                    ("Password", "Change", "", "forgot"),
+                    (
+                        "Invite someone",
+                        str(
+                            sum(
+                                i["by"] == request[USER]
+                                and time.time() - i["at"] < LINK_HOURS["invite"] * 3600
+                                for i in DATA.invites.values()
+                            )
+                            or ""
+                        ),
+                        "Send someone a link to join",
+                        "invite",
+                    ),
+                    ("Your feedback", str(conversations), "", "feedback")
+                    if conversations or (request[ADMIN] and not request[OWNER])
+                    else None,
+                    ("Your contributions", str(contributed), "", "contributions")
+                    if contributed
+                    else None,
+                )
+                if row
+                for label, value, sub, link in [row]
+            )
+            + (
+                ""
+                if request[ADMIN]
+                else (
+                    "<li><span class='gone'>"
+                    if request[USER] in DATA.requests["admin"]
+                    else f"<li><a href='{home}profile/admin'>"
+                )
+                + "<span style='flex: 1'>Admin rights"
+                "<span class='sub'>Help keep everything up to date</span>"
+                "</span><span class='muted'>"
+                + (
+                    "Waiting for approval</span></span></li>"
+                    if request[USER] in DATA.requests["admin"]
+                    else "Request</span></a></li>"
+                )
+            )
+            + "</ul>"
             if account
             else ""
         )
-        + (
-            ""
-            if request[ADMIN]
-            else "<p>Want to add and edit codes, parts and the Library? "
-            "Ask for admin rights.</p>"
-            + form(
-                request,
-                f"{home}profile",
-                "<input type='hidden' name='do' value='admin'>",
-                "Request Admin",
-            )
-        )
-        + "</div><h2>Appearance</h2><div class='card picks'>"
+        + "<h2>Appearance</h2><div class='card picks'>"
         + "".join(
             f"<button type='button' data-pick='{v}' aria-pressed='false' "
             f"onclick=\"setTheme('{v}')\">{label}</button>"
@@ -324,8 +319,26 @@ async def profile(request: web.Request) -> web.Response:
         "'theme')||'auto'}catch(e){}document.querySelectorAll('[data-pick]')"
         ".forEach(function(b){b.setAttribute('aria-pressed',b.dataset.pick===v)})"
         "})()</script>"
+        + "<h2>Developer</h2><ul class='list'>"
+        + "".join(
+            f"<li><a href='{html.escape(LINKS[key])}' rel='noopener noreferrer'>"
+            f"<span>{label}{sub}</span></a></li>"
+            for key, label, sub in (
+                (
+                    "Homepage",
+                    "Source code",
+                    f"<span class='sub'>Built with Turbine Tech Assist "
+                    f"{html.escape(PROJECT['Version'])}</span>",
+                ),
+                ("Changelog", "Release notes", ""),
+            )
+            if LINKS.get(key)
+        )
+        + "</ul>"
         + "<div class='logout'>"
-        + form(request, f"{home}logout", "", "Log out")
+        + form(request, f"{home}logout", "", "Log out").replace(
+            "<button type='submit'>", "<button type='submit' class='quiet'>"
+        )
         + "</div>",
     )
 
@@ -343,7 +356,7 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
     shown = (
         ("changes",)
         if page == "admin"
-        else ("replies", "other") + (() if owner else ("changes",))
+        else ("replies", "account", "news") + (() if owner else ("changes",))
     )
     groups = [
         (
@@ -358,7 +371,7 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
                     )
                     + "</a>",
                     "",
-                    f"{m['sent_at']:%d %b %H:%M} · Owner",
+                    f"{m['sent_at']:%d %b %H:%M}",
                     f"<input type='hidden' name='thread' value='{m['thread']}'>"
                     "<input type='hidden' name='id' value='0'>",
                 )
@@ -386,7 +399,7 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
                         f"<a href='{home}{n['path']}'>{html.escape(title)}</a>"
                         if n["path"]
                         else html.escape(title),
-                        body.strip() if group == "other" else "",
+                        body.strip() if group != "changes" else "",
                         f"{n['sent_at']:%d %b %H:%M}"
                         + (f" · {html.escape(n['by_name'])}" if n["by_name"] else "")
                         + (
@@ -398,11 +411,22 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
                         f"<input type='hidden' name='id' value='{n['id']}'>",
                     )
                     for n in notes
-                    if (n["kind"] in STAFF_ALERTS) == (group == "changes")
+                    if group
+                    == (
+                        "changes"
+                        if n["kind"] in STAFF_ALERTS
+                        else "news"
+                        if n["kind"] == "news"
+                        else "account"
+                    )
                     for title, _, body in [n["text"].partition("\n")]
                 ],
             )
-            for group, heading in (("changes", "Content Changes"), ("other", "Updates"))
+            for group, heading in (
+                ("account", "Requests"),
+                ("changes", "Content Changes"),
+                ("news", "Updates"),
+            )
         ),
     ]
     new = [
@@ -424,7 +448,7 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
                         "✕",
                     ).replace(
                         "<button type='submit'>",
-                        "<button type='submit' class='quiet' aria-label='Clear this one'>",
+                        "<button type='submit' class='quiet small' aria-label='Clear this one'>",
                     ),
                 )
                 for title, body, meta, fields in rows
@@ -436,7 +460,7 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
                 f"<input type='hidden' name='id' value='{latest}'>"
                 f"<input type='hidden' name='from' value='{page}'>",
             ),
-            tone="" if group == "replies" else "info",
+            tone={"replies": "", "account": "warn"}.get(group, "info"),
         )
         for group, heading, rows in groups
         if rows and group in shown
@@ -465,8 +489,7 @@ def notice_card(
         + (
             form(request, f"{home}{clear[0]}", clear[1], "Clear").replace(
                 "<button type='submit'>",
-                "<button type='submit' class='quiet close' "
-                "aria-label='Clear all of these'>",
+                "<button type='submit' class='close' aria-label='Clear all of these'>",
             )
             if clear
             else ""
@@ -481,79 +504,4 @@ def notice_card(
             for main, buttons in rows
         )
         + "</details></div>"
-    )
-
-
-async def contributions(request: web.Request) -> web.Response:
-    """The codes, parts, Library pages and vessels the person added or edited,
-    the most recent first, each linking to it."""
-    home = request.app[HOME]
-    rows = sorted(
-        (
-            max(
-                [str(e.get("at") or "") for e in c["edits"]]
-                + [
-                    f"{i['added_at']:%Y-%m-%d %H:%M}"
-                    if c["added"] and i.get("added_at")
-                    else ""
-                ]
-            ),
-            f"<li><a href='{home}{link}'><span>{c['kind']} {html.escape(label)}"
-            "<span class='sub'>"
-            + " · ".join(
-                (
-                    [
-                        "Added"
-                        + (f" {i['added_at']:%Y-%m-%d}" if i.get("added_at") else "")
-                    ]
-                    if c["added"]
-                    else []
-                )
-                + (
-                    [
-                        f"Edited {len(c['edits'])} "
-                        f"time{'' if len(c['edits']) == 1 else 's'}, last "
-                        + html.escape(str(c["edits"][-1].get("at") or ""))
-                    ]
-                    if c["edits"]
-                    else []
-                )
-            )
-            + "</span></span></a></li>",
-        )
-        for c in users_contributions().get(request[USER], [])
-        for i in [c["item"]]
-        for label, link in [
-            {
-                "Fault code": (str(i.get("code")), f"codes/{i['id']}"),
-                "Spare part": (
-                    f"{i.get('part_no')} {i.get('description')}",
-                    f"parts?q={quote(str(i.get('part_no')))}",
-                ),
-                "Library": (str(i.get("title")), f"library/{i['id']}"),
-                "Vessel": (str(i.get("name")), f"vessels/{i['id']}"),
-            }[c["kind"]]
-        ]
-    )
-    return respond(
-        request,
-        "Your contributions",
-        "<h1>Your contributions</h1>"
-        + (
-            "<ul class='list'>" + "".join(row for _, row in reversed(rows)) + "</ul>"
-            if rows
-            else "<div class='card'>Nothing added or edited yet.</div>"
-        ),
-        back=("profile", "Profile"),
-    )
-
-
-async def request_access(request: web.Request) -> web.Response:
-    """For someone logged in but not approved: ask the owner for access."""
-    status = await request_role(request[ACTOR], "access")
-    return respond(
-        request,
-        "Access requested",
-        f"<h1>Access requested</h1><div class='card'>{html.escape(status)}"
-        " You'll be able to use the website once you're approved.</div>",
     )

@@ -119,7 +119,10 @@ async def test_a_user_shows_their_email_and_not_their_id(client, db):
     with_login = await (await get(client, f"users/{ADMIN}")).text()
     without = await (await get(client, f"users/{APPROVED}")).text()
 
-    assert "Email: ann@example.com" in with_login
+    assert (
+        "<span style='flex: 1'>Email</span><span class='muted'>ann@example.com</span>"
+        in with_login
+    )
     assert f"ID: <code>{ADMIN}</code>" not in with_login and "ID:" not in without
     assert "No website login" in without
 
@@ -203,7 +206,7 @@ async def test_the_owner_sees_and_decides_requests(client, site, db):
     assert NEWBIE in site.approved
     assert "</svg>Kept the code: E100" in await delete.text()
     assert "E100" in site.codes
-    assert (ADMIN, "The owner kept the code you asked to delete: E100") in db.told
+    assert (ADMIN, "The code you asked to delete was kept: E100") in db.told
 
 
 async def test_only_the_owner_sees_requests(client, site, db):
@@ -220,7 +223,7 @@ async def test_only_the_owner_renames_someone(client, site, db, monkeypatch):
     async def user_rename(user_id, name):
         renamed.append((user_id, name))
 
-    monkeypatch.setattr(people, "user_rename", user_rename)
+    monkeypatch.setattr(user_actions, "user_rename", user_rename)
     edit = {"by": ADMIN, "at": "2026-12-01 09:00", "changes": {}}
     other = {"by": OWNER, "at": "2026-12-02 09:00", "changes": {}}
     monkeypatch.setitem(site.parts[0], "added_by", ADMIN)
@@ -245,21 +248,179 @@ async def test_only_the_owner_renames_someone(client, site, db, monkeypatch):
     )
 
 
-async def test_the_users_page_leaves_inviting_to_the_admin_page(client, db):
+async def test_inviting_is_on_profile_not_the_users_page(client, db):
     owner = await (await get(client, "users")).text()
 
     assert "Invite Someone" not in owner
 
 
-async def test_deletes_are_counted_and_can_be_sorted(client, db, monkeypatch):
-    monkeypatch.setattr(people, "deletes_count", AsyncMock(return_value={ADMIN: 4}))
+async def test_contributions_add_up_and_can_be_sorted(client, db, monkeypatch):
+    monkeypatch.setattr(
+        user_actions, "deletes_count", AsyncMock(return_value={ADMIN: 4})
+    )
+    monkeypatch.setattr(
+        user_actions,
+        "contributions",
+        lambda: {
+            ADMIN: [{"added": 1, "edits": [{}, {}]}],
+            OWNER: [{"added": 2, "edits": []}],
+        },
+    )
 
-    text = await (await get(client, "users?sort=deletes")).text()
+    text = await (await get(client, "users?sort=contributions")).text()
     one = await (await get(client, f"users/{ADMIN}")).text()
 
-    assert "<th>Deletes</th>" in text and "Sort:" in text
+    assert "<th>Contributions</th>" in text and "<th>Deletes</th>" not in text
+    assert "<b>Contributions</b>" in text
     assert text.index(">ann</a>") < text.index(">boss</a>")
-    assert "Deletes: 4" in one
+    assert f"<a href='/turbine-tech-assist/users/{ADMIN}/contributions'>7</a>" in text
+    assert f"<a href='/turbine-tech-assist/users/{OWNER}/contributions'>2</a>" in text
+    assert (
+        f"href='/turbine-tech-assist/users/{ADMIN}/contributions'><span style='flex: 1'>Contributions</span><span class='muted'>7</span>"
+        in one
+    )
+    assert "Added:" not in one
+
+
+async def test_admins_see_anyones_contributions_with_what_they_deleted(
+    client, db, monkeypatch
+):
+    from turbine_tech_assist.web import contributions
+
+    monkeypatch.setattr(
+        contributions,
+        "users_contributions",
+        lambda: {
+            ADMIN: [
+                {
+                    "kind": "Fault code",
+                    "item": {
+                        "id": 5,
+                        "code": "E100",
+                        "added_at": datetime(2026, 12, 1),
+                    },
+                    "added": 1,
+                    "edits": [{"by": ADMIN, "at": "2026-12-05 10:30"}],
+                },
+                {
+                    "kind": "Library",
+                    "item": {"id": 2, "title": "Oil change", "parent_id": 1},
+                    "added": 0,
+                    "edits": [{"by": ADMIN, "at": "2026-12-06 09:00"}],
+                },
+                {
+                    "kind": "Spare part",
+                    "item": {"id": 1, "part_no": "PN123", "description": "YAW MOTOR"},
+                    "added": 0,
+                    "edits": [{"by": ADMIN, "at": "2026-12-07 09:00"}],
+                },
+            ]
+        },
+    )
+    gone = [
+        {"text": "Fault code deleted: 9\n\nBy: ann", "sent_at": datetime(2026, 12, 11)}
+    ]
+    monkeypatch.setattr(contributions, "deletes_get", AsyncMock(return_value=gone))
+
+    theirs = await (await get(client, f"users/{ADMIN}/contributions")).text()
+    refused = await get(client, f"users/{ADMIN}/contributions", APPROVED)
+
+    assert "<h1>ann&#x27;s contributions</h1>" in theirs
+    assert "<h2 id='fault-codes'>Fault codes (1)</h2>" in theirs
+    assert "<h2 id='deleted'>Deleted (1)</h2>" in theirs
+    assert "href='/turbine-tech-assist/library/gearbox/oil-change'" in theirs
+    assert "href='/turbine-tech-assist/parts?q=PN123'" in theirs
+    assert "Vessels" not in theirs
+    assert "<a class='chip' href='#fault-codes'>Fault codes (1)</a>" in theirs
+    assert "<a class='chip' href='#deleted'>Deleted (1)</a>" in theirs
+    assert "href='/turbine-tech-assist/codes/E100'><span>E100" in theirs
+    assert "Added 01 Dec 2026 · Edited 1 time, last 05 Dec 2026" in theirs
+    assert "<span>Fault code 9<span class='sub'>Deleted 11 Dec 2026" in theirs
+    assert "By: ann" not in theirs
+    assert theirs.index("id='fault-codes'") < theirs.index("E100")
+    assert theirs.index("E100") < theirs.index("id='deleted'")
+    assert f"href='/turbine-tech-assist/users/{ADMIN}'" in theirs
+    assert refused.status == 403
+
+
+async def test_your_contributions_shows_for_anyone_who_has_some(
+    client, db, accounts, monkeypatch
+):
+
+    accounts.store[APPROVED] = {
+        "user_id": APPROVED,
+        "email": "sam@example.com",
+        "name": "Sam Smith",
+        "password_hash": "x",
+        "verified": 1,
+        "failed_logins": 0,
+    }
+    monkeypatch.setattr(user_actions, "contributions", lambda: {})
+    before = await (await get(client, "profile", APPROVED)).text()
+    monkeypatch.setattr(
+        user_actions,
+        "contributions",
+        lambda: {APPROVED: [{"kind": "Vessel", "added": 1, "edits": [{}, {}]}]},
+    )
+    monkeypatch.setattr(
+        user_actions, "deletes_count", AsyncMock(return_value={APPROVED: 1})
+    )
+    after = await (await get(client, "profile", APPROVED)).text()
+
+    assert "Your contributions" not in before and "<h2>History</h2>" not in before
+    assert "<h2>Invite</h2>" not in before
+    assert after.index(">Password<") < after.index(">Invite someone<")
+    assert after.index(">Invite someone<") < after.index(">Your contributions<")
+    assert (
+        "href='/turbine-tech-assist/invite'><span style='flex: 1'>Invite someone"
+        "<span class='sub'>Send someone a link to join</span>"
+    ) in before
+    assert (
+        "<a href='/turbine-tech-assist/contributions'><span style='flex: 1'>"
+        "Your contributions</span><span class='muted'>4</span></a>"
+    ) in after
+
+
+async def test_accepted_invites_are_counted_and_show_who_invited(
+    client, db, monkeypatch
+):
+    invited = [
+        dict(p, invited_by=ADMIN if p["user_id"] in (APPROVED, NEWBIE) else None)
+        for p in PEOPLE
+    ]
+    monkeypatch.setattr(
+        people, "users_get", AsyncMock(return_value=[dict(p) for p in invited])
+    )
+    monkeypatch.setattr(
+        people,
+        "user_get",
+        AsyncMock(side_effect=lambda i: next(p for p in invited if p["user_id"] == i)),
+    )
+
+    text = await (await get(client, "users?sort=invites")).text()
+    theirs = await (await get(client, f"users?invited_by={ADMIN}")).text()
+    inviter = await (await get(client, f"users/{ADMIN}")).text()
+    guest = await (await get(client, f"users/{NEWBIE}")).text()
+
+    assert "<th>Invites</th>" in text and "<b>Invites</b>" in text
+    assert text.index(">ann</a>") < text.index(">boss</a>")
+    assert f"<a href='/turbine-tech-assist/users?invited_by={ADMIN}'>2</a>" in text
+    assert "Users (2)" in theirs and "Invited by ann" in theirs
+    assert ">Sam Smith</a>" in theirs and ">new_bie</a>" in theirs
+    assert ">boss</a>" not in theirs
+    assert (
+        f"href='/turbine-tech-assist/users?invited_by={ADMIN}'><span style='flex: 1'>Invites</span><span class='muted'>2</span>"
+        in inviter
+    )
+    assert "Invited by" not in inviter
+    assert (
+        f"href='/turbine-tech-assist/users/{ADMIN}'><span style='flex: 1'>Invited by</span><span class='muted'>ann</span>"
+        in guest
+    )
+    assert (
+        "<span class='gone'><span style='flex: 1'>Invites</span><span class='muted'>0</span>"
+        in guest
+    )
 
 
 async def test_users_are_listed_by_role_first_then_by_name_on_request(client, db):
@@ -308,5 +469,90 @@ async def test_no_requests_means_no_badge_and_no_requests_heading(client, db):
     for_admin = await (await get(client, "admin", ADMIN)).text()
 
     assert "Notifications" not in admin_page and "class='badge'" not in admin_page
-    assert "Invite Someone" in admin_page and "Invite Someone" not in for_admin
+    assert "Invite Someone" not in admin_page and "Invite Someone" not in for_admin
     assert "Import</a>" not in for_admin
+
+
+async def test_profile_links_to_the_source_code_and_release_notes(client, db):
+    from turbine_tech_assist.web import account
+
+    text = await (await get(client, "profile", APPROVED)).text()
+
+    assert "<h2>Developer</h2>" in text
+    assert f"href='{account.LINKS['Homepage']}'" in text
+    assert f"href='{account.LINKS['Changelog']}'" in text
+    assert f"Built with Turbine Tech Assist {account.PROJECT['Version']}" in text
+    assert text.index("<h2>Developer</h2>") < text.index("class='logout'")
+
+
+async def test_people_ask_to_change_their_name_and_the_owner_decides(
+    client, site, db, accounts, monkeypatch
+):
+    saved, emailed, renamed = [], [], []
+    accounts.store[APPROVED] = {
+        "user_id": APPROVED,
+        "email": "sam@example.com",
+        "name": "Sam Smith",
+        "password_hash": "x",
+        "verified": 1,
+        "failed_logins": 0,
+    }
+
+    async def name_request(user_id, new):
+        saved.append((user_id, new))
+
+    async def email_alert(text, path="", user_id=None):
+        emailed.append((text, path))
+        return True
+
+    async def user_rename(user_id, name):
+        renamed.append((user_id, name))
+
+    monkeypatch.setattr(user_actions, "name_request", name_request)
+    monkeypatch.setattr(user_actions, "email_alert", email_alert)
+    monkeypatch.setattr(user_actions, "user_rename", user_rename)
+    monkeypatch.setitem(site.requests, "name", {})
+
+    page = await (await get(client, "profile/name", APPROVED)).text()
+    short = await post(client, "profile/name", APPROVED, {"name": "Sam"})
+    asked = await post(client, "profile/name", APPROVED, {"name": " Samuel  Smith "})
+    profile = await (await get(client, "profile", APPROVED)).text()
+    admin_page = await (await get(client, "admin")).text()
+    approved = await post(client, f"requests/name/{APPROVED}/approve")
+    again = await post(client, f"requests/name/{APPROVED}/approve")
+
+    assert "First and last name" in page and "Ask to Change" in page
+    assert "Enter your full name: first and last." in await short.text()
+    assert "Sent for approval." in await asked.text()
+    assert saved[0] == (APPROVED, "Samuel Smith")
+    assert "<span class='sub'>Waiting for approval: Samuel Smith</span>" in profile
+    assert "Sam Smith</b> wants to be called <b>Samuel Smith</b>" in admin_page
+    assert "has asked to be called Samuel Smith" in emailed[0][0]
+    assert emailed[0][1] == "admin?open=requests"
+    assert "Renamed Sam Smith." in await approved.text()
+    assert "already been dealt with" in await again.text()
+    assert renamed == [(APPROVED, "Samuel Smith")]
+    assert site.names[APPROVED] == "Samuel Smith"
+    assert saved[-1] == (APPROVED, None)
+    assert db.told[-1] == (APPROVED, "Your name is now Samuel Smith.")
+
+    await post(client, "profile/name", APPROVED, {"name": "Sam Jones"})
+    denied = await post(client, f"requests/name/{APPROVED}/deny")
+
+    assert "Kept the name Samuel Smith." in await denied.text()
+    assert renamed == [(APPROVED, "Samuel Smith")]
+    assert db.told[-1] == (APPROVED, "Your name change to Sam Jones was declined.")
+
+
+async def test_the_owner_changes_their_own_name_on_their_page(client, db):
+    r = await get(client, "profile/name")
+
+    assert r.status == 200 and "<h1>boss</h1>" in await r.text()
+
+
+async def test_the_invite_page_goes_back_to_profile_for_everyone(client, db):
+    for who in (OWNER, ADMIN, APPROVED):
+        text = await (await get(client, "invite", who)).text()
+
+        assert "href='/turbine-tech-assist/profile'" in text
+        assert "href='/turbine-tech-assist/admin'>" not in text.split("<h1>")[0]

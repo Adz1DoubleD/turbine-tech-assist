@@ -2,14 +2,17 @@
 password when it's forgotten."""
 
 import html
+import json
 import time
+from datetime import datetime
 from types import SimpleNamespace
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 from aiohttp import web
 
 from ..actions.accounts import (
     EMAIL,
+    LINK_HOURS,
     MIN_PASSWORD,
     allowed_domains,
     domain_allowed,
@@ -18,13 +21,20 @@ from ..actions.accounts import (
     link_token,
 )
 from ..actions.users import grant_access, grant_admin, register
-from ..db import account_add, account_get, account_update
+from ..db import (
+    account_add,
+    account_get,
+    account_update,
+    setting_save,
+    users_get,
+)
 from ..mail import send_email
 from ..settings import SETTINGS
 from ..store import DATA
-from .core import HOME, field, respond
+from .core import ACTOR, ADMIN, HOME, OWNER, done, field, form, respond
 
 SENT: dict[tuple[str, str], float] = {}
+MAX_INVITES = 10
 EMAILS = {
     "verify": (
         "Confirm your email",
@@ -74,13 +84,14 @@ async def signup(request: web.Request) -> web.Response:
     name = " ".join(sent.get("name", "").split())[:100]
     email = (sent.get("email") or request.query.get("email", "")).strip().lower()
     invite = sent.get("invite") or request.query.get("invite", "")
-    invited = bool(invite) and link_ok("invite", invite, email)
+    as_admin = bool(invite) and link_ok("invite", invite, f"{email} admin")
+    invited = as_admin or (bool(invite) and link_ok("invite", invite, email))
     if invite and not invited:
         return respond(
             request,
             "Link expired",
             "<h1>That invite didn't work</h1><div class='card'>It may have expired. "
-            "Ask the owner for a new one.</div>",
+            "Ask whoever invited you for a new one.</div>",
             400,
         )
     if sent:
@@ -114,6 +125,8 @@ async def signup(request: web.Request) -> web.Response:
                 account = await account_get(user_id=user_id) if user_id else None
                 if user_id:
                     DATA.names[user_id] = name
+                if user_id and DATA.invites.pop(email, None):
+                    await setting_save("invites", json.dumps(DATA.invites))
             if invited and account:
                 await register(
                     SimpleNamespace(
@@ -121,9 +134,13 @@ async def signup(request: web.Request) -> web.Response:
                     )
                 )
                 await grant_access(int(account["user_id"]))
-                if invite.startswith("1."):
+                if as_admin:
                     await grant_admin(int(account["user_id"]), name)
-                await account_update(account["user_id"], verified=1)
+                await account_update(
+                    account["user_id"],
+                    verified=1,
+                    invited_by=int(invite.split(".")[0]),
+                )
                 return respond(
                     request,
                     "You're in",
@@ -145,7 +162,7 @@ async def signup(request: web.Request) -> web.Response:
                     "confirm your email, then log in."
                     if ok
                     else "Your account is made, but email isn't set up yet so the "
-                    "link couldn't be sent. Ask the owner."
+                    "link couldn't be sent. Please try again later."
                 )
                 + f"</div><a class='button quiet' href='{home}login'>Log in</a>",
             )
@@ -343,4 +360,134 @@ async def reset(request: web.Request) -> web.Response:
             required=True,
         )
         + "<button type='submit'>Save password</button></form></div>",
+    )
+
+
+async def invite(request: web.Request) -> web.Response:
+    """Anyone emails someone a link to make an account. Only the owner can invite
+    an email the allowed domains would turn away, or invite an admin."""
+    home = request.app[HOME]
+    owner = request[OWNER]
+    inviter = request[ACTOR]
+    back = ("profile", "Profile")
+    work = (
+        "Use their work email (" + ", ".join(f"@{d}" for d in allowed_domains()) + ")."
+        if allowed_domains() and not owner
+        else ""
+    )
+    now = time.time()
+    live = {
+        e: i
+        for e, i in DATA.invites.items()
+        if now - i["at"] < LINK_HOURS["invite"] * 3600
+    }
+    today = [
+        i for i in live.values() if i["by"] == inviter.id and now - i["at"] < 86400
+    ]
+    sent = await request.post() if request.method == "POST" else {}
+    email = str(sent.get("email", "")).strip().lower()
+    as_admin = owner and sent.get("admin") == "1"
+    problem = ""
+    if sent:
+        if not EMAIL.fullmatch(email):
+            problem = "Enter a valid email address."
+        elif work and not domain_allowed(email):
+            problem = work
+        elif await account_get(email=email):
+            problem = f"{email} already has an account."
+        elif email in live:
+            problem = f"{email} already has an invite waiting."
+        elif not owner and len(today) >= MAX_INVITES:
+            problem = f"You've sent {MAX_INVITES} invites today. Try again tomorrow."
+        else:
+            proto = request.headers.get("X-Forwarded-Proto", request.scheme)
+            stamp = f"{email} admin" if as_admin else email
+            link = f"{proto}://{request.host}{home}signup?" + urlencode(
+                {"invite": link_token("invite", inviter.id, stamp), "email": email}
+            )
+            name = DATA.names.get(inviter.id) or inviter.full_name or "Someone"
+            ok = await send_email(
+                email,
+                f"{SETTINGS.name}: {name} has invited you",
+                f"Hi,\n\n{name} has invited you to "
+                f"{SETTINGS.name}{' as an admin' if as_admin else ''}.\n\n"
+                f"Create your account: {link}\n\n"
+                "The link works for 7 days.",
+            )
+            if ok:
+                DATA.invites = live | {email: {"by": inviter.id, "at": now}}
+                await setting_save("invites", json.dumps(DATA.invites))
+            raise done(
+                request,
+                "invite",
+                f"✉️ Invite sent to {email}{' as an admin' if as_admin else ''}."
+                if ok
+                else "⚠️ The invite couldn't be sent. Please try again later.",
+            )
+    return respond(
+        request,
+        "Invite",
+        "<h1>Invite Someone</h1>"
+        + (f"<div class='card note'>{html.escape(problem)}</div>" if problem else "")
+        + "<div class='card'>"
+        + form(
+            request,
+            f"{home}invite",
+            field("Email", "email", email, "email", required=True)
+            + (
+                "<label class='check'><input type='checkbox' name='admin' value='1'"
+                + (" checked" if as_admin else "")
+                + "> Invite as admin</label>"
+                if owner
+                else ""
+            ),
+            "Send Invite",
+        )
+        + "<p class='muted'>They get a link to make their account, which works for "
+        f"7 days. {work or 'It works with any email, even outside the work domain.'}"
+        "</p></div>"
+        + "".join(
+            f"<h2>{heading} ({len(rows)})</h2><ul class='list'>"
+            + "".join(
+                (f"<li><a href='{home}{link}'>" if link else "<li><span class='gone'>")
+                + f"<span style='flex: 1'>{html.escape(label)}"
+                + (f"<span class='sub'>{sub}</span>" if sub else "")
+                + "</span>"
+                + ("</a></li>" if link else "</span></li>")
+                for label, sub, link in rows
+            )
+            + "</ul>"
+            for heading, rows in (
+                (
+                    "Waiting",
+                    [
+                        (
+                            e,
+                            f"Sent {datetime.fromtimestamp(i['at']):%d %b} · the link "
+                            "works until "
+                            f"{datetime.fromtimestamp(i['at'] + LINK_HOURS['invite'] * 3600):%d %b}",
+                            "",
+                        )
+                        for e, i in sorted(
+                            live.items(), key=lambda x: x[1]["at"], reverse=True
+                        )
+                        if i["by"] == inviter.id
+                    ],
+                ),
+                (
+                    "Accepted",
+                    [
+                        (
+                            DATA.names.get(u["user_id"]) or str(u["user_id"]),
+                            "",
+                            f"users/{u['user_id']}" if request[ADMIN] else "",
+                        )
+                        for u in await users_get()
+                        if u.get("invited_by") == inviter.id
+                    ],
+                ),
+            )
+            if rows
+        ),
+        back=back,
     )

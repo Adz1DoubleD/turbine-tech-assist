@@ -13,11 +13,11 @@ EXPORT_TABLES = (
     "codes",
     "parts",
     "users",
-    "io_boards",
     "library",
     "wtgs",
     "task_lists",
     "vessels",
+    "viewers",
 )
 
 
@@ -89,6 +89,11 @@ async def db_tables(table: str | None) -> list[dict[str, Any]] | None:
                 "SELECT name, draft, sail_time FROM vessels ORDER BY name"
             )
             return await cur.fetchall() or None
+
+        if table == "viewers":
+            await cur.execute("SELECT value FROM site_settings WHERE name = 'viewers'")
+            saved = await cur.fetchone()
+            return json.loads(saved["value"]) if saved else None
 
         if table == "library":
             await cur.execute(

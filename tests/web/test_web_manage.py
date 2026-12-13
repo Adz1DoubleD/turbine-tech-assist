@@ -101,7 +101,7 @@ async def test_adding_a_code_asks_first_then_saves_it_and_opens_it(client, site,
     r = await post(client, "codes/new", {**typed, "confirm": "1"})
 
     text = await r.text()
-    assert r.url.path == "/turbine-tech-assist/codes/77"
+    assert r.url.path == "/turbine-tech-assist/codes/E200"
     assert "</svg>Code E200 added." in text
     assert "Reset" in text
     assert site.codes["E200"]["added_by"] == OWNER
@@ -142,7 +142,7 @@ async def test_the_owner_removes_a_code_straight_away(client, site, db):
 async def test_an_admin_asks_the_owner_to_remove_a_code(client, site, db):
     r = await post(client, "codes/5/remove", {}, ADMIN)
 
-    assert "Sent to the owner" in await r.text()
+    assert "Sent for approval" in await r.text()
     assert "E100" in site.codes
     assert db.requests == [("code", "E100", "E100", ADMIN)]
     assert db.sent.await_args.args[0].startswith("Delete request: E100\n")
@@ -286,7 +286,7 @@ async def test_the_owner_deletes_a_task_after_being_asked(client, db):
 async def test_an_admin_asks_the_owner_to_delete_a_task(client, db):
     r = await post(client, "task-lists/7/remove", {}, ADMIN)
 
-    assert "Sent to the owner" in await r.text()
+    assert "Sent for approval" in await r.text()
     assert 7 in DATA.task_lists
     assert db.requests == [("task_list", "7", "7 Pump Seals", ADMIN)]
 
@@ -341,7 +341,7 @@ async def test_a_code_that_exists_is_found_before_anything_else_is_typed(client,
 
     text = await r.text()
     assert "Fault code <b>E100</b> already exists." in text
-    assert "href='/turbine-tech-assist/codes/5'>Open E100</a>" in text
+    assert "href='/turbine-tech-assist/codes/E100'>Open E100</a>" in text
     assert "href='/turbine-tech-assist/codes/5/edit'>Edit E100</a>" in text
     assert "name='advice'" not in text
 

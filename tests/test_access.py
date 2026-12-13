@@ -38,7 +38,6 @@ def startup_cursor(make_cursor, rows=None):
 async def test_startup_finds_the_owner_before_counting_notifications(
     monkeypatch, make_cursor, patch_session
 ):
-    monkeypatch.setattr(DATA, "io_boards", {})
     monkeypatch.setattr(SETTINGS, "owner_id", None)
     monkeypatch.setattr(SETTINGS, "owner_email", " Boss@Example.com ")
     cur = startup_cursor(
@@ -70,7 +69,6 @@ async def test_startup_finds_the_owner_before_counting_notifications(
 
 @pytest.mark.asyncio
 async def test_startup_loads_approved_users(monkeypatch, make_cursor, patch_session):
-    monkeypatch.setattr(DATA, "io_boards", {})
     cur = startup_cursor(
         make_cursor,
         {
@@ -90,7 +88,6 @@ async def test_startup_loads_approved_users(monkeypatch, make_cursor, patch_sess
 
 @pytest.mark.asyncio
 async def test_startup_loads_saved_requests(monkeypatch, make_cursor, patch_session):
-    monkeypatch.setattr(DATA, "io_boards", {})
     cur = startup_cursor(
         make_cursor,
         {

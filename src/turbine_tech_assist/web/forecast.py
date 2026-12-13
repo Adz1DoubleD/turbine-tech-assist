@@ -36,7 +36,7 @@ async def forecast(request: web.Request) -> web.Response:
     )
     if sea is not None:
         cefas = (
-            "<a class='button quiet' href='"
+            "<a class='button quiet small' href='"
             + html.escape(weather.cefas_page_url() or "")
             + "' rel='noopener noreferrer'>View on Cefas</a>"
             if SETTINGS.cefas_buoy
@@ -89,9 +89,7 @@ async def forecast(request: web.Request) -> web.Response:
         ) + "</div>"
     if wind is not None:
         body += (
-            "<h2>Wind"
-            + (f" · {html.escape(wind.location)}" if wind.location else "")
-            + "</h2><div class='card weather'>"
+            "<h2>Wind</h2><div class='card weather'>"
             + (
                 "WindQuest isn't answering right now."
                 if not wind.available

@@ -78,7 +78,7 @@ async def test_sign_up_confirm_and_log_in(client, accounts):
     assert "We've sent a link to <b>sam@example.com</b>" in await r.text()
     (account,) = accounts.store.values()
     assert account["name"] == "Sam Smith"
-    assert account["user_id"] > 10**15
+    assert account["user_id"] == 1
     assert not account["verified"]
     assert accounts.mail[-1][0] == "sam@example.com"
     assert "Confirm your email" in accounts.mail[-1][1]
@@ -224,7 +224,8 @@ async def test_an_existing_user_linked_by_email_keeps_their_access(client, accou
     assert "No access" not in home
     assert "What are you working on?" in home
     settings = await (await client.get(f"{HOME}profile")).text()
-    assert "<b>Email login:</b> sam@example.com" in settings
+    assert "<span style='flex: 1'>Sam<span class='sub'>" in settings
+    assert "Email login" not in settings
 
 
 @pytest.fixture
@@ -303,23 +304,11 @@ async def test_the_owner_invites_someone_who_signs_up_with_any_email(
 ):
     from web_setup import form_token, signed_in
 
-    import turbine_tech_assist.web.people as people
     from turbine_tech_assist.settings import SETTINGS
 
-    invites = []
-
-    async def send_email(to, subject, text):
-        invites.append((to, subject, text))
-        return True
-
-    async def account_get(email=None, user_id=None):
-        return next((a for a in accounts.store.values() if a["email"] == email), None)
-
-    monkeypatch.setattr(people, "send_email", send_email)
-    monkeypatch.setattr(people, "account_get", account_get)
     monkeypatch.setattr(SETTINGS, "allowed_email_domains", "rwe.com")
+    monkeypatch.setitem(DATA.names, 9999, "Adam Owner")
     owner = await signed_in(client, 9999)
-    admin_page = await client.get(f"{HOME}invite", headers=await signed_in(client))
     bad = await client.post(
         f"{HOME}invite",
         data={"csrf": await form_token(client, owner), "email": "nope"},
@@ -331,13 +320,13 @@ async def test_the_owner_invites_someone_who_signs_up_with_any_email(
         headers=owner,
     )
 
-    assert admin_page.status == 403
     assert "Enter a valid email address." in await bad.text()
     assert "Invite sent to pat@contractor.com." in await sent.text()
-    ((to, subject, text),) = invites
-    assert to == "pat@contractor.com" and "invited" in subject
-    assert "You've been invited to" in text and "has invited you" not in text
+    ((to, subject, text),) = accounts.mail
+    assert to == "pat@contractor.com" and "Adam Owner has invited you" in subject
+    assert "Adam Owner has invited you to" in text
     link = re.search(r"http://\S+", text).group(0)
+    accounts.mail.clear()
     client.session.cookie_jar.clear()
 
     form = await (await client.get(link[link.index(HOME) :])).text()
@@ -359,14 +348,88 @@ async def test_the_owner_invites_someone_who_signs_up_with_any_email(
         a for a in accounts.store.values() if a["email"] == "pat@contractor.com"
     ]
     assert account["verified"] == 1 and account["name"] == "Pat Jones"
+    assert account["invited_by"] == 9999
     assert account["user_id"] in DATA.approved
     assert accounts.mail == []
 
 
-async def test_a_changed_invite_link_does_not_work(client, accounts):
-    from turbine_tech_assist.actions.accounts import link_token
+async def test_anyone_can_invite_but_only_to_the_work_domain(
+    client, accounts, monkeypatch
+):
+    from web_setup import APPROVED, form_token, signed_in
 
-    token = link_token("invite", 0, "pat@contractor.com")
+    from turbine_tech_assist.settings import SETTINGS
+
+    monkeypatch.setattr(SETTINGS, "allowed_email_domains", "rwe.com")
+    monkeypatch.setitem(DATA.names, APPROVED, "Sam Smith")
+    user = await signed_in(client)
+    page = await (await client.get(f"{HOME}invite", headers=user)).text()
+    outside = await client.post(
+        f"{HOME}invite",
+        data={"csrf": await form_token(client, user), "email": "pat@contractor.com"},
+        headers=user,
+    )
+    as_admin = await client.post(
+        f"{HOME}invite",
+        data={
+            "csrf": await form_token(client, user),
+            "email": "pat@rwe.com",
+            "admin": "1",
+        },
+        headers=user,
+    )
+
+    assert "Invite as admin" not in page and "Use their work email (@rwe.com)" in page
+    assert "Use their work email (@rwe.com)." in await outside.text()
+    assert "Invite sent to pat@rwe.com." in await as_admin.text()
+    ((to, subject, text),) = accounts.mail
+    assert to == "pat@rwe.com" and "Sam Smith has invited you to" in text
+    assert "as an admin" not in text
+    token = re.search(r"invite=([^&\s]+)", text).group(1)
+    assert link_ok("invite", token, "pat@rwe.com")
+    assert not link_ok("invite", token, "pat@rwe.com admin")
+    assert token.startswith(f"{APPROVED}.")
+
+
+async def test_a_waiting_address_cant_be_invited_again_and_invites_are_limited(
+    client, accounts, monkeypatch
+):
+    from web_setup import form_token, signed_in
+
+    import turbine_tech_assist.web.login as web_login
+
+    monkeypatch.setattr(web_login, "MAX_INVITES", 2)
+    user, owner = await signed_in(client), await signed_in(client, 9999)
+
+    async def invite(headers, email):
+        return await (
+            await client.post(
+                f"{HOME}invite",
+                data={"csrf": await form_token(client, headers), "email": email},
+                headers=headers,
+            )
+        ).text()
+
+    first = await invite(user, "a@example.com")
+    again = await invite(owner, "a@example.com")
+    second = await invite(user, "b@example.com")
+    third = await invite(user, "c@example.com")
+    by_owner = await invite(owner, "c@example.com")
+
+    assert "Invite sent to a@example.com." in first
+    assert "a@example.com already has an invite waiting." in again
+    assert "Invite sent to b@example.com." in second
+    assert "sent 2 invites today. Try again tomorrow." in third
+    assert "Invite sent to c@example.com." in by_owner
+    assert [m[0] for m in accounts.mail] == [
+        "a@example.com",
+        "b@example.com",
+        "c@example.com",
+    ]
+
+
+async def test_a_changed_invite_link_does_not_work(client, accounts):
+    token = link_token("invite", 9999, "pat@contractor.com")
 
     r = await client.get(
         f"{HOME}signup", params={"invite": token, "email": "someone@else.com"}
@@ -377,7 +440,6 @@ async def test_a_changed_invite_link_does_not_work(client, accounts):
 
 async def test_an_admin_invite_makes_them_an_admin(client, accounts, monkeypatch):
     import turbine_tech_assist.web.login as web_login
-    from turbine_tech_assist.actions.accounts import link_token
 
     grant_admin = AsyncMock()
     monkeypatch.setattr(web_login, "grant_admin", grant_admin)
@@ -390,17 +452,19 @@ async def test_an_admin_invite_makes_them_an_admin(client, accounts, monkeypatch
 
     await client.post(
         f"{HOME}signup",
-        data={"invite": link_token("invite", 0, sent["email"]), **sent},
+        data={"invite": link_token("invite", 9999, sent["email"]), **sent},
     )
     grant_admin.assert_not_awaited()
     accounts.store.clear()
     r = await client.post(
         f"{HOME}signup",
-        data={"invite": link_token("invite", 1, sent["email"]), **sent},
+        data={"invite": link_token("invite", 9999, f"{sent['email']} admin"), **sent},
     )
 
     assert "You're in" in await r.text()
     assert grant_admin.await_args.args[1] == "Pat Jones"
+    (account,) = accounts.store.values()
+    assert account["invited_by"] == 9999
 
 
 async def test_the_invite_page_has_an_admin_tick_box_left_unticked(client, accounts):
@@ -411,3 +475,83 @@ async def test_the_invite_page_has_an_admin_tick_box_left_unticked(client, accou
     ).text()
 
     assert "<input type='checkbox' name='admin' value='1'> Invite as admin" in text
+
+
+async def test_a_login_for_an_account_that_is_gone_goes_back_to_log_in(client):
+    from web_setup import signed_in
+
+    headers = await signed_in(client, 777)
+    DATA.names.pop(777)
+
+    text = await (await client.get(HOME, headers=headers)).text()
+
+    assert f"<form method='post' action='{HOME}login'>" in text
+    assert "No access" not in text
+
+
+async def test_the_invite_page_lists_waiting_and_accepted_invites(
+    client, accounts, monkeypatch
+):
+    import time
+
+    from web_setup import APPROVED, form_token, signed_in
+
+    import turbine_tech_assist.web.login as web_login
+
+    monkeypatch.setitem(DATA.names, 77, "Pat Jones")
+    monkeypatch.setattr(
+        web_login,
+        "users_get",
+        AsyncMock(return_value=[{"user_id": 77, "invited_by": APPROVED}]),
+    )
+    DATA.invites = {
+        "old@example.com": {"by": APPROVED, "at": time.time() - 8 * 86400},
+        "theirs@example.com": {"by": 9999, "at": time.time()},
+    }
+    user = await signed_in(client)
+    await client.post(
+        f"{HOME}invite",
+        data={"csrf": await form_token(client, user), "email": "jo@example.com"},
+        headers=user,
+    )
+    page = await (await client.get(f"{HOME}invite", headers=user)).text()
+
+    assert "<h2>Waiting (1)</h2>" in page and "jo@example.com" in page
+    assert "the link works until" in page
+    assert "old@example.com" not in page and "theirs@example.com" not in page
+    assert "<h2>Accepted (1)</h2>" in page and "Pat Jones" in page
+    assert set(DATA.invites) == {"theirs@example.com", "jo@example.com"}
+    web_login.setting_save.assert_awaited()
+
+    token = link_token("invite", APPROVED, "jo@example.com")
+    await client.post(
+        f"{HOME}signup",
+        data={
+            "invite": token,
+            "name": "Jo Bloggs",
+            "email": "jo@example.com",
+            "password": "correct horse 1",
+            "password2": "correct horse 1",
+        },
+    )
+
+    assert "jo@example.com" not in DATA.invites
+
+    DATA.invites["sam.new@example.com"] = {"by": APPROVED, "at": time.time()}
+    accounts.store[APPROVED] = {
+        "user_id": APPROVED,
+        "email": "sam@example.com",
+        "name": "Sam Smith",
+        "password_hash": "x",
+        "verified": 1,
+        "failed_logins": 0,
+    }
+    user = await signed_in(client)
+    profile = await (await client.get(f"{HOME}profile", headers=user)).text()
+    await sign_up(client, email="sam.new@example.com")
+
+    assert (
+        "Invite someone<span class='sub'>Send someone a link to join</span></span>"
+        "<span class='muted'>1</span>"
+    ) in profile
+    assert "sam.new@example.com" not in DATA.invites

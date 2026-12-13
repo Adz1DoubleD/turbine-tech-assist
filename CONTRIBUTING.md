@@ -1,10 +1,10 @@
 # Contributing
 
-Thanks for helping. To get a copy running, follow [Run it yourself](README.md#run-it-yourself) in the README.
+Thanks for helping. To get a copy running, follow [Run it yourself](README.md#run-it-yourself) in the README. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Making a change
 
-1. Create a branch from `main`.
+1. [Fork the repository](https://github.com/Adz1DoubleD/turbine-tech-assist/fork) and create a branch from `main` in your fork (with write access, branch here instead).
 2. Make your change, with tests for anything that changes behaviour.
 3. Run the checks before pushing:
    ```bash
@@ -17,7 +17,9 @@ Thanks for helping. To get a copy running, follow [Run it yourself](README.md#ru
    - `feat: ...` for something new (1.0.0 → 1.1.0)
    - `feat!: ...` or `fix!: ...` for a change hosts must act on (1.0.0 → 2.0.0)
    - `docs:`, `test:`, `ci:`, `chore:` or `refactor:` for anything that doesn't need a release
-5. Open a pull request saying what changed and why. CI runs the same checks and must pass before merging.
+5. Open a pull request to this repository saying what changed and why. CI runs the same checks and must pass before merging.
+
+This repository is where changes come together and releases are made. Sites that run their own copy install the released package, or run a fork and pull in new releases from here.
 
 Tests mock the database and email, so they need no `.env`, network or MySQL.
 
@@ -56,7 +58,7 @@ If a test needs example data, add made-up entries to `tests/example_content.py`.
 
 ## Actions and pages
 
-Anything that changes data has its rules in `src/turbine_tech_assist/actions/`: checking what was typed, saving it, keeping the loaded data (`DATA` in `store.py`) and edit history up to date, sending the alert emails, and asking the owner before a delete. The pages in `web/` call those functions and only deal with how things look. Add a new rule there first, test it, then call it from a page.
+Anything that changes data has its rules in `src/turbine_tech_assist/actions/`: checking what was typed, saving it, keeping the loaded data (`DATA` in `store.py`) and edit history up to date, adding the notifications, and asking the owner before a delete. The pages in `web/` call those functions and only deal with how things look. Add a new rule there first, test it, then call it from a page.
 
 Everything loaded from the database at start lives in `DATA` in `src/turbine_tech_assist/store.py`, one typed field per kind of thing. Read it from there, save changes to the database first, then update `DATA` to match. Settings stay in `settings.py`.
 
@@ -86,6 +88,6 @@ Releases are prepared by [release-please](https://github.com/googleapis/release-
 2. When it's time to release, the maintainer merges that pull request once CI passes. release-please opens it as the repo's release GitHub App (`RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` secrets), so CI runs on it like any other pull request.
 3. The merge tags `vX.Y.Z` and creates the GitHub release. The tag then runs the tests, builds, and waits for the maintainer to approve the `pypi` deployment before uploading to [PyPI](https://pypi.org/project/turbine-tech-assist/).
 
-If a release changes something users will notice, add its version and a few short, plain-language lines to `NEWS` in `src/turbine_tech_assist/news.py` in the same pull request (no code terms). Once that release is running, everyone sees the newest entry once on the home page, and people who turned on new-feature emails get it by email once.
+If a release changes something users will notice, add its version and a few short, plain-language lines to `NEWS` in `src/turbine_tech_assist/news.py` in the same pull request (no code terms). Once that release is running, everyone except the owner gets the newest entry once, as a What's new notification on their Profile.
 
 A version number can only be published once. Pushing a `vX.Y.Z` tag by hand also publishes, as long as it matches `version`. Hosts pin a version, so nothing reaches a live site until a host moves to the new release.

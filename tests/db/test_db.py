@@ -140,6 +140,7 @@ async def test_users_get_maps_and_casts(make_cursor, patch_session):
                     "name": "bob",
                     "is_admin": "1",
                     "last_login": "T",
+                    "invited_by": 456,
                 },
                 {"user_id": 456, "name": None, "is_admin": 0, "last_login": None},
             ]
@@ -153,6 +154,7 @@ async def test_users_get_maps_and_casts(make_cursor, patch_session):
             "is_admin": 1,
             "last_login": "T",
             "is_approved": 0,
+            "invited_by": 456,
         },
         {
             "user_id": 456,
@@ -160,6 +162,7 @@ async def test_users_get_maps_and_casts(make_cursor, patch_session):
             "is_admin": 0,
             "last_login": None,
             "is_approved": 0,
+            "invited_by": None,
         },
     ]
 
@@ -352,7 +355,6 @@ async def test_new_database_starts_empty_without_an_error(
         "delete_requests",
         "library",
         "attachments",
-        "io_boards",
         "wtgs",
         "task_lists",
         "vessels",
@@ -364,8 +366,7 @@ async def test_new_database_starts_empty_without_an_error(
     assert all(s.startswith("CREATE TABLE IF NOT EXISTS") for s in sql if "TABLE" in s)
     assert not any(s.startswith(("SHOW", "ALTER", "RENAME", "DROP")) for s in sql)
     assert DATA.content == [] and DATA.attachments == [] and DATA.content_loaded
-    assert DATA.turbines == {} and DATA.io_boards == {}
-    assert DATA.io_pins == {}
+    assert DATA.turbines == {}
     reported.assert_not_called()
 
 
