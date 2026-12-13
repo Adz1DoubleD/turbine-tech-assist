@@ -19,6 +19,7 @@ from ..actions.parts import (
     remove_part,
 )
 from ..actions.task_lists import add_task_list, check_task_list, remove_task_list
+from ..helpers import page_path
 from ..settings import SETTINGS
 from ..store import DATA
 from .core import ACTOR, ADMIN, HOME, OWNER, done, field, form, respond
@@ -133,7 +134,7 @@ async def code_new(request: web.Request) -> web.Response:
             "Add Fault Code",
             "<h1>Add Fault Code</h1>"
             f"<div class='card note'>Fault code <b>{name}</b> already exists.</div>"
-            f"<a class='button' href='{home}codes/{existing['id']}'>Open {name}</a>"
+            f"<a class='button' href='{home}{page_path('codes', existing)}'>Open {name}</a>"
             f"<a class='button quiet' href='{home}codes/{existing['id']}/edit'>"
             f"Edit {name}</a>"
             f"<a class='button quiet' href='{home}codes/new'>Add a different code</a>",
@@ -151,7 +152,7 @@ async def code_new(request: web.Request) -> web.Response:
             )
         entry, status = await add_code(request[ACTOR], code, advice, parts)
         if entry:
-            raise done(request, f"codes/{entry['id']}", status)
+            raise done(request, page_path("codes", entry), status)
         problem = f"<div class='card note'>{html.escape(status)}</div>"
     return respond(
         request,
@@ -185,7 +186,9 @@ async def code_edit(request: web.Request) -> web.Response:
             str(sent.get("advice", "")),
             str(sent.get("parts", "")),
         )
-        raise done(request, f"codes/{code['id']}", status)
+        raise done(
+            request, page_path("codes", DATA.codes.get(code["code"], code)), status
+        )
     return respond(
         request,
         f"Edit {code['code']}",
@@ -198,8 +201,9 @@ async def code_edit(request: web.Request) -> web.Response:
             + field("Parts", "parts", code.get("parts") or "", "textarea"),
             "Save",
         )
-        + f"<a class='button quiet' href='{home}codes/{code['id']}'>Cancel</a></div>",
-        back=(f"codes/{code['id']}", f"Fault code {code['code']}"),
+        + f"<a class='button quiet' href='{home}{page_path('codes', code)}'>Cancel</a>"
+        "</div>",
+        back=(page_path("codes", code), f"Fault code {code['code']}"),
     )
 
 
@@ -213,7 +217,7 @@ async def code_remove(request: web.Request) -> web.Response:
     return remove_page(
         request,
         f"fault code {code['code']}",
-        f"codes/{code['id']}",
+        page_path("codes", code),
         f"codes/{code['id']}/remove",
     )
 
@@ -353,7 +357,7 @@ async def part_edit(request: web.Request) -> web.Response:
         + "<div class='actions'>"
         f"<a class='button quiet' href='{home}parts?q={quote(part['part_no'])}'>"
         "Back to the part</a>"
-        f"<a class='button quiet danger' href='{home}parts/{part['id']}/remove'>"
+        f"<a class='button danger' href='{home}parts/{part['id']}/remove'>"
         "Remove</a></div></div>",
         back=("parts", "Spare Parts"),
     )
@@ -397,7 +401,7 @@ async def add_entry(request: web.Request) -> web.Response:
                     f"{SETTINGS.part_no_label} and {SETTINGS.stock_no_label}",
                 ),
                 ("task-lists/new", "list", "Task List", "Number and name"),
-                ("library/new?parent=0", "page", "Library", "A page or folder"),
+                ("library/new", "page", "Library", "A page or folder"),
             )
         )
         + "</div>",

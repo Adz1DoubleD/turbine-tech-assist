@@ -38,7 +38,9 @@ TABLES = (
         notes_seen INT NULL,
         changes_seen INT NULL,
         notes_hidden TEXT NULL,
-        request VARCHAR(10) NULL
+        request VARCHAR(10) NULL,
+        invited_by BIGINT NULL,
+        new_name VARCHAR(100) NULL
     ) DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS parts (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -86,17 +88,6 @@ TABLES = (
         added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
         KEY node_order (node_id, sort_order),
         FOREIGN KEY (node_id) REFERENCES library (id) ON DELETE CASCADE
-    ) DEFAULT CHARSET=utf8mb4""",
-    """CREATE TABLE IF NOT EXISTS io_boards (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        board VARCHAR(32) NOT NULL,
-        board_name VARCHAR(100) NOT NULL,
-        can_node VARCHAR(100) NULL,
-        section VARCHAR(100) NULL,
-        pin VARCHAR(100) NULL,
-        description TEXT NULL,
-        position INT NOT NULL DEFAULT 0,
-        KEY board_position (board, position)
     ) DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS wtgs (
         wtg VARCHAR(32) PRIMARY KEY,
@@ -165,7 +156,7 @@ async def init_turbine_tech_assist_db() -> None:
     admins = {}
     names = {}
     parts = []
-    requests: dict[str, dict[Any, Any]] = {"access": {}, "admin": {}}
+    requests: dict[str, dict[Any, Any]] = {"access": {}, "admin": {}, "name": {}}
     delete_requests = {}
 
     DATA.clear()
@@ -230,6 +221,12 @@ async def init_turbine_tech_assist_db() -> None:
                     requests[r["request"]][uid] = r["name"] or str(uid)
 
             await cur.execute(
+                "SELECT user_id, new_name FROM users WHERE new_name IS NOT NULL"
+            )
+            for r in await cur.fetchall():
+                requests["name"][int(r["user_id"])] = r["new_name"]
+
+            await cur.execute(
                 "SELECT id, kind, target, label, user_id "
                 "FROM delete_requests ORDER BY id"
             )
@@ -265,32 +262,6 @@ async def init_turbine_tech_assist_db() -> None:
                 DATA.content_loaded = True
         except Exception as e:
             print(f"❌ [DB] Turbine Tech Assist content failed to load: {e}")
-            sentry_sdk.capture_exception(e)
-
-        try:
-            async with db_session() as cur:
-                await cur.execute(
-                    "SELECT board, board_name, can_node, section, pin, description "
-                    "FROM io_boards ORDER BY board, position, id"
-                )
-                boards: dict[Any, Any] = {}
-                pins: dict[Any, Any] = {}
-                for r in await cur.fetchall():
-                    boards.setdefault(
-                        r["board"],
-                        {"name": r["board_name"], "can": r["can_node"] or ""},
-                    )
-                    pins.setdefault(r["board"], []).append(
-                        {
-                            "section": r["section"],
-                            "pin": r["pin"],
-                            "description": r["description"],
-                        }
-                    )
-                DATA.io_boards = boards
-                DATA.io_pins = pins
-        except Exception as e:
-            print(f"❌ [DB] Turbine Tech Assist IO boards failed to load: {e}")
             sentry_sdk.capture_exception(e)
 
         try:
@@ -336,6 +307,8 @@ async def init_turbine_tech_assist_db() -> None:
                     saved.get("keel_clearance", DATA.keel_clearance)
                 )
                 DATA.news_sent = saved.get("news_sent", "")
+                DATA.invites = json.loads(saved.get("invites", "{}"))
+                DATA.viewers = json.loads(saved.get("viewers", "[]"))
                 DATA.msl_above_cd = (
                     float(saved["msl_above_cd"]) if "msl_above_cd" in saved else None
                 )
@@ -362,7 +335,7 @@ async def init_turbine_tech_assist_db() -> None:
             f"✅ Turbine Tech Assist database ready: {len(codes)} codes, "
             f"{len(parts)} parts, "
             f"{len(DATA.content)} content items, "
-            f"{len(DATA.io_boards)} IO boards, {len(DATA.turbines)} turbines, "
+            f"{len(DATA.turbines)} turbines, "
             f"{len(DATA.task_lists)} task lists, "
             f"{len(admins)} admins, {len(approved)} users"
         )

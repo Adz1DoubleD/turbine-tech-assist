@@ -118,6 +118,17 @@ async def deletes_count() -> dict[int, int]:
         return {int(r["by_id"]): int(r["n"]) for r in await cur.fetchall()}
 
 
+async def deletes_get(user_id: int) -> list[dict[str, Any]]:
+    """What one person has deleted, from the notifications it left behind."""
+    async with db_session() as cur:
+        await cur.execute(
+            "SELECT text, sent_at FROM notifications "
+            "WHERE kind = 'deleted' AND by_id = %s ORDER BY id",
+            (user_id,),
+        )
+        return list(await cur.fetchall())
+
+
 async def notes_hide(user_id: int, note_id: int) -> None:
     """Clear one of a person's notifications on its own."""
     async with db_session() as cur:

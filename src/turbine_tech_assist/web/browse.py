@@ -1,4 +1,4 @@
-"""The read-only pages: searches, content, files and IO boards."""
+"""The read-only pages: searches, content and files."""
 
 import html
 import mimetypes
@@ -10,11 +10,17 @@ from aiohttp import web
 
 from .. import weather
 from ..db import get_neighbours, stat_add
-from ..helpers import find_codes, find_parts, find_task_lists
+from ..helpers import (
+    find_codes,
+    find_parts,
+    find_task_lists,
+    library_order,
+    page_path,
+)
 from ..settings import SETTINGS
 from ..storage import r2
 from ..store import DATA
-from .core import ADMIN, HOME, respond
+from .core import ADMIN, HOME, let_us_know, respond
 from .pages import PATHS, SVG, markdown
 
 
@@ -45,10 +51,12 @@ async def home(request: web.Request) -> web.Response:
     task_lists = DATA.task_lists
     nodes = DATA.content
     top = sorted(
-        (n for n in nodes if not n["parent_id"]), key=lambda n: n["title"].lower()
+        (n for n in nodes if not n["parent_id"]),
+        key=lambda n: library_order(n["title"]),
     )
     top_links = "".join(
-        f"<li><a href='{home}library/{n['id']}'>{html.escape(n['title'])}</a></li>"
+        f"<li><a href='{home}{page_path('library', n)}'>"
+        f"{html.escape(n['title'])}</a></li>"
         for n in top
     )
     return respond(
@@ -57,8 +65,8 @@ async def home(request: web.Request) -> web.Response:
         "<h1>What are you working on?</h1>"
         f"<form class='search' action='{home}search' role='search'>"
         + SVG.format(size=20, width=2, extra="", d=PATHS["search"])
-        + "<input type='search' name='q' aria-label='Search codes, parts, Task "
-        "Lists and the Library' placeholder='Codes, parts, Task Lists, Library…' "
+        + "<input type='search' name='q' aria-label='Search codes, parts, task "
+        "lists and the library' placeholder='Codes, parts, task lists, library…' "
         "required>"
         "<button type='submit'>Search</button></form>"
         "<div class='tiles'>"
@@ -88,13 +96,6 @@ async def home(request: web.Request) -> web.Response:
                     f"{len(task_lists)} lists",
                     bool(task_lists),
                 ),
-                (
-                    "io",
-                    "board",
-                    "IO Boards",
-                    f"{len(DATA.io_boards)} boards",
-                    bool(DATA.io_boards),
-                ),
                 ("wtg", "wtg", "Turbine Map", f"{turbines} WTGs", bool(wtgs)),
                 (
                     "weather",
@@ -111,13 +112,13 @@ async def home(request: web.Request) -> web.Response:
             "<h2 id='library'>Library</h2>"
             + (f"<ul class='list'>{top_links}</ul>" if top_links else "")
             + (
-                f"<a class='button quiet' href='{home}library/new?parent=0'>"
-                "Add to Library</a>"
+                f"<div class='actions'><a class='button' href='{home}library/new"
+                "?parent=0'>Add here</a></div>"
                 if request[ADMIN]
-                else ""
+                else let_us_know(
+                    request, "Something missing?", "Missing from the library"
+                )
             )
-            if top_links or request[ADMIN]
-            else ""
         ),
     )
 
@@ -151,7 +152,7 @@ async def task_lists(request: web.Request) -> web.Response:
         )
         + (
             "<div class='actions'>"
-            f"<a class='button quiet' href='{home}task-lists/new'>Add Task List</a>"
+            f"<a class='button' href='{home}task-lists/new'>Add Task List</a>"
             + (
                 "<button type='button' class='quiet' onclick=\"this.textContent="
                 "document.getElementById('task-lists').classList.toggle('editing')"
@@ -161,58 +162,11 @@ async def task_lists(request: web.Request) -> web.Response:
             )
             + "</div>"
             if request[ADMIN]
-            else ""
+            else let_us_know(
+                request, "Something missing?", "Missing from task lists", "task-lists"
+            )
         ),
         back=("", "Home"),
-    )
-
-
-async def io_boards(request: web.Request) -> web.Response:
-    home = request.app[HOME]
-    boards = DATA.io_boards
-    items = "".join(
-        f"<li><a href='{home}io/{quote(b)}'>{html.escape(boards[b]['name'])}</a></li>"
-        for b in sorted(boards)
-    )
-    return respond(
-        request,
-        "IO Boards",
-        f"<h1>IO Boards</h1><ul class='list'>{items}</ul>",
-        back=("", "Home"),
-    )
-
-
-async def io_board(request: web.Request) -> web.Response:
-    name = request.match_info["board"]
-    entries = DATA.io_pins.get(name)
-    if entries is None:
-        raise web.HTTPNotFound()
-    board = (DATA.io_boards).get(name, {"name": name.upper(), "can": ""})
-    sections: dict[str, list[dict]] = {}
-    for entry in entries:
-        sections.setdefault(entry.get("section") or "General", []).append(entry)
-    headed = any(entry.get("section") for entry in entries)
-    tables = ""
-    for section, rows in sorted(sections.items()):
-        if headed:
-            tables += f"<h2>{html.escape(section)}</h2>"
-        tables += "<div class='card'><table><tr><th>Pin</th><th>Description</th></tr>"
-        for entry in rows:
-            description = str(entry.get("description") or "").strip()
-            if description.lower() == "nan":
-                description = ""
-            tables += (
-                f"<tr><td><code>{html.escape(str(entry.get('pin') or 'N/A'))}</code>"
-                f"</td><td>{html.escape(description)}</td></tr>"
-            )
-        tables += "</table></div>"
-    return respond(
-        request,
-        board["name"],
-        f"<h1>{html.escape(board['name'])}</h1>"
-        + (f"<p class='muted'>{html.escape(board['can'])}</p>" if board["can"] else "")
-        + tables,
-        back=("io", "IO Boards"),
     )
 
 
@@ -226,12 +180,14 @@ async def codes(request: web.Request) -> web.Response:
             "Fault Codes",
             f"<h1>Fault Codes</h1><form class='search' action='{home}codes'>"
             f"<input type='search' name='q' aria-label='Fault code' placeholder="
-            f"'Search {len(codes):,} Fault Codes' required autofocus>"
+            f"'Search {len(codes):,} fault codes' required autofocus>"
             "<button type='submit'>Search</button></form>"
             + (
-                f"<a class='button quiet' href='{home}codes/new'>Add Fault Code</a>"
+                f"<a class='button' href='{home}codes/new'>Add Fault Code</a>"
                 if request[ADMIN]
-                else ""
+                else let_us_know(
+                    request, "Something missing?", "Missing from fault codes", "codes"
+                )
             ),
             back=("", "Home"),
         )
@@ -239,9 +195,10 @@ async def codes(request: web.Request) -> web.Response:
     results = [match] if match else find_codes(text, codes, limit=10)
     await stat_add("search", " ".join(text.lower().split()), len(results))
     if match:
-        raise web.HTTPFound(f"{home}codes/{match['id']}")
+        raise web.HTTPFound(home + page_path("codes", match))
     found = "".join(
-        f"<li><a href='{home}codes/{c['id']}'>{html.escape(str(c['code']))}</a></li>"
+        f"<li><a href='{home}{page_path('codes', c)}'>"
+        f"{html.escape(str(c['code']))}</a></li>"
         for c in results
     )
     return respond(
@@ -258,10 +215,17 @@ async def codes(request: web.Request) -> web.Response:
             f"<code>{html.escape(text)}</code>.</div>"
         )
         + (
-            f"<a class='button quiet' href='{home}codes/new?code={quote(text)}'>"
+            f"<a class='button' href='{home}codes/new?code={quote(text)}'>"
             f"Add {html.escape(text)} as a new code</a>"
             if request[ADMIN] and text not in codes
             else ""
+            if request[ADMIN]
+            else let_us_know(
+                request,
+                "Can't find it?",
+                f"Can't find fault code: {text}",
+                f"codes?q={text}",
+            )
         ),
         back=("codes", "Fault Codes"),
     )
@@ -269,44 +233,52 @@ async def codes(request: web.Request) -> web.Response:
 
 async def code(request: web.Request) -> web.Response:
     home = request.app[HOME]
-    match = next(
-        (
-            c
-            for c in DATA.codes.values()
-            if str(c.get("id")) == request.match_info["id"]
-        ),
-        None,
-    )
-    if not match:
+    wanted = request.match_info["id"]
+    match = DATA.codes.get(wanted)
+    if match is None:
         raise web.HTTPNotFound()
     await stat_add("code", str(match["id"]))
     before, after = await get_neighbours(int(match["id"]), "codes", order_by="code")
+    by_id = {c["id"]: c for c in DATA.codes.values()}
+    before = before if before in by_id else None
+    after = after if after in by_id else None
     return respond(
         request,
         f"Fault code {match['code']}",
         f"<h1>Fault code <code>{html.escape(str(match['code']))}</code></h1>"
-        f"<h2>Advice</h2><div class='card text'>{html.escape(match['advice'] or '')}"
-        f"</div><h2>Parts</h2><div class='card text'>"
-        f"{html.escape(match['parts'] or '')}</div>"
+        + (
+            "<div class='card'>"
+            + "".join(
+                f"<div class='text'>{label}{html.escape(text.strip())}</div>"
+                for label, text in (
+                    ("<b>Advice</b>\n", match["advice"] or ""),
+                    ("<b>Parts</b>\n", match["parts"] or ""),
+                )
+                if text.strip()
+            )
+            + "</div>"
+            if (match["advice"] or "").strip() or (match["parts"] or "").strip()
+            else ""
+        )
         + history(match)
         + (
             "<div class='actions'>"
-            f"<a class='button' href='{home}codes/{match['id']}/edit'>Edit</a>"
-            f"<a class='button quiet danger' href='{home}codes/{match['id']}/remove'>"
+            f"<a class='button quiet' href='{home}codes/{match['id']}/edit'>Edit</a>"
+            f"<a class='button danger' href='{home}codes/{match['id']}/remove'>"
             "Remove</a></div>"
             if request[ADMIN]
             else ""
         )
         + "<div class='actions'>"
         + (
-            f"<a class='button quiet' href='{home}codes/{before}'>"
+            f"<a class='button quiet' href='{home}{page_path('codes', by_id[before])}'>"
             + SVG.format(size=18, width=2.2, extra="", d=PATHS["prev"])
             + "Prev</a>"
             if before
             else ""
         )
         + (
-            f"<a class='button quiet' href='{home}codes/{after}'>Next"
+            f"<a class='button quiet' href='{home}{page_path('codes', by_id[after])}'>Next"
             + SVG.format(size=18, width=2.2, extra="", d=PATHS["next"])
             + "</a>"
             if after
@@ -326,12 +298,14 @@ async def parts(request: web.Request) -> web.Response:
             "Spare Parts",
             f"<h1>Spare Parts</h1><form class='search' action='{home}parts'>"
             "<input type='search' name='q' aria-label='Part' placeholder='Search "
-            f"{len(DATA.parts):,} Spare Parts' required autofocus>"
+            f"{len(DATA.parts):,} spare parts' required autofocus>"
             "<button type='submit'>Search</button></form>"
             + (
-                f"<a class='button quiet' href='{home}parts/new'>Add Spare Part</a>"
+                f"<a class='button' href='{home}parts/new'>Add Spare Part</a>"
                 if request[ADMIN]
-                else ""
+                else let_us_know(
+                    request, "Something missing?", "Missing from spare parts", "parts"
+                )
             ),
             back=("", "Home"),
         )
@@ -375,9 +349,14 @@ async def parts(request: web.Request) -> web.Response:
             or f"<div class='card'>No parts match <b>{html.escape(text)}</b>.</div>"
         )
         + (
-            f"<a class='button quiet' href='{home}parts/new'>Add Spare Part</a>"
+            f"<a class='button' href='{home}parts/new'>Add Spare Part</a>"
             if request[ADMIN]
-            else ""
+            else let_us_know(
+                request,
+                "Can't find it?",
+                f"Can't find spare part: {text}",
+                f"parts?q={text}",
+            )
         ),
         back=("parts", "Spare Parts"),
     )
@@ -385,15 +364,24 @@ async def parts(request: web.Request) -> web.Response:
 
 async def content_page(request: web.Request) -> web.Response:
     home = request.app[HOME]
+    if not request.match_info.get("id", "").strip("/"):
+        raise web.HTTPFound(home + "#library")
     nodes = {str(n["id"]): n for n in DATA.content}
-    node = nodes.get(request.match_info["id"])
+    node = next(
+        (
+            n
+            for n in DATA.content
+            if page_path("library", n) == f"library/{request.match_info['id']}"
+        ),
+        None,
+    )
     if node is None:
         raise web.HTTPNotFound()
 
     await stat_add("library", str(node["id"]))
     parent = nodes.get(str(node["parent_id"]))
     back = (
-        (f"library/{parent['id']}", parent["title"])
+        (page_path("library", parent), parent["title"])
         if parent
         else ("#library", "Library")
     )
@@ -401,29 +389,34 @@ async def content_page(request: web.Request) -> web.Response:
     admin = (
         "<div class='actions'>"
         + (
-            f"<a class='button' href='{home}library/new?parent={node['id']}'>Add here</a>"
+            f"<a class='button' href='{home}library/new?parent={node['id']}'>"
+            "Add here</a>"
             if node["type"] == "folder"
             else ""
         )
-        + f"<a class='button' href='{home}library/{node['id']}/edit'>Edit</a>"
-        f"<a class='button quiet danger' href='{home}library/{node['id']}/remove'>"
+        + f"<a class='button quiet' href='{home}library/{node['id']}/edit'>Edit</a>"
+        f"<a class='button quiet' href='{home}library/{node['id']}/move'>Move</a>"
+        f"<a class='button danger' href='{home}library/{node['id']}/remove'>"
         "Remove</a></div>"
         if request[ADMIN]
-        else ""
+        else let_us_know(
+            request,
+            "Something wrong or missing here?",
+            f"Library: {node['title']}",
+            page_path("library", node),
+        )
     )
 
     if node["type"] == "folder":
         children = sorted(
             (n for n in DATA.content if n["parent_id"] == node["id"]),
-            key=lambda n: [
-                int(p) if p.isdigit() else p.lower()
-                for p in re.split(r"(\d+)", n["title"])
-            ],
+            key=lambda n: library_order(n["title"]),
         )
         body += (
             "<ul class='list'>"
             + "".join(
-                f"<li><a href='{home}library/{n['id']}'>{html.escape(n['title'])}</a></li>"
+                f"<li><a href='{home}{page_path('library', n)}'>"
+                f"{html.escape(n['title'])}</a></li>"
                 for n in children
             )
             + "</ul>"
@@ -464,7 +457,7 @@ async def content_page(request: web.Request) -> web.Response:
         if not (
             in_r2 or (on_disk and (Path(SETTINGS.files_dir) / a["path"]).is_file())
         ):
-            files.append("<p class='muted'>📄 This file isn't on the website yet.</p>")
+            files.append("<p class='muted'>This file isn't on the website yet.</p>")
         elif a["type"] == "photo":
             files.append(
                 f"<a href='{home}files/{a['id']}'>"

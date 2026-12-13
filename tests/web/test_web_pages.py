@@ -78,7 +78,7 @@ async def test_home_has_the_code_search_tiles_and_the_top_content(client):
     text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
 
     assert "action='/turbine-tech-assist/search' role='search'" in text
-    assert "placeholder='Codes, parts, Task Lists, Library…'" in text
+    assert "placeholder='Codes, parts, task lists, library…'" in text
     assert "<b>Fault Codes</b><br><span>2 codes</span>" in text
     assert "<b>Spare Parts</b><br><span>1 parts</span>" in text
     assert "<nav class='bar'" in text
@@ -88,7 +88,7 @@ async def test_home_has_the_code_search_tiles_and_the_top_content(client):
         for label in ("Home", "Search", "Settings", "Task Lists")
         if f"{label}</a>" in bar
     ] == ["Home", "Search"]
-    assert "/turbine-tech-assist/library/1'>Gearbox" in text
+    assert "/turbine-tech-assist/library/gearbox'>Gearbox" in text
     assert "Oil change" not in text
     assert text.index(">Gearbox<") < text.index(">Lost<")
     assert (
@@ -114,7 +114,7 @@ async def test_settings_has_the_light_and_dark_choice_and_log_out(client):
         and "function setTheme(" in text
     )
     assert "action='/turbine-tech-assist/logout'" in text
-    assert "<button type='submit'>Log out</button>" in text
+    assert "<button type='submit' class='quiet'>Log out</button>" in text
     assert "onclick='toggleTheme()'" in login
     assert "aria-label='Profile'" not in login
 
@@ -126,7 +126,7 @@ async def test_an_exact_code_opens_its_page(client):
         "/turbine-tech-assist/codes", params={"q": " E100 "}, headers=headers
     )
 
-    assert r.url.path == "/turbine-tech-assist/codes/5"
+    assert r.url.path == "/turbine-tech-assist/codes/E100"
     text = await r.text()
     assert "Reset &lt;the&gt; pump" in text
     assert "Seal kit" in text
@@ -141,8 +141,37 @@ async def test_a_near_code_suggests_matches(client):
 
     text = await r.text()
     assert "Did you mean" in text
-    assert "/turbine-tech-assist/codes/5" in text
-    assert "/turbine-tech-assist/codes/6" in text
+    assert "/turbine-tech-assist/codes/E100" in text
+    assert "/turbine-tech-assist/codes/E101" in text
+
+
+async def test_a_code_page_leaves_out_empty_sections(client):
+    from turbine_tech_assist.store import DATA
+
+    headers = await signed_in(client)
+    DATA.codes["E100"]["parts"] = "  "
+    full = await (
+        await client.get("/turbine-tech-assist/codes/E100", headers=headers)
+    ).text()
+    empty = await (
+        await client.get("/turbine-tech-assist/codes/E101", headers=headers)
+    ).text()
+
+    assert (
+        "<div class='card'><div class='text'><b>Advice</b>\nReset &lt;the&gt; pump"
+        "</div></div>"
+    ) in full
+    assert "<b>Parts</b>" not in full
+    assert "<b>Advice</b>" not in empty and "<b>Parts</b>" not in empty
+    assert "<div class='card'></div>" not in empty
+
+    DATA.codes["E100"]["parts"] = "Seal kit"
+    both = await (
+        await client.get("/turbine-tech-assist/codes/E100", headers=headers)
+    ).text()
+
+    assert both.index("<b>Advice</b>") < both.index("<b>Parts</b>")
+    assert "pump</div><div class='text'><b>Parts</b>\nSeal kit" in both
 
 
 async def test_an_unknown_code_page_is_not_found(client):
@@ -172,20 +201,22 @@ async def test_a_folder_lists_its_pages(client):
     headers = await signed_in(client)
 
     text = await (
-        await client.get("/turbine-tech-assist/library/1", headers=headers)
+        await client.get("/turbine-tech-assist/library/gearbox", headers=headers)
     ).text()
 
-    assert "/turbine-tech-assist/library/2'>Oil change" in text
+    assert "/turbine-tech-assist/library/gearbox/oil-change'>Oil change" in text
 
 
 async def test_a_page_shows_its_text_and_picture(client):
     headers = await signed_in(client)
 
     text = await (
-        await client.get("/turbine-tech-assist/library/2", headers=headers)
+        await client.get(
+            "/turbine-tech-assist/library/gearbox/oil-change", headers=headers
+        )
     ).text()
 
-    assert "<a class='back' href='/turbine-tech-assist/library/1'>" in text
+    assert "<a class='back' href='/turbine-tech-assist/library/gearbox'>" in text
     assert "</svg>Gearbox</a>" in text
     assert "Use <b>new</b> oil" in text
     assert 'href="https://example.com/m"' in text
@@ -196,7 +227,7 @@ async def test_a_missing_file_says_so(client):
     headers = await signed_in(client)
 
     text = await (
-        await client.get("/turbine-tech-assist/library/3", headers=headers)
+        await client.get("/turbine-tech-assist/library/lost", headers=headers)
     ).text()
 
     assert text.count("isn't on the website yet") == 2
@@ -281,7 +312,6 @@ async def test_the_admin_page_has_the_admin_links_for_admins_only(client):
         "href='/turbine-tech-assist/add'>Add Entry</a>",
         "href='/turbine-tech-assist/vessels'>Vessels (0)</a>",
         "<h2>People</h2>",
-        "href='/turbine-tech-assist/invite'>Invite Someone</a>",
         "href='/turbine-tech-assist/users'>Users (1)</a>",
         "href='/turbine-tech-assist/admin/feedback'>Feedback (0)</a>",
         "<h2>Data</h2>",
@@ -319,32 +349,54 @@ async def test_add_entry_lets_admins_choose_what_to_add(client):
         ("codes/new", "Fault Code"),
         ("parts/new", "Spare Part"),
         ("task-lists/new", "Task List"),
-        ("library/new?parent=0", "Library"),
+        ("library/new", "Library"),
     ):
         assert f"href='/turbine-tech-assist/{href}'>" in text
         assert f"<b>{title}</b>" in text
 
 
-async def test_feedback_is_sent_from_profile_not_home(client):
+async def test_people_tell_the_owner_where_admins_would_add(client):
     headers = await signed_in(client)
-    home = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
-    profile = await (
-        await client.get("/turbine-tech-assist/profile", headers=headers)
-    ).text()
-    form = await (
-        await client.get("/turbine-tech-assist/feedback?new", headers=headers)
+
+    async def page(path):
+        return await (
+            await client.get(f"/turbine-tech-assist/{path}", headers=headers)
+        ).text()
+
+    home = await page("")
+    codes = await page("codes")
+    parts = await page("parts")
+    profile = await page("profile")
+    yours = await page("feedback")
+    from_codes = await page("feedback?new&title=Missing+from+fault+codes&from=codes")
+    plain = await page("feedback?new")
+    sneaky = await page("feedback?new&from=//example.com")
+    admin_home = await (
+        await client.get("/turbine-tech-assist/", headers=await signed_in(client, 9999))
     ).text()
 
-    assert "/turbine-tech-assist/feedback'" not in home
-    assert "href='/turbine-tech-assist/feedback?new'>Send Feedback</a>" in profile
-    assert "href='/turbine-tech-assist/feedback'>Your feedback</a>" in profile
-    assert "name='title'" in form and "name='message'" in form
+    tell = "'>Let us know</a></p>"
+    assert "Something missing? <a href='/turbine-tech-assist/feedback?new&amp;" in home
+    assert "title=Missing+from+the+library&amp;from=" in home and tell in home
+    assert "title=Missing+from+fault+codes&amp;from=codes" + tell in codes
+    assert "title=Missing+from+spare+parts&amp;from=parts" + tell in parts
+    assert "Let us know" not in admin_home
+    assert "href='/turbine-tech-assist/library/new?parent=0'>Add here</a>" in admin_home
+    assert "Send Feedback" not in home and "Send Feedback" not in profile
+    assert "href='/turbine-tech-assist/feedback?new'>Send Feedback</a>" in yours
+    assert "value='Missing from fault codes'" in from_codes
+    assert "href='/turbine-tech-assist/codes'" in from_codes.split("<h1>")[0]
+    assert "Fault Codes" in from_codes.split("<h1>")[0]
+    assert "href='/turbine-tech-assist/feedback'" in plain.split("<h1>")[0]
+    assert "href='/turbine-tech-assist/feedback'" in sneaky.split("<h1>")[0]
+    assert "example.com" not in sneaky.split("<h1>")[0]
+    assert "name='title'" in plain and "name='message'" in plain
 
 
 @pytest.mark.parametrize(
     "path,params,link",
     [
-        ("/turbine-tech-assist/codes/5", None, "/turbine-tech-assist/codes/5/edit"),
+        ("/turbine-tech-assist/codes/E100", None, "/turbine-tech-assist/codes/5/edit"),
         (
             "/turbine-tech-assist/parts",
             {"q": "yaw"},
@@ -377,9 +429,13 @@ async def test_pages_are_not_cached_or_framed(client):
     headers = await signed_in(client)
 
     r = await client.get("/turbine-tech-assist/", headers=headers)
+    client.session.cookie_jar.update_cookies({"turbine_tech_assist_done": "Saved"})
+    once = await client.get("/turbine-tech-assist/", headers=headers)
 
     assert r.headers["Cache-Control"] == "private, no-store"
     assert r.headers["X-Frame-Options"] == "DENY"
+    assert "X-Offline" not in r.headers
+    assert once.headers["X-Offline"] == "no"
 
 
 @pytest.fixture
@@ -429,7 +485,7 @@ async def test_the_weather_shows_today_with_its_chart(client, weather_on):
     assert "<b>Now</b> <span class='level yellow'>1.15 m</span> W · " in text
     assert "buoy at 14:00" in text
     assert "<td>15:00</td><td><span class='level red'>1.40 m</span></td>" in text
-    assert "<h2>Wind · SS1</h2>" in text
+    assert "<h2>Wind</h2>" in text and "SS1" not in text
     assert "<span class='level green'>11.2 m/s</span></td><td>16.5 m/s" in text
     assert "<b>Lightning risk</b><br>Amber: 14:00–19:00" in text
     assert text.index("Lightning risk") < text.index("<h2>Sea state</h2>")
@@ -467,13 +523,15 @@ async def test_no_weather_page_without_weather_settings(client):
     assert r.status == 404
 
 
-async def test_home_links_the_wtg_search_and_io_boards(client):
+async def test_home_links_the_wtg_search_and_io_boards_are_in_the_library(client):
     headers = await signed_in(client)
 
     text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
+    old = await client.get("/turbine-tech-assist/io/io1", headers=headers)
 
     assert "<b>Turbine Map</b><br><span>3 WTGs</span>" in text
-    assert "/turbine-tech-assist/io'>" in text
+    assert "/turbine-tech-assist/io'>" not in text and "IO Boards" not in text
+    assert old.status == 404
 
 
 @pytest.mark.parametrize("query", ["A1", "WTA01", "a 01"])
@@ -499,37 +557,6 @@ async def test_an_unknown_wtg_says_so(client):
     )
 
     assert "No WTG matches" in await r.text()
-
-
-async def test_the_io_boards_are_listed(client):
-    headers = await signed_in(client)
-
-    text = await (await client.get("/turbine-tech-assist/io", headers=headers)).text()
-
-    assert "/turbine-tech-assist/io/io1'>IO Board 1" in text
-    assert "/turbine-tech-assist/io/io2'>IO Board 2" in text
-
-
-async def test_an_io_board_shows_its_pins_by_section(client):
-    headers = await signed_in(client)
-
-    text = await (
-        await client.get("/turbine-tech-assist/io/io1", headers=headers)
-    ).text()
-
-    assert "<h1>IO Board 1</h1>" in text
-    assert "Node 1" in text
-    assert text.index("<h2>Power</h2>") < text.index("<h2>Signals</h2>")
-    assert "<code>X1.1</code></td><td>24V &lt;supply&gt;</td>" in text
-    assert "<code>X2.1</code></td><td></td>" in text
-
-
-async def test_an_unknown_io_board_is_not_found(client):
-    headers = await signed_in(client)
-
-    r = await client.get("/turbine-tech-assist/io/io9", headers=headers)
-
-    assert r.status == 404
 
 
 @pytest.mark.parametrize(
@@ -565,17 +592,20 @@ def test_markdown_becomes_safe_html(text, expected):
 
 
 async def test_a_code_links_to_the_codes_either_side(client):
+    from turbine_tech_assist.store import DATA
+
     headers = await signed_in(client)
+    DATA.codes["D099"] = {"id": 4, "code": "D099", "advice": "", "parts": ""}
 
     text = await (
-        await client.get("/turbine-tech-assist/codes/5", headers=headers)
+        await client.get("/turbine-tech-assist/codes/E100", headers=headers)
     ).text()
 
     assert (
-        "href='/turbine-tech-assist/codes/4'><svg" in text
+        "href='/turbine-tech-assist/codes/D099'><svg" in text
         and "M15 18l-6-6 6-6'/></svg>Prev</a>" in text
     )
-    assert "href='/turbine-tech-assist/codes/6'>Next<svg" in text
+    assert "href='/turbine-tech-assist/codes/E101'>Next<svg" in text
     assert "M9 18l6-6-6-6" in text
 
 
@@ -683,7 +713,7 @@ async def test_with_r2_files_come_from_r2_and_fall_back_to_the_folder(
     from_r2 = await client.get("/turbine-tech-assist/files/11", headers=headers)
     from_folder = await client.get("/turbine-tech-assist/files/10", headers=headers)
     page = await (
-        await client.get("/turbine-tech-assist/library/3", headers=headers)
+        await client.get("/turbine-tech-assist/library/lost", headers=headers)
     ).text()
 
     assert await from_r2.read() == b"%PDF-from-r2"
@@ -824,7 +854,7 @@ async def test_parts_and_content_pages_show_who_added_and_edited_them(
         await client.get("/turbine-tech-assist/parts?q=PN123", headers=headers)
     ).text()
     page = await (
-        await client.get(f"/turbine-tech-assist/library/{node['id']}", headers=headers)
+        await client.get("/turbine-tech-assist/library/gearbox", headers=headers)
     ).text()
 
     assert "Added by Sam Smith<br>Edited by Ann Lee (2026-12-01 09:00)" in part
@@ -841,3 +871,35 @@ async def test_admins_remove_task_lists_after_tapping_edit(client):
     assert "<div class='card task-lists' id='task-lists'>" in text
     assert "<a class='remove' href='/turbine-tech-assist/task-lists/3/remove'>" in text
     assert ">Edit</button>" in text and "toggle('editing')" in text
+
+
+async def test_readable_addresses_open_the_right_page_and_old_ones_dont(client):
+    from yarl import URL
+
+    from turbine_tech_assist.helpers import page_path
+    from turbine_tech_assist.store import DATA
+
+    headers = await signed_in(client)
+    DATA.codes["13201/2"] = {"id": 9, "code": "13201/2", "advice": "Hi", "parts": ""}
+
+    old_code = await client.get("/turbine-tech-assist/codes/6", headers=headers)
+    folder = await client.get("/turbine-tech-assist/library/gearbox", headers=headers)
+    inside = await client.get(
+        "/turbine-tech-assist/library/gearbox/oil-change", headers=headers
+    )
+    old_number = await client.get("/turbine-tech-assist/library/1", headers=headers)
+    slash = await client.get(
+        URL("/turbine-tech-assist/codes/13201%2F2", encoded=True), headers=headers
+    )
+
+    assert page_path("codes", DATA.codes["13201/2"]) == "codes/13201%2F2"
+    assert page_path("library", {"id": 7, "title": "Oil & Grease!"}) == (
+        "library/oil-grease"
+    )
+    assert page_path("library", {"title": "Seals", "parent_id": 1}) == (
+        "library/gearbox/seals"
+    )
+    assert old_code.status == 404
+    assert folder.status == 200 and inside.status == 200
+    assert old_number.status == 404
+    assert slash.status == 200 and "<code>13201/2</code>" in await slash.text()

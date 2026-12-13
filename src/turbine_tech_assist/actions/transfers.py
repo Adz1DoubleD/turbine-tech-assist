@@ -1,4 +1,4 @@
-"""Importing turbines, IO board pins and task lists from CSV, and exporting tables."""
+"""Importing turbines and task lists from CSV, and exporting tables."""
 
 import csv
 import io
@@ -11,7 +11,6 @@ from ..db import (
     WTG_MARKS,
     db_export,
     db_tables,
-    io_boards_replace,
     task_lists_replace,
     wtgs_replace,
 )
@@ -27,30 +26,24 @@ IMPORTS = {
         list(WTG_FIELDS[2:]),
         "turbine",
     ),
-    "io_boards": (
-        "IO Boards",
-        ["board", "board_name", "pin"],
-        ["section", "can_node", "description"],
-        "IO board pin",
-    ),
     "task_lists": ("Task Lists", ["number", "name"], [], "task list"),
 }
 EXPORTS = {
     "codes": "Fault Codes",
     "parts": "Spare Parts",
-    "io_boards": "IO Boards",
     "users": "Users",
     "library": "Library",
     "wtgs": "Turbines",
     "task_lists": "Task Lists",
     "vessels": "Vessels",
+    "viewers": "Interactive Viewers",
 }
 EVERYTHING = (
     "library",
-    "io_boards",
     "wtgs",
     "task_lists",
     "vessels",
+    "viewers",
     "codes",
     "parts",
 )
@@ -209,54 +202,25 @@ def import_summary(kind: str, rows: list[dict]) -> tuple[str, str]:
             if any(str(old[w].get(k) or "") != str(new[w][k] or "") for k in WTG_FIELDS)
         ]
         headline = f"{len(rows)} turbines"
-    elif kind == "task_lists":
+    else:
         old = DATA.task_lists
         new = {r["number"]: r["name"] for r in rows}
         changed = [n for n in new.keys() & old.keys() if old[n] != new[n]]
         headline = f"{len(rows)} task lists"
-    else:
-        old = DATA.io_pins
-        new = {}
-        for r in rows:
-            new.setdefault(r["board"], []).append(
-                {k: r[k] for k in ("section", "pin", "description")}
-            )
-        changed = [
-            k
-            for k in new.keys() & old.keys()
-            if new[k] != old[k]
-            or DATA.io_boards.get(k, {}).get("name")
-            != next(r["board_name"] for r in rows if r["board"] == k)
-        ]
-        headline = f"{len(new)} IO boards, {len(rows)} pins"
     removed = len(old.keys() - new.keys())
     counts = f"{len(new.keys() - old.keys())} new, {len(changed)} changed, {removed} removed."
     return headline, counts + ("\n\n⚠️ Removed ones are deleted." if removed else "")
 
 
 async def save_import(kind: str, rows: list[dict]) -> str:
-    """Replace every turbine, IO board pin or task list with the import's rows."""
+    """Replace every turbine or task list with the import's rows."""
     if kind == "wtgs":
         await wtgs_replace(rows)
         DATA.turbines = {r["wtg"]: {k: r.get(k) for k in WTG_FIELDS} for r in rows}
         return f"✅ Imported {len(rows)} turbines."
-    if kind == "task_lists":
-        await task_lists_replace(rows)
-        DATA.task_lists = {r["number"]: r["name"] for r in rows}
-        return f"✅ Imported {len(rows)} task lists."
-    await io_boards_replace(rows)
-    boards: dict[Any, Any] = {}
-    pins: dict[Any, Any] = {}
-    for r in rows:
-        boards.setdefault(r["board"], {"name": r["board_name"], "can": r["can_node"]})
-        pins.setdefault(r["board"], []).append(
-            {"section": r["section"], "pin": r["pin"], "description": r["description"]}
-        )
-    DATA.io_boards = boards
-    current = DATA.io_pins
-    current.clear()
-    current.update(pins)
-    return f"✅ Imported {len(boards)} IO boards with {len(rows)} pins."
+    await task_lists_replace(rows)
+    DATA.task_lists = {r["number"]: r["name"] for r in rows}
+    return f"✅ Imported {len(rows)} task lists."
 
 
 async def export_everything() -> tuple[bytes, list[str]]:

@@ -88,7 +88,7 @@ async def test_admins_see_the_vessels_and_others_do_not(client, db):
     text = await admin.text()
     assert admin.status == 200 and user.status == 403
     assert (
-        f"href='{HOME}vessels/1'><span><b>Boat One</b><br>"
+        f"href='{HOME}vessels/1-boat-one'><span><b>Boat One</b><br>"
         "<span class='muted'>Draft: 1.8 m</span></span></a>"
     ) in text
     assert f"href='{HOME}vessels'>Vessels (1)</a>" in panel
@@ -140,7 +140,7 @@ async def test_an_admin_asks_the_owner_to_remove_a_vessel(
     r = await post(client, "vessels/1/remove", {})
 
     assert "The owner has to approve it" in await ask.text()
-    assert "Sent to the owner to approve" in await r.text()
+    assert "Sent for approval" in await r.text()
     assert db.removed == [] and site.vessels[0]["name"] == "Boat One"
     assert site.delete_requests[12]["kind"] == "vessel"
     assert "delete the vessel: Boat One" in deletes.email_alert.await_args.args[0]

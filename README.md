@@ -1,6 +1,11 @@
 # turbine-tech-assist
 
-A website for wind turbine technicians: search fault codes, spare parts, Task Lists and the Library, look up turbines on a site map (serials, positions, lights and tidal access), see IO board pin-outs, check the work weather, and read the Library of guides, documents and photos. People sign up with their email; admins add and edit codes, parts and Library pages.
+[![PyPI](https://img.shields.io/pypi/v/turbine-tech-assist)](https://pypi.org/project/turbine-tech-assist/)
+[![Python](https://img.shields.io/pypi/pyversions/turbine-tech-assist)](https://pypi.org/project/turbine-tech-assist/)
+[![CI](https://github.com/Adz1DoubleD/turbine-tech-assist/actions/workflows/ci.yml/badge.svg)](https://github.com/Adz1DoubleD/turbine-tech-assist/actions/workflows/ci.yml)
+[![Licence: MIT](https://img.shields.io/pypi/l/turbine-tech-assist)](LICENSE)
+
+A website for wind turbine technicians: search fault codes, spare parts, task lists and the library, look up turbines on a site map (serials, positions, lights, tidal access and links to interactive viewers), check the offshore weather and tides, and read the library of guides, documents, photos and IO board pin-outs. People sign up with their email; admins add and edit codes, parts and Library pages.
 
 It's a Python package that a host application installs and starts, or that runs on its own. All site-specific content lives in its own database and file storage; nothing private lives in this repo.
 
@@ -62,7 +67,7 @@ Settings are read from the environment, with an optional prefix (the first argum
 | `r2_account_id`, `r2_access_key_id`, `r2_secret_access_key`, `r2_bucket` | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Cloudflare R2 storage for photos and PDFs (see [Photos and PDFs](#photos-and-pdfs)) |
 | `cefas_buoy` | `CEFAS_BUOY` | CEFAS WaveNet buoy ID for sea state; turns on the Weather tile |
 | `windquest_api_key`, `windquest_api_token` | `WINDQUEST_API_KEY`, `WINDQUEST_API_TOKEN` | WindQuest credentials for wind, lightning and tides |
-| `windquest_location` | `WINDQUEST_LOCATION` | Preferred WindQuest forecast location, named in the Wind heading (falls back to the main one) |
+| `windquest_location` | `WINDQUEST_LOCATION` | Preferred WindQuest forecast location (falls back to the main one) |
 | `files_dir` | `FILES_DIR` (standalone) | Folder for photos and PDFs when R2 isn't set up, e.g. `pdf/manual.pdf` inside it |
 | `test_mode` | `TEST_MODE` | `1` while testing: emails are printed instead of sent. Off by default |
 
@@ -78,7 +83,7 @@ Keep it private. Changing it logs everyone out and stops links already sent from
 
 **Create an account** asks for a full name (first and last), email and password, then emails a link to confirm the email (valid 48 hours). Confirming it gives access straight away, with no one to approve. With `ALLOWED_EMAIL_DOMAINS` set, only those work emails can sign up. The owner can remove anyone's access on the Users page, and confirming again doesn't bring it back.
 
-The owner can also **Invite Someone** from the Admin page: they get an email with a sign-up link (valid 7 days) for that address, which works even outside `ALLOWED_EMAIL_DOMAINS` and needs no confirming. Ticking **Invite as admin** makes them an admin when they sign up. The Users page lists people by role (owner, admins, users, then no access), and can also sort by name, most added, most edits or last seen. Names can only be changed by the owner, on each person's page.
+Anyone with access can **Invite someone** from Account on their Profile: the person gets an email saying who invited them, with a sign-up link (valid 7 days) for that address that needs no confirming. Invites from anyone but the owner must use an `ALLOWED_EMAIL_DOMAINS` address; the owner's work with any email, and only the owner can tick **Invite as admin**, which makes them an admin when they sign up. Each account keeps who invited it. The invite page lists your invites still **Waiting** (until they're used or their link runs out) and those **Accepted**. An address with an invite waiting, or an account, can't be invited again, and everyone but the owner can send 10 a day. The **Invite someone** row on Profile shows how many of yours are waiting. Waiting invites are kept in `site_settings`, so this holds across restarts; one is cleared when that person signs up, with the link or without. The Users page lists people by role (owner, admins, users, then no access), shows each person's contributions and how many of their invites were accepted, and can also sort by name, contributions, invites or last seen. Tapping a contributions number lists what they added, edited and deleted; tapping an invites number lists the people they invited. Each person's page says who invited them. Accounts are numbered 1, 2, 3… in the order they're made. To change their name, people use **Change your name** on their Profile; the owner approves or denies it under **Requests** on the Admin page, and can change anyone's name straight away on their page.
 
 **Forgot your password?** emails a link to choose a new one (valid 1 hour, works once). Five wrong passwords lock an account for 15 minutes. Passwords are stored with scrypt in the `users` table.
 
@@ -95,17 +100,17 @@ The same rules cover fault codes, spare parts, Task Lists and Library pages:
 | Edit | ✅ | ✅ Live at once; the owner's notification of it has an **Undo** link | ❌ |
 | Delete | ✅ | Asks the owner, by email and in **Notifications** at the top of the **Admin** page, where a badge shows how many are waiting | ❌ |
 
-Undo only works while the item still has the text the admin saved; if it's been changed again since, the site says so. Each code, part, Library page and vessel keeps who added it and when, and every edit with who, when and what changed. People are kept as their account number and named from the users list, so a rename shows everywhere at once. The item's page shows this history, **Your contributions** on an admin's Profile lists what they've added and edited, and the Users pages count what each person added, edited and deleted (deletes from 7.0.0 on, as a deleted item leaves only its notification behind).
+Undo only works while the item still has the text the admin saved; if it's been changed again since, the site says so. Each code, part, library page and vessel keeps who added it and when, and every edit with who, when and what changed. People are kept as their account number and named from the users list, so a rename shows everywhere at once. The item's page shows this history, **Your contributions**, under Account on Profile once someone has any, lists what they've added, edited and deleted, grouped by type, and admins can open anyone's from the Users page. The Users list and each person's page show the total, which counts added, edited and deleted together (deletes from 7.0.0 on, as a deleted item leaves only its notification behind).
 
-**Notifications** come in folded cards, one per kind, each line with its own buttons and a coloured edge: teal when someone's waiting on you, red for delete requests, grey for things just to read. The owner's are at the top of the **Admin** page, with a count on the Admin tab: **Requests** (access and admin, each with the person's email, Approve or Deny), **Delete Requests** (Delete or Keep), **New Feedback** (✕ marks one read, **Clear** all) and **Content Changes** made by admins (with Undo, ✕ and **Clear**). The owner is also emailed about requests and feedback, and the email opens the right card. Everyone else's are at the top of their **Profile**, with a count on the person icon: **Feedback Replies**, **Content Changes** (never their own) and **Updates** (What's new after a release, and news about their own account), each line with ✕, each card with **Clear**, and **Clear All** for all but Feedback Replies. Requests can only be cleared by deciding them. **Notify me when something is…** in the Profile chooses which changes each person hears about: admins and the owner start with all three on, users with none.
+**Notifications** come in folded cards, one per kind, each line with its own buttons and a coloured edge: teal when someone's waiting on you, red for delete requests, amber for news about your own account, grey for things just to read. The owner's are at the top of the **Admin** page, with a count on the Admin tab: **Requests** (access, admin and name changes, each with the person's email, Approve or Deny), **Delete Requests** (Delete or Keep), **New Feedback** (✕ marks one read, **Clear** all) and **Content Changes** made by admins (with Undo, ✕ and **Clear**). The owner is also emailed about requests and feedback, and the email opens the right card. Everyone else's are at the top of their **Profile**, with a count on the person icon: **Feedback Replies**, **Requests** (the answer to anything they asked for, and other news about their own account), **Content Changes** (never their own) and **Updates** (What's new after a release), each line with ✕, each card with **Clear**, and **Clear All** for all but Feedback Replies. Requests can only be cleared by deciding them. **Notify me when something is…** in the Profile chooses which changes each person hears about: admins and the owner start with all three on, users with none.
 
-**Feedback.** Anyone can **Send Feedback** from their Profile, with a title and a message. The owner answers under **Admin › Feedback**, and the person sees each conversation, folded under its title, on **Your feedback** and can reply back. Every message is kept. **Admin › Stats** shows admins what people search for most, what they searched for and didn't find, and the most opened fault codes and Library pages.
+**Feedback.** People send feedback with a title and a message. Wherever admins see an **Add** button (Fault Codes, Spare Parts, Task Lists, the Library and each of its pages, and searches that find nothing), everyone else sees **Let us know** in its place, which opens the form with a title saying where they were and goes back there after. **Send Feedback** is also on **Your feedback**, under Account on Profile. The owner answers under **Admin › Feedback**, and the person sees each conversation, folded under its title, on **Your feedback** and can reply back. Every message is kept. **Admin › Stats** shows admins what people search for most, what they searched for and didn't find, and the most opened fault codes and Library pages.
 
 **Vessels** (**Admin → Vessels**) follow the same rules for deleting, but any admin can add a boat or change its draft or sail time straight away.
 
 ## Email
 
-Only the owner gets emails about the site: when someone asks for access, admin rights or to delete something, and new feedback. The subject says what happened, and the email links straight to it. Everyone else gets emails only about their own account: confirming the email, choosing a new password, an invite, and the owner letting them in or turning them down. Everything else is a notification on the site.
+Only the owner gets emails about the site: when someone asks for access, admin rights, a name change or to delete something, and new feedback. The subject says what happened, and the email links straight to it. Everyone else gets emails only about their own account: confirming the email, choosing a new password, an invite, and the owner letting them in or turning them down. Everything else is a notification on the site.
 
 They're sent through SMTP (on port 587 with STARTTLS), so any email provider that gives you SMTP details works. Three common ways:
 
@@ -147,19 +152,23 @@ Files are stored at paths like `pdf/Torque Chart.pdf`, the same in R2 and `files
 
 ## Database
 
-MySQL, via `DB_URL`. Any missing tables are created on start (existing ones are never changed): `codes`, `parts`, `users` (everyone: name, email, password, role, last seen, which changes they're notified about in `alerts` where empty means their role's default, the newest notifications they've cleared, and any access or admin request waiting for the owner), `library` and `attachments` (the Library), `io_boards`, `wtgs` (turbine serials, IPs and positions), `task_lists`, `vessels` (the boats crews use, with their draft and sail time), `delete_requests`, `feedback` (conversations between people and the owner, one row per message, titled by the first), `notifications` (one row per change, What's new or account news; who sees a change is worked out from each person's choices when they look), `stats` (how often each search was made and whether it found anything, and how often each fault code and Library page is opened; no record of who), and `site_settings` (single values: settings admins change on the site, which release's What's new has been given out, and the site map's saved cables and other wind farms).
+MySQL, via `DB_URL`. Any missing tables are created on start (existing ones are never changed): `codes`, `parts`, `users` (everyone: name, email, password, role, last seen, which changes they're notified about in `alerts` where empty means their role's default, the newest notifications they've cleared, and any access or admin request waiting for the owner), `library` and `attachments` (the library, IO board pin-outs included), `wtgs` (turbine serials, IPs and positions), `task_lists`, `vessels` (the boats crews use, with their draft and sail time), `delete_requests`, `feedback` (conversations between people and the owner, one row per message, titled by the first), `notifications` (one row per change, What's new or account news; who sees a change is worked out from each person's choices when they look), `stats` (how often each search was made and whether it found anything, and how often each fault code and library page is opened; no record of who), and `site_settings` (single values: settings admins change on the site such as the interactive viewers, which release's What's new has been given out, and the site map's saved cables and other wind farms).
 
 Each spare part has a unique `part_no`, an optional `stock_no` and `location`, and a description. Search finds a part by either number, its location or its description.
 
 ## Library
 
-The Library lives in the `library` table, one row per page or folder, with photos and PDFs in `attachments`. Admins add pages and folders with **Add to Library** on the home page (or **Admin** → **Add Entry** → **Library**), and edit or delete them from each page. A folder can only be deleted once it's empty, and folders list their pages A–Z, with numbers in number order. Titles are up to 60 characters and must differ from the others in the same folder.
+Pages have readable addresses, built in one place (`page_path` in `helpers.py`). A fault code is `codes/14006`. A library page is its folders then its own title in words, such as `library/gearbox/oil-change`; renaming or moving a page changes its address. A vessel is its row number then its name, such as `vessels/3-windcat-38`.
+
+The library lives in the `library` table, one row per page or folder, with photos and PDFs in `attachments`. Admins add pages and folders with **Add here**, under the library list on the homepage or inside a folder, or with **Admin** → **Add Entry** → **Library**, in two steps: where it goes (already set to the folder **Add here** was in) and its title, which stops if that folder already has it and shows similar titles from anywhere in the library before going on; then whether it's a page or folder, its text and any file. Admins edit, move or delete them from each page: **Move** puts a page or folder (with everything in it) into another folder or onto the homepage, as long as no page there has the same title. A folder can only be deleted once it's empty, and folders list their pages A–Z, with numbers in number order and a folder called "Other" always last (the homepage list too). Titles are up to 60 characters and must differ from the others in the same folder, compared as they appear in the address (so "Oil & Grease" and "Oil Grease" count as the same); "new", "edit" and "remove" can't be used, as the site's own addresses use them.
+
+IO board pin-outs are library pages in an **IO Boards** folder, one per board, edited like any other page: the CAN node first, then each section as a heading with one bullet per pin: the pin in bold, then what it's for.
 
 Page text has one format: a `*Heading*` on its own line, `- ` at the start of each bullet, and a blank line between sections; a heading on its own above other headings groups them. Within a line: `*bold*`, `_italic_`, `` `code` `` and `[links](https://…)`. Text is tidied into this format when it's saved, so other bullet marks (`•`, `├`, `└`), `Heading:` lines and runs of plain lines become headings and bullets; a single line on its own is left as it is.
 
-## Turbines, IO boards and Task Lists
+## Turbines and Task Lists
 
-Turbines live in `wtgs`, IO board pin-outs in `io_boards`, and Task Lists in `task_lists`. Their pages only appear once there's at least one. Admins add and delete single Task Lists on the Task Lists page; a number that's already used is refused, never overwritten.
+Turbines live in `wtgs` and task lists in `task_lists`. Their pages only appear once there's at least one. Admins add and delete single task lists on the Task Lists page; a number that's already used is refused, never overwritten.
 
 ### Importing them
 
@@ -183,27 +192,6 @@ WTA02,1000002,192.0.2.12,51.504,1.493,yes,,,,
 WTB01,1000101,192.0.2.21,,,,,,,
 ```
 
-**IO boards** (`io_boards`), one row per pin, in the order they're shown:
-
-| Column | Meaning |
-|---|---|
-| `board` | The board's short ID: letters, numbers or `_`, e.g. `io1` |
-| `board_name` | Name on the board's page |
-| `can_node` | Optional CAN node, shown under the board's name |
-| `section` | Optional heading the pin is grouped under. Leave it blank on every pin for a board without headings; on a board that has some, blank ones go under **General** |
-| `pin` | Pin or terminal label, e.g. `X1:1` |
-| `description` | Optional: what's on that pin |
-
-Every row for a board must have the same `board_name` and `can_node`.
-
-```csv
-board,board_name,can_node,section,pin,description
-io1,IO Board 1,Node 1,Inputs,X1:1,Example signal
-io1,IO Board 1,Node 1,Inputs,X1:2,
-io1,IO Board 1,Node 1,Outputs,X2:1,Example relay
-```
-
-Exports also have `id` and `position` columns; the import ignores them and uses the order of the rows.
 
 **Task Lists** (`task_lists`):
 
@@ -231,6 +219,8 @@ When turbines have positions, the Turbine Map page and each turbine's page show 
 
 None of this needs an account or key; the map tiles need signal.
 
+Below the map, **Interactive Viewers** lists links to outside viewers (such as 3D models of a turbine or substation), each with an **Open** button and its login if it has one. Admins change them with **Edit** under the list. They're kept in `site_settings` under `viewers`, as a list of `{"name", "link", "user", "password"}`, and only appear once there's at least one.
+
 ## Weather
 
 With `CEFAS_BUOY` or the WindQuest settings, a **Weather** tile appears on the home page. Its page shows today or tomorrow:
@@ -244,7 +234,7 @@ The weather page isn't kept on phones for no signal, so it's never out of date.
 
 ## Backups
 
-Everything lives only in the database, so keep a copy: **Export → Everything (ZIP)** (owner only) downloads one ZIP with a CSV each for the Library, IO boards, turbines, Task Lists, vessels, fault codes and spare parts. The turbine, IO board and Task List files are in the import format. Photos and PDFs aren't in it; they're in R2 or `files_dir`, listed in `library.csv`.
+Everything lives only in the database, so keep a copy: **Export → Everything (ZIP)** (owner only) downloads one ZIP with a CSV each for the library, turbines, task lists, vessels, interactive viewers, fault codes and spare parts. The turbine and Task List files are in the import format. Photos and PDFs aren't in it; they're in R2 or `files_dir`, listed in `library.csv`.
 
 ## Hosting
 
@@ -254,6 +244,8 @@ The site needs a public address with HTTPS, so its login cookie is safe. Hosts l
 - **On its own domain inside a host:** `add_web_routes(app, domain="example.com")` serves the site at the root of that domain (`example.com/search` rather than `/turbine-tech-assist/search`), while the host's other addresses carry on as before. Add it before the host's own routes, and set `WEBSITE_URL` to `https://example.com` so email links match.
 - **On its own:** `python -m turbine_tech_assist` serves it on `PORT`. Heroku sets `PORT` for you.
 - **Behind a proxy:** the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its login cookie is only sent over HTTPS. Heroku and most proxies set it.
+
+Profile ends with a **Developer** section for everyone: the version that's running, with links to the source code and release notes. They come from `[project.urls]` in `pyproject.toml`, so a site running the package from PyPI links here; if you run a fork, point those at your own repository.
 
 On a phone, the **Install** button at the top adds it to the home screen, where it opens full-screen like an app (on iPhone, the button shows how to do it from the Share menu). Pages someone has opened are kept on their phone, so they still open with no signal.
 

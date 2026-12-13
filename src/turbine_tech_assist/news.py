@@ -18,5 +18,16 @@ NEWS = {
         "Search finds Library pages too.",
         "Admins: Your contributions lists everything you've added and edited.",
     ],
+    "8.0.0": [
+        "Pages you've opened now really work with no signal, and if one isn't "
+        "saved you'll see which pages are.",
+        "Invite people from your Profile, and see who's waiting and who's joined.",
+        "Ask to change your name from your Profile.",
+        "The Library is tidier: IO Boards, M System and EURIECA are folders, and "
+        "other notes are under Other.",
+        "The interactive viewers are on the Turbine Map page.",
+        "Something missing? Use Let us know on any page.",
+        "Admins: move Library pages between folders, and add a page in one step.",
+    ],
 }
 LATEST = max(NEWS, key=lambda v: tuple(int(n) for n in v.split(".")))

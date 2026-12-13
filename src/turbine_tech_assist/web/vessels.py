@@ -12,6 +12,7 @@ from ..actions.vessels import (
     change_vessel,
     remove_vessel,
 )
+from ..helpers import page_path
 from ..store import DATA
 from .core import ACTOR, HOME, done, field, form, respond
 from .manage import admins_only, remove_page
@@ -40,7 +41,7 @@ async def vessels(request: web.Request) -> web.Response:
         + (
             "<ul class='list'>"
             + "".join(
-                f"<li><a href='{home}vessels/{v['id']}'><span>"
+                f"<li><a href='{home}{page_path('vessels', v)}'><span>"
                 f"<b>{html.escape(v['name'])}</b><br>"
                 f"<span class='muted'>Draft: {v['draft']:g} m"
                 + (f"<br>Sail time: {v['sail_time']}" if v.get("sail_time") else "")
@@ -103,7 +104,11 @@ async def vessel_edit(request: web.Request) -> web.Response:
     """Change a vessel's name, draft or sail time."""
     home = request.app[HOME]
     vessel = next(
-        (v for v in DATA.vessels if str(v["id"]) == request.match_info["id"]),
+        (
+            v
+            for v in DATA.vessels
+            if str(v["id"]) == request.match_info["id"].split("-")[0]
+        ),
         None,
     )
     if vessel is None:
@@ -144,7 +149,7 @@ async def vessel_edit(request: web.Request) -> web.Response:
             "Save",
         )
         + "</div>"
-        + f"<a class='button quiet danger' href='{home}vessels/{vessel['id']}/remove'>"
+        + f"<a class='button danger' href='{home}vessels/{vessel['id']}/remove'>"
         "Remove</a>",
         back=("vessels", "Vessels"),
     )
@@ -154,7 +159,11 @@ async def vessel_edit(request: web.Request) -> web.Response:
 async def vessel_delete(request: web.Request) -> web.Response:
     """Remove a vessel after asking, or ask the owner to."""
     vessel = next(
-        (v for v in DATA.vessels if str(v["id"]) == request.match_info["id"]),
+        (
+            v
+            for v in DATA.vessels
+            if str(v["id"]) == request.match_info["id"].split("-")[0]
+        ),
         None,
     )
     if vessel is None:
@@ -168,6 +177,6 @@ async def vessel_delete(request: web.Request) -> web.Response:
     return remove_page(
         request,
         vessel["name"],
-        f"vessels/{vessel['id']}",
+        page_path("vessels", vessel),
         f"vessels/{vessel['id']}/remove",
     )

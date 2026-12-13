@@ -1,9 +1,3 @@
-IO_BOARDS = {
-    "io1": {"name": "IO Board 1", "can": "Node 1"},
-    "io2": {"name": "IO Board 2", "can": "Node 2"},
-}
-
-
 TASK_LISTS = {
     3: "Pump Retrofit",
     7: "Pump Seals",

@@ -522,3 +522,78 @@ async def test_an_unanswered_emodnet_is_tried_again_later_and_later(monkeypatch)
 
     assert waits == [600, 1200, 2400, 4800, 9600, 19200, 21600]
     assert farms == []
+
+
+@pytest.fixture
+def viewers(monkeypatch, site):
+    site.admins[4444] = "admin"
+    monkeypatch.setattr(
+        DATA,
+        "viewers",
+        [{"name": "Turbine", "link": "https://example.com/v", "user": "crew"}],
+    )
+    saved = {}
+
+    async def setting_save(name, value):
+        saved[name] = json.loads(value)
+
+    monkeypatch.setattr(turbines, "setting_save", setting_save)
+    return saved
+
+
+async def test_the_turbine_map_shows_the_interactive_viewers(client, viewers):
+    headers = await signed_in(client)
+
+    text = await (await client.get(f"{HOME}wtg", headers=headers)).text()
+
+    assert "<h2>Interactive Viewers</h2>" in text
+    assert "<b>Turbine</b><br>User: <code>crew</code>" in text
+    assert "href='https://example.com/v' target='_blank'" in text
+    assert "wtg/viewers" not in text
+
+
+async def test_an_admin_edits_the_interactive_viewers(client, viewers):
+    headers = await signed_in(client, 4444)
+    page = await (await client.get(f"{HOME}wtg/viewers", headers=headers)).text()
+    assert "Add a viewer" in page and "value='crew'" in page
+
+    sent = await admin_post(
+        client,
+        "wtg/viewers",
+        {
+            "name0": "",
+            "link0": "",
+            "name1": " Sub Station ",
+            "link1": "https://example.com/s",
+            "password1": "pw",
+        },
+    )
+
+    assert sent.status == 200
+    assert viewers["viewers"] == [
+        {"name": "Sub Station", "link": "https://example.com/s", "password": "pw"}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("typed", "message"),
+    [
+        ({"name0": "", "link0": "https://example.com/v"}, "Give each viewer a name"),
+        ({"name0": "Turbine", "link0": "javascript:alert(1)"}, "has to start with"),
+    ],
+)
+async def test_a_viewer_needs_a_name_and_a_web_link(client, viewers, typed, message):
+    sent = await admin_post(client, "wtg/viewers", typed)
+
+    assert message in await sent.text()
+    assert viewers == {}
+
+
+async def test_only_admins_edit_the_interactive_viewers(client, viewers):
+    headers = await signed_in(client)
+
+    page = await client.get(
+        f"{HOME}wtg/viewers", headers=headers, allow_redirects=False
+    )
+
+    assert page.status in (302, 403, 404)

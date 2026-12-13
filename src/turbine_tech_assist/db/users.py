@@ -5,7 +5,9 @@ from typing import Any
 
 from .core import db_session
 
-USER_COLUMNS = "SELECT user_id, name, is_admin, last_login, is_approved FROM users"
+USER_COLUMNS = (
+    "SELECT user_id, name, is_admin, last_login, is_approved, invited_by FROM users"
+)
 
 
 async def admin_add(user_id: int, name: str | None = None) -> None:
@@ -56,6 +58,14 @@ async def request_add(user_id: int, kind: str, name: str | None = None) -> None:
         )
 
 
+async def name_request(user_id: int, new_name: str | None) -> None:
+    """Keep the name someone has asked to change to, or None once decided."""
+    async with db_session() as cur:
+        await cur.execute(
+            "UPDATE users SET new_name = %s WHERE user_id = %s", (new_name, user_id)
+        )
+
+
 async def request_remove(user_id: int) -> bool:
     async with db_session() as cur:
         await cur.execute(
@@ -85,6 +95,7 @@ def _user_from_row(record: Any) -> dict[str, Any]:
         "is_admin": int(record["is_admin"]),
         "last_login": record.get("last_login"),
         "is_approved": int(record.get("is_approved") or 0),
+        "invited_by": record.get("invited_by"),
     }
 
 

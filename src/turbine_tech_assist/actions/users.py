@@ -1,5 +1,6 @@
 """People: signing up, feedback, requests, and the owner managing who can do what."""
 
+from collections import Counter
 from typing import Any
 
 import sentry_sdk
@@ -7,13 +8,16 @@ import sentry_sdk
 from ..db import (
     admin_add,
     admin_remove,
+    deletes_count,
     feedback_add,
     feedback_get,
+    name_request,
     notes_add,
     request_add,
     request_remove,
     user_add,
     user_approve,
+    user_rename,
     user_revoke,
 )
 from ..helpers import is_owner
@@ -51,6 +55,8 @@ DECISIONS = {
     ("admin", "deny"): "❌ Denied admin for {name}.",
     ("access", "approve"): "✅ Gave {name} access.",
     ("access", "deny"): "❌ Denied access for {name}.",
+    ("name", "approve"): "✅ Renamed {name}.",
+    ("name", "deny"): "❌ Kept the name {name}.",
 }
 
 
@@ -106,6 +112,18 @@ def contributions() -> dict[Any, list[dict[str, Any]]]:
     return found
 
 
+async def contribution_totals() -> Counter[Any]:
+    """How many things each person has added, edited and deleted, all counted
+    together: the one total the Users list, each person's page and Profile
+    show. Deletes come from their notifications, as the items are gone."""
+    return Counter(await deletes_count()) + Counter(
+        {
+            person: sum(c["added"] + len(c["edits"]) for c in done)
+            for person, done in contributions().items()
+        }
+    )
+
+
 async def tell_user(user_id: int, text: str, email: bool = False) -> None:
     """Tell someone their own news in their notifications, and by email too when
     it's about getting in (email), as they can't see the website before."""
@@ -132,9 +150,9 @@ async def grant_access(user_id: int, email: bool = False) -> None:
     await tell_user(
         user_id,
         f"You're in! You now have access to {SETTINGS.name}.\n\n"
-        "• Search fault codes, spare parts, Task Lists and the Library\n"
-        "• Browse the Library for guides, photos and PDFs\n"
-        "• Use Feedback on your Profile page if something's missing or wrong",
+        "• Search fault codes, spare parts, task lists and the library\n"
+        "• Browse the library for guides, photos and PDFs\n"
+        "• Tap Let us know on any page if something's missing or wrong",
         email=email,
     )
 
@@ -148,9 +166,9 @@ async def grant_admin(user_id: int, name: str) -> None:
     await tell_user(
         user_id,
         f"You're now an admin of {SETTINGS.name}.\n\n"
-        "You can add and edit fault codes, spare parts and Library pages, including "
-        "photos and PDFs. Changes go live straight away. Deletes need the "
-        "owner's OK first.",
+        "You can add and edit fault codes, spare parts and library pages, including "
+        "photos and PDFs. Changes go live straight away. Deletes need approving "
+        "first.",
     )
 
 
@@ -191,13 +209,34 @@ async def change_role(action: str, user_id: int, name: str) -> str:
     return "✅ Access removed."
 
 
+async def rename_user(user_id: int, new: str) -> None:
+    """Change someone's name. Everything they've added, edited or deleted
+    follows, as it keeps their account number."""
+    await user_rename(user_id, new)
+    DATA.names[user_id] = new
+    if user_id in DATA.admins:
+        DATA.admins[user_id] = new
+
+
 async def decide_request(kind: str, approve: bool, user_id: int) -> tuple[str, str]:
-    """Approve or deny an access or admin request. Returns the message, with a
-    {name} placeholder, and the person's name, so each screen can format it. A
-    request that's already been decided (a second tap) changes nothing."""
+    """Approve or deny an access, admin or name request. Returns the message,
+    with a {name} placeholder, and the person's name, so each screen can format
+    it. A request that's already been decided (a second tap) changes nothing."""
     name = DATA.names.get(user_id) or DATA.requests[kind].get(user_id)
     if user_id not in DATA.requests[kind]:
         return "ℹ️ That request has already been dealt with.", str(name or "")
+    if kind == "name":
+        new = DATA.requests["name"].pop(user_id)
+        await name_request(user_id, None)
+        if approve:
+            await rename_user(user_id, new)
+        await tell_user(
+            user_id,
+            f"Your name is now {new}."
+            if approve
+            else f"Your name change to {new} was declined.",
+        )
+        return DECISIONS[kind, "approve" if approve else "deny"], str(name or "them")
     if not approve:
         DATA.requests[kind].pop(user_id, None)
         await request_remove(user_id)
@@ -244,7 +283,28 @@ async def send_feedback(
         f"Feedback from {actor_name(user)}: {title}\n\n{text}",
         f"admin/feedback#t{thread}",
     )
-    return "✅ Thanks, sent to the owner."
+    return "✅ Thanks, we've got it."
+
+
+async def request_name(user: Any, new: str) -> str:
+    """Ask the owner to change your name to a new one; asking again replaces
+    the waiting one. Returns what to tell the person."""
+    new = " ".join(new.split())[:100]
+    if len(new.split()) < 2:
+        return "⚠️ Enter your full name: first and last."
+    name = DATA.names.get(user.id) or actor_name(user)
+    if new == name:
+        DATA.requests["name"].pop(user.id, None)
+        await name_request(user.id, None)
+        return "ℹ️ That's already your name."
+    DATA.requests["name"][user.id] = new
+    await name_request(user.id, new)
+    await email_alert(
+        f"Name change from {name}\n\n{name} has asked to be called {new}. "
+        "Approve or deny it on the Admin page.",
+        "admin?open=requests",
+    )
+    return "✅ Sent for approval."
 
 
 async def request_role(user: Any, kind: str) -> str:
@@ -269,4 +329,4 @@ async def request_role(user: Any, kind: str) -> str:
         + ". Approve or deny it on the Admin page.",
         "admin?open=requests",
     )
-    return "✅ Your request has been sent to the owner."
+    return "✅ Your request has been sent for approval."

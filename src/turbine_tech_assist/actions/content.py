@@ -1,5 +1,6 @@
 """Content pages and folders, and the photos and PDFs attached to pages."""
 
+import asyncio
 import re
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from ..db import (
     content_delete,
     content_update,
 )
-from ..helpers import is_owner
+from ..helpers import is_owner, library_order, page_path
 from ..notify import send_notification_turbine_tech_assist
 from ..settings import SETTINGS
 from ..storage import r2
@@ -22,11 +23,12 @@ from . import local_now
 from .deletes import request_delete
 
 MAX_TITLE = 60
-MAX_BODY = 3000
+MAX_BODY = 5000
 MAX_FILE_BYTES = 20 * 1024 * 1024
 FOLDERS = {"document": ("pdf", "pdf"), "photo": ("images", "jpg")}
 BULLET = re.compile(r"^(?:[├└•*·–-]\s+|[├└•](?=\S))")
 TITLE = re.compile(r"\*[^*]+\*")
+SAVING = asyncio.Lock()
 
 
 def tidy_text(body: str) -> str:
@@ -78,6 +80,19 @@ def where(node_id: int | None) -> str:
     return " › ".join(names) or "Library"
 
 
+def folder_places(skip: set[int] | None = None) -> list[tuple[int, str]]:
+    """Every folder something can go in, as its id and place such as
+    "Service › Oils", in library order, leaving out the ids in skip."""
+    return sorted(
+        (
+            (n["id"], where(n["id"]))
+            for n in DATA.content
+            if n["type"] == "folder" and n["id"] not in (skip or set())
+        ),
+        key=lambda p: [library_order(s) for s in p[1].split(" › ")],
+    )
+
+
 def find_node(node_id: int | str | None) -> dict[str, Any] | None:
     """The content item with this id, if there is one."""
     return next(
@@ -94,16 +109,24 @@ def has_file(node_id: int) -> bool:
 def title_problem(
     parent: int | None, title: str, node_id: int | None = None
 ) -> str | None:
-    """Why a title can't be used in a folder, or None if it can."""
-    taken = [
-        n["title"].lower()
-        for n in DATA.content
-        if n["parent_id"] == parent and n["id"] != node_id
-    ] + ([] if parent else ["io boards"])
+    """Why a title can't be used in a folder, or None if it can. A page's
+    address ends with its title in words, so no two in the same folder can
+    share those words, and the site's own words (new, edit, remove) are kept."""
+    wanted = page_path("library", {"title": title, "parent_id": parent})
+    clash = next(
+        (
+            n
+            for n in DATA.content
+            if n["id"] != node_id and page_path("library", n) == wanted
+        ),
+        None,
+    )
     if not 0 < len(title) <= MAX_TITLE:
         return f"Keep the title between 1 and {MAX_TITLE} characters."
-    if title.lower() in taken:
-        return "Something with that title is already there."
+    if wanted.rsplit("/", 1)[1] in ("", "new", "edit", "remove"):
+        return "Choose a title with other words in it."
+    if clash:
+        return f"A library page called {clash['title']} is already in this folder."
     return None
 
 
@@ -130,19 +153,20 @@ async def add_item(
         return None, "⚠️ The content didn't load, so it can't be changed."
     title = title.strip()
     body = tidy_text(body or "")
-    problem = title_problem(parent, title)
-    if not problem and kind == "page" and len(body or "") > MAX_BODY:
-        problem = f"Keep the text to {MAX_BODY} characters. It's {len(body or '')}."
-    if problem:
-        return None, f"⚠️ {problem}"
-    node = await content_add(
-        parent, kind, title, body if kind == "page" else None, user.id
-    )
-    DATA.content.append(node)
+    async with SAVING:
+        problem = title_problem(parent, title)
+        if not problem and kind == "page" and len(body or "") > MAX_BODY:
+            problem = f"Keep the text to {MAX_BODY} characters. It's {len(body or '')}."
+        if problem:
+            return None, f"⚠️ {problem}"
+        node = await content_add(
+            parent, kind, title, body if kind == "page" else None, user.id
+        )
+        DATA.content.append(node)
     if file:
         await attach(user, node, file)
     await send_notification_turbine_tech_assist(
-        user, "content_added", where(node["id"]), path=f"library/{node['id']}"
+        user, "content_added", where(node["id"]), path=page_path("library", node)
     )
     return node, f"✅ Added · {where(node['id'])}"
 
@@ -152,26 +176,27 @@ async def change_item(
 ) -> tuple[bool, str]:
     """Change a content item's title or a page's text, as one edit with one alert."""
     value = value.strip() if field == "title" else tidy_text(value)
-    if field == "title":
-        problem = title_problem(node["parent_id"], value, node["id"])
-    else:
-        problem = (
-            f"Keep the text to {MAX_BODY} characters. It's {len(value)}."
-            if len(value) > MAX_BODY
-            else None
-        )
-    if problem:
-        return False, f"⚠️ {problem}"
-    old = node[field]
-    if (old or "") == value:
-        return False, "ℹ️ No change."
-    editor = user.id
-    edited_at = local_now().strftime("%Y-%m-%d %H:%M")
-    await content_update(node["id"], field, value, editor, edited_at, old)
-    node[field] = value
-    node["edits"] = (node.get("edits") or []) + [
-        {"by": editor, "at": edited_at, "changes": {field: [old, value]}}
-    ]
+    async with SAVING:
+        if field == "title":
+            problem = title_problem(node["parent_id"], value, node["id"])
+        else:
+            problem = (
+                f"Keep the text to {MAX_BODY} characters. It's {len(value)}."
+                if len(value) > MAX_BODY
+                else None
+            )
+        if problem:
+            return False, f"⚠️ {problem}"
+        old = node[field]
+        if (old or "") == value:
+            return False, "ℹ️ No change."
+        editor = user.id
+        edited_at = local_now().strftime("%Y-%m-%d %H:%M")
+        await content_update(node["id"], field, value, editor, edited_at, old)
+        node[field] = value
+        node["edits"] = (node.get("edits") or []) + [
+            {"by": editor, "at": edited_at, "changes": {field: [old, value]}}
+        ]
     await send_notification_turbine_tech_assist(
         user,
         "content_edited",
@@ -181,9 +206,50 @@ async def change_item(
         if is_owner(user.id)
         else f"turbine:undo:content:{node['id']}:{len(node['edits']) - 1}",
         was=old,
-        path=f"library/{node['id']}",
+        path=page_path("library", node),
     )
     return True, f"✅ Saved · {where(node['id'])}"
+
+
+async def move_item(
+    user: Any, node: dict[str, Any], parent: int | None
+) -> tuple[bool, str]:
+    """Move a page or folder into another folder, or onto the homepage when
+    parent is None, as one edit with one alert. A folder can't go inside itself,
+    and the title has to be free in the folder it goes to."""
+    nodes = {n["id"]: n for n in DATA.content}
+    if parent is not None and (nodes.get(parent) or {}).get("type") != "folder":
+        return False, "⚠️ Pick a folder to move it to."
+    above = parent
+    while above in nodes:
+        if above == node["id"]:
+            return False, "⚠️ A folder can't go inside itself."
+        above = nodes[above]["parent_id"]
+    async with SAVING:
+        old = node["parent_id"]
+        if old == parent:
+            return False, "ℹ️ No change."
+        problem = title_problem(parent, node["title"], node["id"])
+        if problem:
+            return False, f"⚠️ {problem}"
+        editor = user.id
+        edited_at = local_now().strftime("%Y-%m-%d %H:%M")
+        await content_update(node["id"], "parent_id", parent, editor, edited_at, old)
+        node["parent_id"] = parent
+        node["edits"] = (node.get("edits") or []) + [
+            {"by": editor, "at": edited_at, "changes": {"parent_id": [old, parent]}}
+        ]
+    await send_notification_turbine_tech_assist(
+        user,
+        "content_edited",
+        where(node["id"]),
+        message=f"Moved from {where(old) if old else 'Homepage'}",
+        undo=None
+        if is_owner(user.id)
+        else f"turbine:undo:content:{node['id']}:{len(node['edits']) - 1}",
+        path=page_path("library", node),
+    )
+    return True, f"✅ Moved · {where(node['id'])}"
 
 
 async def remove_item(user: Any, node: dict[str, Any]) -> str:
@@ -256,7 +322,7 @@ async def set_file(user: Any, node: dict[str, Any], file: dict[str, Any]) -> str
         where(node["id"]),
         message="File replaced" if replaced else "File added",
         undo=None if is_owner(user.id) else f"turbine:undo:file:{added['id']}:0",
-        path=f"library/{node['id']}",
+        path=page_path("library", node),
     )
     return f"✅ Saved · {where(node['id'])}"
 
@@ -272,6 +338,6 @@ async def remove_file(user: Any, node: dict[str, Any]) -> str:
         "content_edited",
         where(node["id"]),
         message="File removed",
-        path=f"library/{node['id']}",
+        path=page_path("library", node),
     )
     return f"✅ File removed · {where(node['id'])}"

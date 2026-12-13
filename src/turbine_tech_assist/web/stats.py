@@ -7,6 +7,7 @@ from urllib.parse import quote
 from aiohttp import web
 
 from ..db import stats_get
+from ..helpers import page_path
 from ..store import DATA
 from .core import HOME, respond
 from .manage import admins_only
@@ -16,7 +17,9 @@ from .manage import admins_only
 async def stats(request: web.Request) -> web.Response:
     home = request.app[HOME]
     codes = {str(c["id"]): str(c["code"]) for c in DATA.codes.values()}
+    by_id = {str(c["id"]): c for c in DATA.codes.values()}
     pages = {str(n["id"]): n["title"] for n in DATA.content}
+    nodes = {str(n["id"]): n for n in DATA.content}
     sections: list[tuple[str, str, tuple[str, ...], list[tuple[str, str, tuple]]]] = [
         (
             "Searched, nothing found",
@@ -50,17 +53,25 @@ async def stats(request: web.Request) -> web.Response:
             "",
             ("Code", "Opens"),
             [
-                (f"codes/{r['name']}", codes[r["name"]], (str(r["hits"]),))
+                (
+                    page_path("codes", by_id[r["name"]]),
+                    codes[r["name"]],
+                    (str(r["hits"]),),
+                )
                 for r in await stats_get("code", limit=30)
                 if r["name"] in codes
             ][:10],
         ),
         (
-            "Most opened Library pages",
+            "Most opened library pages",
             "",
             ("Page", "Opens"),
             [
-                (f"library/{r['name']}", pages[r["name"]], (str(r["hits"]),))
+                (
+                    page_path("library", nodes[r["name"]]),
+                    pages[r["name"]],
+                    (str(r["hits"]),),
+                )
                 for r in await stats_get("library", limit=30)
                 if r["name"] in pages
             ][:10],

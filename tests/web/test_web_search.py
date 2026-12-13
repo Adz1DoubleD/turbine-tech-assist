@@ -10,7 +10,7 @@ async def test_search_finds_library_pages_with_where_they_are(client):
 
     assert "<h2>Library</h2>" in text
     assert (
-        "<a class='hit' href='/turbine-tech-assist/library/2'><b><mark>Oil</mark> "
+        "<a class='hit' href='/turbine-tech-assist/library/gearbox/oil-change'><b><mark>Oil</mark> "
         "change</b><span class='muted'>Library › Gearbox</span>"
         "<span>Use new <mark>oil</mark>, see manual</span></a>"
     ) in text
@@ -25,7 +25,7 @@ async def test_search_finds_codes_parts_and_task_lists_together(client):
     ).text()
 
     assert "<h2>Fault Codes</h2>" in text
-    assert "href='/turbine-tech-assist/codes/5'><b>E100</b>" in text
+    assert "href='/turbine-tech-assist/codes/E100'><b>E100</b>" in text
     assert "Reset &lt;the&gt; <mark>pump</mark>" in text
     assert "<h2>Task Lists</h2>" in text
     assert "href='/turbine-tech-assist/task-lists?q=3'><b>3</b>" in text

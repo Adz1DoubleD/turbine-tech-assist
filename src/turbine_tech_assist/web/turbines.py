@@ -2,6 +2,7 @@
 and for tidal turbines, when each vessel can reach it today and tomorrow."""
 
 import html
+import json
 import math
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -11,11 +12,13 @@ from aiohttp import web
 from .. import weather
 from ..actions.tidal import MSL_ESTIMATE, SURGE_SHOWN
 from ..actions.vessels import SAIL_HOURS
+from ..db import setting_save
 from ..helpers import find_wtg
 from ..settings import SETTINGS
 from ..store import DATA
 from ..tides import access_windows
-from .core import ADMIN, HOME, respond
+from .core import ADMIN, HOME, done, field, form, respond
+from .manage import admins_only
 from .site_map import site_map as draw_site_map
 
 
@@ -32,7 +35,33 @@ async def wtg(request: web.Request) -> web.Response:
             f"<h1>Turbine Map</h1><form class='search' action='{home}wtg'>"
             "<input type='search' name='q' aria-label='WTG' placeholder="
             "'Search WTG serials' required autofocus>"
-            "<button type='submit'>Search</button></form>" + site_map,
+            "<button type='submit'>Search</button></form>"
+            + site_map
+            + (
+                "<h2>Interactive Viewers</h2>"
+                + "".join(
+                    f"<div class='card split'><span><b>{html.escape(v['name'])}</b>"
+                    + "".join(
+                        f"<br>{label}: <code>{html.escape(v[key])}</code>"
+                        for key, label in (("user", "User"), ("password", "Password"))
+                        if v.get(key)
+                    )
+                    + f"</span><a class='button quiet small' href='{html.escape(v['link'])}'"
+                    " target='_blank' rel='noopener'>Open</a></div>"
+                    for v in DATA.viewers
+                )
+                + (
+                    "<div class='actions'><a class='button"
+                    + (" quiet" if DATA.viewers else "")
+                    + f"' href='{home}wtg/viewers'>"
+                    + ("Edit" if DATA.viewers else "Add")
+                    + "</a></div>"
+                    if request[ADMIN]
+                    else ""
+                )
+                if request[ADMIN] or DATA.viewers
+                else ""
+            ),
             back=("", "Home"),
         )
     search = (
@@ -65,7 +94,7 @@ async def wtg(request: web.Request) -> web.Response:
                 f"{int(abs(v)):02d}° {(abs(v) - int(abs(v))) * 60:06.3f}′{sides[v < 0]}"
                 for v, sides in ((lat, "NS"), (lon, "EW"))
             )
-            + "</code></span><a class='button quiet' href='https://www.google.com/"
+            + "</code></span><a class='button quiet small' href='https://www.google.com/"
             f"maps/search/?api=1&amp;query={lat},{lon}' target='_blank' "
             "rel='noopener'>Open in Maps</a>"
             if lat is not None and lon is not None
@@ -86,7 +115,7 @@ async def wtg(request: web.Request) -> web.Response:
             f"<div class='card split'><span><b>Tidal:</b> {bank:g} m above Chart "
             "Datum</span>"
             + (
-                f"<a class='button quiet' href='{home}tidal/{html.escape(str(wtg))}'>"
+                f"<a class='button quiet small' href='{home}tidal/{html.escape(str(wtg))}'>"
                 "Edit</a>"
                 if request[ADMIN]
                 else ""
@@ -195,5 +224,56 @@ async def wtg(request: web.Request) -> web.Response:
         request,
         name,
         search + found + (f"<h2>Site map</h2>{site_map}" if site_map else ""),
+        back=("wtg", "Turbine Map"),
+    )
+
+
+@admins_only
+async def viewers(request: web.Request) -> web.Response:
+    """Change the interactive viewers on the Turbine Map page: each one's name,
+    link and login. Clearing a viewer's name and link removes it."""
+    home = request.app[HOME]
+    rows = [dict(v) for v in DATA.viewers] + [{}]
+    problem = ""
+    if request.method == "POST":
+        sent = await request.post()
+        rows = [
+            {
+                key: str(sent.get(f"{key}{i}", "")).strip()
+                for key in ("name", "link", "user", "password")
+            }
+            for i in range(sum(str(k).startswith("name") for k in sent))
+        ]
+        kept = [r for r in rows if r["name"] or r["link"]]
+        if any(not 0 < len(r["name"]) <= 60 for r in kept):
+            problem = "Give each viewer a name of up to 60 characters."
+        elif any(not r["link"].startswith(("https://", "http://")) for r in kept):
+            problem = "Each link has to start with https://."
+        else:
+            DATA.viewers = [{k: v for k, v in r.items() if v} for r in kept]
+            await setting_save("viewers", json.dumps(DATA.viewers))
+            raise done(request, "wtg", "✅ Saved · Interactive Viewers")
+    return respond(
+        request,
+        "Interactive Viewers",
+        "<h1>Interactive Viewers</h1>"
+        "<p class='muted'>Shown on the Turbine Map page. Clear a viewer's name "
+        "and link to remove it.</p>"
+        + (f"<div class='card note'>⚠️ {html.escape(problem)}</div>" if problem else "")
+        + form(
+            request,
+            f"{home}wtg/viewers",
+            "".join(
+                f"<h2>{'Add a viewer' if i == len(rows) - 1 else 'Viewer'}</h2>"
+                "<div class='card'>"
+                + field("Name", f"name{i}", r.get("name", ""), maxlength=60)
+                + field("Link", f"link{i}", r.get("link", ""), kind="url")
+                + field("User (optional)", f"user{i}", r.get("user", ""))
+                + field("Password (optional)", f"password{i}", r.get("password", ""))
+                + "</div>"
+                for i, r in enumerate(rows)
+            ),
+            "Save",
+        ),
         back=("wtg", "Turbine Map"),
     )

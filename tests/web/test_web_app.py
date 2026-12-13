@@ -40,8 +40,10 @@ async def test_the_service_worker_keeps_opened_pages_for_when_there_is_no_signal
     assert "r.mode==='navigate'" in text and "/files/" in text
     assert "caches.match(r)" in text and "setTimeout(ok,4000)" in text
     assert "<body data-saved>" in text
-    assert "caches.delete(C)" in text
-    assert "You're offline" in text
+    assert "caches.delete(C)" in text and "get('X-Offline')!=='no'" in text
+    assert "no-store" not in text
+    assert "Turbine Offline" in text and "Saved on this phone" in text
+    assert "Try again" in text and "caches.open('pages')" in text
 
 
 async def test_pages_have_a_no_signal_bar_and_hold_forms_without_signal(client):
@@ -138,6 +140,36 @@ async def test_a_missing_page_shows_the_site_not_found_page(client):
     stranger = await client.get("/turbine-tech-assist/codes/999999")
     text = await signed.text()
 
-    assert signed.status == 404 and "<h1>Page not found</h1>" in text
+    assert signed.status == 404 and "<h1 data-gone>Page not found</h1>" in text
     assert "href='/turbine-tech-assist/'>Go to Home</a>" in text
+    assert "title=Page+not+found%3A+no-such-page&amp;from='>Let us know</a>" in text
     assert stranger.status in (200, 404)
+
+
+async def test_admins_dont_get_let_us_know_on_the_not_found_page(client, site):
+    site.admins[4444] = "admin"
+    headers = await signed_in(client, 4444)
+
+    text = await (
+        await client.get("/turbine-tech-assist/codes/no-such-code", headers=headers)
+    ).text()
+
+    assert "<h1 data-gone>Page not found</h1>" in text and "Let us know" not in text
+
+
+@pytest.mark.parametrize(
+    ("path", "goes_to"),
+    [
+        ("codes/", "/turbine-tech-assist/codes"),
+        ("codes/E100/", "/turbine-tech-assist/codes/E100"),
+        ("codes/?q=E1", "/turbine-tech-assist/codes?q=E1"),
+    ],
+)
+async def test_a_stray_slash_at_the_end_is_dropped(client, path, goes_to):
+    headers = await signed_in(client)
+
+    r = await client.get(
+        f"/turbine-tech-assist/{path}", headers=headers, allow_redirects=False
+    )
+
+    assert r.status == 301 and r.headers["Location"] == goes_to
