@@ -1,5 +1,16 @@
 # Changelog
 
+## [8.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v7.0.0...v8.0.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* /io and old codes/<id> addresses are gone (no forwarding), the io_boards table is no longer read, the IO boards import is removed, and users needs invited_by and new_name columns before this version starts.
+
+### Features
+
+* invites, readable addresses, IO boards in the Library and real offline pages ([#129](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/129)) ([8434c8e](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/8434c8e785ea37cde3186f7cab720e19b2b0adfb))
+
 ## [7.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.3.0...v7.0.0) (2026-12-11)
 
 
