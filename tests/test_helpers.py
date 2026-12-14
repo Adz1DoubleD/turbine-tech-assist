@@ -108,6 +108,11 @@ def test_find_parts_accessory_not_penalised_when_searched():
     assert helpers.find_parts("oil pump bracket", PARTS)[0]["part_no"] == "PN10044840"
 
 
+def test_find_parts_leaves_out_part_matches_when_some_have_every_word():
+    assert helpers.find_parts("yaw motor", PARTS) == [PARTS[2]]
+    assert helpers.find_parts("yaw gearbox", PARTS) == [PARTS[2]]
+
+
 def test_find_parts_empty_query():
     assert helpers.find_parts("", PARTS) == []
 

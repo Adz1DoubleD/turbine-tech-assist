@@ -129,6 +129,7 @@ def find_parts(
     words = re.findall(r"\w+", q)
 
     scored: list[tuple[float, dict[str, Any]]] = []
+    best: list[tuple[float, dict[str, Any]]] = []
     for p in parts:
         part_no = p["part_no"].lower()
         stock_no = (p.get("stock_no") or "").lower()
@@ -137,13 +138,15 @@ def find_parts(
         if q in (part_no, stock_no):
             return [p]
         if part_no.startswith(q) or (stock_no and stock_no.startswith(q)):
-            scored.append((500, p))
+            best.append((500, p))
             continue
         hits = sum(w in hay for w in words)
         if hits == len(words):
             score = 300 + sum(w in desc for w in words) * 40 - len(desc) / 10
             score -= 50 * sum(a in desc and a not in q for a in SKIPPED_WORDS)
-        elif hits:
+            best.append((score, p))
+            continue
+        if hits:
             score = 100 * hits / len(words) + sum(w in desc for w in words) * 10
         else:
             ratio = difflib.SequenceMatcher(None, q, desc).ratio()
@@ -152,5 +155,6 @@ def find_parts(
             score = ratio * 100
         scored.append((score, p))
 
+    scored = best or scored
     scored.sort(key=lambda t: t[0], reverse=True)
     return [p for _, p in scored[:limit]]

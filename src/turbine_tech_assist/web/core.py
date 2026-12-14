@@ -17,6 +17,7 @@ from .pages import PATHS, SVG, page
 SESSION_COOKIE = "turbine_tech_assist_session"
 DONE_COOKIE = "turbine_tech_assist_done"
 SESSION_DAYS = 30
+MOST = 100
 HOME = web.AppKey("home", str)
 USER = web.RequestKey("user_id", int)
 ACTOR = web.RequestKey("actor", SimpleNamespace)
@@ -83,6 +84,25 @@ def let_us_know(
         + html.escape(urlencode({"title": title, "from": came_from}))
         + "'>Let us know</a></p>"
     )
+
+
+def show_all(href: str, found: int, shown: int, label: str) -> str:
+    """Under a list cut short at shown: a button to see up to MOST of the found,
+    or, when MOST are already showing, a line asking for another word. Lists
+    are found with a limit of MOST + 1, so more than MOST means there are more."""
+    if found <= shown:
+        return ""
+    if shown < MOST:
+        return (
+            f"<a class='button quiet' href='{href}'>"
+            + (
+                f"Show the first {MOST} {label}"
+                if found > MOST
+                else f"Show all {found} {label}"
+            )
+            + "</a>"
+        )
+    return "<p class='muted'>Add another word to narrow it down.</p>"
 
 
 def done(request: web.Request, path: str, message: str) -> web.HTTPFound:

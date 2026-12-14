@@ -195,6 +195,58 @@ async def test_parts_show_both_numbers_and_the_location(client, monkeypatch):
     assert "<code>PN123</code>" in text
     assert "Store No: <code>998877</code>" in text
     assert "B016" in text
+    assert "1 spare part matches <b>yaw</b>" in text
+
+
+async def test_more_than_twenty_parts_get_a_show_all_button(client):
+    DATA.parts = [
+        {"id": i, "part_no": f"PN{i}", "description": f"FILTER {i}"} for i in range(25)
+    ]
+    headers = await signed_in(client)
+
+    async def text(params):
+        return await (
+            await client.get(
+                "/turbine-tech-assist/parts", params=params, headers=headers
+            )
+        ).text()
+
+    first, every = await text({"q": "filter"}), await text({"q": "filter", "all": ""})
+
+    assert first.count("<div class='card'><b>FILTER") == 20
+    assert (
+        "<p class='muted'>25 spare parts match <b>filter</b> · showing the first 20</p>"
+    ) in first
+    assert "<p class='muted'>25 spare parts match <b>filter</b></p>" in every
+    assert (
+        "href='/turbine-tech-assist/parts?q=filter&amp;all'>Show all 25 Spare Parts</a>"
+    ) in first
+    assert every.count("<div class='card'><b>FILTER") == 25
+    assert "Show all" not in every
+    assert "narrow it down" not in every
+
+
+async def test_over_a_hundred_parts_shows_a_hundred_and_says_narrow_it(client):
+    DATA.parts = [
+        {"id": i, "part_no": f"PN{i}", "description": f"BOLT {i}"} for i in range(130)
+    ]
+    headers = await signed_in(client)
+
+    async def text(params):
+        return await (
+            await client.get(
+                "/turbine-tech-assist/parts", params=params, headers=headers
+            )
+        ).text()
+
+    first, every = await text({"q": "bolt"}), await text({"q": "bolt", "all": ""})
+
+    assert "100+ spare parts match <b>bolt</b> · showing the first 20" in first
+    assert "100+ spare parts match <b>bolt</b> · showing the first 100" in every
+    assert ">Show the first 100 Spare Parts</a>" in first
+    assert every.count("<div class='card'><b>BOLT") == 100
+    assert "Add another word to narrow it down." in every
+    assert "Show the first" not in every
 
 
 async def test_a_folder_lists_its_pages(client):

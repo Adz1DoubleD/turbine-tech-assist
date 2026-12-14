@@ -20,7 +20,7 @@ from ..helpers import (
 from ..settings import SETTINGS
 from ..storage import r2
 from ..store import DATA
-from .core import ADMIN, HOME, let_us_know, respond
+from .core import ADMIN, HOME, MOST, let_us_know, respond, show_all
 from .pages import PATHS, SVG, markdown
 
 
@@ -309,10 +309,11 @@ async def parts(request: web.Request) -> web.Response:
             ),
             back=("", "Home"),
         )
-    results = find_parts(text, DATA.parts, limit=20)
+    results = find_parts(text, DATA.parts, limit=MOST + 1)
     await stat_add("search", " ".join(text.lower().split()), len(results))
+    shown = MOST if "all" in request.query else 20
     cards = []
-    for p in results:
+    for p in results[:shown]:
         lines = [
             f"{html.escape(SETTINGS.part_no_label)}: <code>"
             f"{html.escape(p['part_no'])}</code>"
@@ -345,8 +346,20 @@ async def parts(request: web.Request) -> web.Response:
         f"<input type='search' name='q' value='{html.escape(text)}' required>"
         "<button type='submit'>Search</button></form>"
         + (
+            f"<p class='muted'>{f'{MOST}+' if len(results) > MOST else len(results)} "
+            f"{'spare part matches' if len(results) == 1 else 'spare parts match'} "
+            f"<b>{html.escape(text)}</b>"
+            + (f" · showing the first {shown}" if len(results) > shown else "")
+            + "</p>"
+            if results
+            else ""
+        )
+        + (
             "".join(cards)
             or f"<div class='card'>No parts match <b>{html.escape(text)}</b>.</div>"
+        )
+        + show_all(
+            f"{home}parts?q={quote(text)}&amp;all", len(results), shown, "Spare Parts"
         )
         + (
             f"<a class='button' href='{home}parts/new'>Add Spare Part</a>"
