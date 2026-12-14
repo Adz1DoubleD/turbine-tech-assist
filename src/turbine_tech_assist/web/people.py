@@ -68,114 +68,100 @@ async def admin(request: web.Request) -> web.Response:
         reverse=True,
     )
     emails = await account_emails() if owner and any(DATA.requests.values()) else {}
-    cards = [
+    people_rows = [
         (
-            "requests",
-            "Requests",
-            [
-                (
-                    f"<b>{html.escape(str(name))}</b> {wants}"
-                    f"<span class='muted'>{html.escape(emails.get(uid, ''))}</span>",
-                    form(request, f"{home}requests/{kind}/{uid}/approve", "", "Approve")
-                    + form(
-                        request, f"{home}requests/{kind}/{uid}/deny", "", "Deny"
-                    ).replace(*quiet),
-                )
-                for kind in ("admin", "access", "name")
-                for uid, asked in (DATA.requests[kind].items() if owner else [])
-                for name, wants in [
-                    (
-                        DATA.names.get(uid) or asked,
-                        f"wants to be called <b>{html.escape(asked)}</b>",
-                    )
-                    if kind == "name"
-                    else (
-                        asked,
-                        "wants admin rights"
-                        if kind == "admin"
-                        else "wants their access back",
-                    )
-                ]
-            ],
-            "",
-        ),
-        (
-            "deletes",
-            "Delete Requests",
-            [
-                (
-                    f"<b>{html.escape(DATA.names.get(r['user_id'], 'Someone'))}</b> "
-                    f"wants to delete the {KINDS[r['kind']]}: "
-                    f"{html.escape(r['label'])}",
-                    form(
-                        request,
-                        f"{home}requests/delete/{r['id']}/approve",
-                        "",
-                        "Delete",
-                    ).replace(
-                        "<button type='submit'>",
-                        "<button type='submit' class='danger'>",
-                    )
-                    + form(
-                        request, f"{home}requests/delete/{r['id']}/deny", "", "Keep"
-                    ).replace(*quiet),
-                )
-                for r in (DATA.delete_requests.values() if owner else [])
-            ],
-            "danger",
-        ),
-        (
-            "feedback",
-            "New Feedback",
-            [
-                (
-                    f"<a href='{home}admin/feedback#t{f['thread']}'>"
-                    + html.escape(
-                        f["title"]
-                        or f["message"][:80] + ("…" if len(f["message"]) > 80 else "")
-                    )
-                    + f"</a><span class='muted'>{f['sent_at']:%d %b %H:%M} · "
-                    + html.escape(f["name"] or f["email"] or "Unknown")
-                    + "</span>",
-                    form(
-                        request,
-                        f"{home}admin/feedback",
-                        f"<input type='hidden' name='thread' value='{f['thread']}'>"
-                        "<input type='hidden' name='do' value='read'>"
-                        "<input type='hidden' name='from' value='admin'>",
-                        "✕",
-                    ).replace(
-                        "<button type='submit'>",
-                        "<button type='submit' class='quiet small' "
-                        "aria-label='Mark as read'>",
-                    ),
-                )
-                for f in new_feedback
-            ],
-            "",
-        ),
-    ]
-    changes = (await notices(request, "admin"))[0] if owner else []
-    waiting = [
-        notice_card(
-            request,
-            key,
-            heading,
-            rows,
-            clear=(
-                "profile",
-                "<input type='hidden' name='do' value='seen'>"
-                "<input type='hidden' name='group' value='feedback'>"
-                "<input type='hidden' name='id' value='0'>"
-                "<input type='hidden' name='from' value='admin'>",
-            )
-            if key == "feedback"
-            else None,
-            tone=tone,
+            f"<b>{html.escape(str(name))}</b> {wants}"
+            f"<span class='muted'>{html.escape(emails.get(uid, ''))}</span>",
+            form(request, f"{home}requests/{kind}/{uid}/approve", "", "Approve")
+            + form(request, f"{home}requests/{kind}/{uid}/deny", "", "Deny").replace(
+                *quiet
+            ),
         )
-        for key, heading, rows, tone in cards
-        if rows
-    ] + changes
+        for kind in ("admin", "access", "name")
+        for uid, asked in (DATA.requests[kind].items() if owner else [])
+        for name, wants in [
+            (
+                DATA.names.get(uid) or asked,
+                f"wants to be called <b>{html.escape(asked)}</b>",
+            )
+            if kind == "name"
+            else (
+                asked,
+                "wants admin rights" if kind == "admin" else "wants their access back",
+            )
+        ]
+    ]
+    delete_rows = [
+        (
+            f"<b>{html.escape(DATA.names.get(r['user_id'], 'Someone'))}</b> "
+            f"wants to delete the {KINDS[r['kind']]}: "
+            f"{html.escape(r['label'])}",
+            form(
+                request,
+                f"{home}requests/delete/{r['id']}/approve",
+                "",
+                "Delete",
+            ).replace(
+                "<button type='submit'>",
+                "<button type='submit' class='danger'>",
+            )
+            + form(
+                request, f"{home}requests/delete/{r['id']}/deny", "", "Keep"
+            ).replace(*quiet),
+        )
+        for r in (DATA.delete_requests.values() if owner else [])
+    ]
+    feedback_rows = [
+        (
+            f"<a href='{home}admin/feedback#t{f['thread']}'>"
+            + html.escape(
+                f["title"]
+                or f["message"][:80] + ("…" if len(f["message"]) > 80 else "")
+            )
+            + f"</a><span class='muted'>{f['sent_at']:%d %b %H:%M} · "
+            + html.escape(f["name"] or f["email"] or "Unknown")
+            + "</span>",
+            form(
+                request,
+                f"{home}admin/feedback",
+                f"<input type='hidden' name='thread' value='{f['thread']}'>"
+                "<input type='hidden' name='do' value='read'>"
+                "<input type='hidden' name='from' value='admin'>",
+                "✕",
+            ).replace(
+                "<button type='submit'>",
+                "<button type='submit' class='quiet small' aria-label='Mark as read'>",
+            ),
+        )
+        for f in new_feedback
+    ]
+    waiting = (
+        (
+            await notices(
+                request, "admin", {"people": people_rows, "changes": delete_rows}
+            )
+        )[0]
+        if owner
+        else []
+    ) + (
+        [
+            notice_card(
+                request,
+                "feedback",
+                "New Feedback",
+                feedback_rows,
+                clear=(
+                    "profile",
+                    "<input type='hidden' name='do' value='seen'>"
+                    "<input type='hidden' name='group' value='feedback'>"
+                    "<input type='hidden' name='id' value='0'>"
+                    "<input type='hidden' name='from' value='admin'>",
+                ),
+            )
+        ]
+        if feedback_rows
+        else []
+    )
     groups = [
         (
             "Entries",

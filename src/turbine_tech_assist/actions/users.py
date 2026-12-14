@@ -255,8 +255,19 @@ async def decide_request(kind: str, approve: bool, user_id: int) -> tuple[str, s
 
 
 async def register(user: Any) -> None:
-    """Record someone the first time they log in."""
-    await user_add(user.id, user.username or user.full_name)
+    """Record someone the first time they log in, and tell the owner about
+    anyone new on the Admin page and their phones."""
+    name = user.username or user.full_name
+    owner = int(SETTINGS.owner_id or 0)
+    if await user_add(user.id, name) and owner and user.id != owner:
+        try:
+            await push_note(
+                await notes_add(
+                    "joined", f"{name} joined", f"users/{user.id}", user_id=owner
+                )
+            )
+        except Exception as e:
+            sentry_sdk.capture_exception(e)
 
 
 async def send_feedback(
@@ -303,7 +314,7 @@ async def request_name(user: Any, new: str) -> str:
     await email_alert(
         f"Name change from {name}\n\n{name} has asked to be called {new}. "
         "Approve or deny it on the Admin page.",
-        "admin?open=requests",
+        "admin?open=people",
     )
     return "✅ Sent for approval."
 
@@ -328,6 +339,6 @@ async def request_role(user: Any, kind: str) -> str:
         f"{title} request from {name}\n\n{name} has asked for "
         + ("admin rights" if kind == "admin" else "their access back")
         + ". Approve or deny it on the Admin page.",
-        "admin?open=requests",
+        "admin?open=people",
     )
     return "✅ Your request has been sent for approval."

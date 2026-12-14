@@ -192,8 +192,8 @@ async def test_the_owner_sees_and_decides_requests(client, site, db):
     access = await post(client, f"requests/access/{NEWBIE}/approve")
     delete = await post(client, "requests/delete/3/deny")
 
-    assert "<summary>Requests (1)</summary>" in home
-    assert "<summary>Delete Requests (1)</summary>" in home
+    assert "<summary>People (1)</summary>" in home
+    assert "<summary>Content Changes (1)</summary>" in home
     assert "<b>@new_bie</b> wants their access back" in page
     assert "wants to delete the code: E100" in page
     assert "</svg>Gave new_bie access." in await access.text()
@@ -455,7 +455,8 @@ async def test_waiting_requests_show_on_admin_with_a_badge_for_the_owner(
     for_admin = await (await get(client, "", ADMIN)).text()
 
     assert "<h2>Notifications</h2>" in admin_page
-    assert "<div class='card notice danger' id='n-deletes'>" in admin_page
+    assert "<div class='card notice ' id='n-changes'>" in admin_page
+    assert "<div class='card notice ' id='n-people'>" in admin_page
     assert "<b>Sam Smith</b> wants admin rights" in admin_page
     assert "<b>ann</b> wants to delete the part: PN123 - YAW MOTOR" in admin_page
     assert f"/requests/admin/{APPROVED}/approve'" in admin_page
@@ -528,7 +529,7 @@ async def test_people_ask_to_change_their_name_and_the_owner_decides(
     assert "<span class='sub'>Waiting for approval: Samuel Smith</span>" in profile
     assert "Sam Smith</b> wants to be called <b>Samuel Smith</b>" in admin_page
     assert "has asked to be called Samuel Smith" in emailed[0][0]
-    assert emailed[0][1] == "admin?open=requests"
+    assert emailed[0][1] == "admin?open=people"
     assert "Renamed Sam Smith." in await approved.text()
     assert "already been dealt with" in await again.text()
     assert renamed == [(APPROVED, "Samuel Smith")]

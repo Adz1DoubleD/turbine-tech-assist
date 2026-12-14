@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -30,3 +31,32 @@ async def test_the_owner_letting_someone_in_emails_them(sent):
 
     assert sent.await_args.args[0].startswith("You're in!")
     assert sent.await_args.kwargs == {"user_id": 7}
+
+
+@pytest.mark.asyncio
+async def test_the_owner_hears_about_each_new_person_once(monkeypatch):
+    first = {7: True, 8: False, 1: True}
+    notes, pushed = [], []
+
+    async def user_add(user_id, name=None):
+        return first[user_id]
+
+    async def notes_add(kind, text, path="", user_id=None):
+        notes.append((kind, text, path, user_id))
+        return len(notes)
+
+    async def push_note(note_id):
+        pushed.append(note_id)
+
+    monkeypatch.setattr(users, "user_add", user_add)
+    monkeypatch.setattr(users, "notes_add", notes_add)
+    monkeypatch.setattr(users, "push_note", push_note)
+    monkeypatch.setattr(users.SETTINGS, "owner_id", "1")
+
+    for user_id in (7, 8, 1):
+        await users.register(
+            SimpleNamespace(id=user_id, username=None, full_name="Jo Bloggs")
+        )
+
+    assert notes == [("joined", "Jo Bloggs joined", "users/7", 1)]
+    assert pushed == [1]

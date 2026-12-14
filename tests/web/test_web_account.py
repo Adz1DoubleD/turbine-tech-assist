@@ -5,6 +5,7 @@ import pytest
 from web_setup import APPROVED, STRANGER, form_token, signed_in
 
 from turbine_tech_assist.actions import users as user_actions
+from turbine_tech_assist.web import people
 
 
 @pytest.fixture
@@ -82,7 +83,7 @@ async def test_everyone_starts_with_replies_on_and_content_changes_off(
         )
     ).text()
     assert page.count("Turn Off") == 1 and page.count("Turn On") == 1
-    assert "<li class=under>" not in page and ">Requests</span>" not in page
+    assert "<li class=under>" not in page and ">Account</span>" not in page
 
     r = await post(client, "profile", {"do": "replies"})
 
@@ -132,8 +133,8 @@ async def test_notifications_are_grouped_and_cleared(client, accounts):
     assert "<summary>Content Changes" not in owner_profile
     assert "<summary>Content Changes (1)</summary>" in user and "Undo" not in user
     assert "Updates" not in user and ">Clear All</button>" in user
-    assert "<summary>Requests (1)</summary>" in user
-    assert "<div class='card notice warn' id='n-account'>" in user
+    assert "<summary>Account (1)</summary>" in user
+    assert "<div class='card notice info' id='n-account'>" in user
     assert user.count("aria-label='Clear this one'>✕</button>") == 2
     assert user.count("aria-label='Clear all of these'>Clear</button>") == 2
 
@@ -167,7 +168,7 @@ async def test_settings_send_an_admin_request_once(client, site, sent):
     assert sent.emails.await_count == 1
     email = sent.emails.await_args
     assert email.args[0].startswith("Admin request from Sam\n")
-    assert email.args[1] == "admin?open=requests"
+    assert email.args[1] == "admin?open=people"
 
 
 async def test_admin_rights_are_a_row_for_people_who_arent_admins(
@@ -293,3 +294,53 @@ async def test_the_feedback_form_offers_admin_rights_to_people_who_arent_admins(
     assert "admin rights" not in owner and "admin request" not in owner
     assert "Your admin request is waiting for approval." in waiting
     assert "profile/admin" not in waiting
+
+
+async def test_the_owners_people_card_and_clear_all(
+    client, site, accounts, monkeypatch
+):
+    monkeypatch.setattr(people, "account_emails", AsyncMock(return_value={}))
+    when = datetime(2026, 12, 14, 9, 0)
+    accounts.notes += [
+        {
+            "id": 5,
+            "kind": "joined",
+            "text": "Jo Bloggs joined",
+            "path": "users/7",
+            "undo_ref": None,
+            "sent_at": when,
+            "by_name": None,
+            "for": 9999,
+            "new": 1,
+        },
+        {
+            "id": 4,
+            "kind": "account",
+            "text": "Your name is now Adam.",
+            "path": "",
+            "undo_ref": None,
+            "sent_at": when,
+            "by_name": None,
+            "for": 9999,
+            "new": 1,
+        },
+    ]
+    owner = await signed_in(client, 9999)
+
+    admin_page = await (
+        await client.get("/turbine-tech-assist/admin", headers=owner)
+    ).text()
+    assert "<div class='card notice info' id='n-people'><form" in admin_page
+    assert "<summary>People (1)</summary>" in admin_page
+    assert "users/7'>Jo Bloggs joined</a>" in admin_page
+
+    site.requests["admin"] = {APPROVED: "Sam"}
+    admin_page = await (
+        await client.get("/turbine-tech-assist/admin", headers=owner)
+    ).text()
+    assert "<div class='card notice ' id='n-people'><details>" in admin_page
+    assert "<summary>People (2)</summary>" in admin_page
+
+    await post(client, "profile", {"do": "seen", "group": "all", "id": "5"}, 9999)
+
+    assert [n["new"] for n in accounts.notes] == [1, 0]
