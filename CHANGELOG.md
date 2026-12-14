@@ -1,9 +1,5 @@
 # Changelog
 
-## Beta (before 1.0.0)
-
-Everything before 1.0.0 was the beta. Those versions were removed from PyPI and their GitHub releases are tagged beta-<version>.
-
 ## [1.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-8.0.0...v1.0.0) (2026-12-14)
 
 
@@ -14,6 +10,10 @@ Everything before 1.0.0 was the beta. Those versions were removed from PyPI and 
 ### Features
 
 * phone notifications in the installed app, two notification switches, 1.0.0 ([#131](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/131)) ([f4efd58](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/f4efd58ed8979a0eed183dd7ba273e252b82393e))
+
+## Beta (before 1.0.0)
+
+Everything before 1.0.0 was the beta. Those versions were removed from PyPI and their GitHub releases are tagged beta-<version>.
 
 ### [beta 8.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-7.0.0...beta-8.0.0) (2026-12-13)
 
