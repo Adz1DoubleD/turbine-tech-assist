@@ -17,7 +17,7 @@ Earlier versions were the beta: see `beta-1.0.0` … `beta-8.0.0`.
 
 ## Beta (before 1.0.0)
 
-Everything before 1.0.0 was the beta. Those versions were removed from PyPI and their GitHub releases are tagged beta-<version>.
+Everything before 1.0.0 was the beta. Those versions are yanked on PyPI and their GitHub releases are tagged beta-<version>.
 
 ### [beta 8.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-7.0.0...beta-8.0.0) (2026-12-13)
 
