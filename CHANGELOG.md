@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.2.0...v1.3.0) (2026-12-14)
+
+
+### Features
+
+* work weather uses the shared weather-assist layout ([#144](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/144)) ([e487e08](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/e487e082c23937803ddeb359db4956b73acb8ca5))
+
 ## [1.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.1.0...v1.2.0) (2026-12-14)
 
 
