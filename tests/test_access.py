@@ -64,7 +64,7 @@ async def test_startup_finds_the_owner_before_counting_notifications(
 
     assert SETTINGS.owner_id == "7"
     ((_, params),) = [c for c in cur.calls if "JOIN notifications" in c[0]]
-    assert params[0] == 7
+    assert params == ("replies", 7)
 
 
 @pytest.mark.asyncio

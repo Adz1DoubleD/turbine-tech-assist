@@ -6,6 +6,7 @@ from typing import Any
 
 from ..store import DATA
 from .core import db_session
+from .notifications import ALERTS
 
 
 async def feedback_counts() -> None:
@@ -18,8 +19,11 @@ async def feedback_counts() -> None:
         )
         DATA.feedback_unread = int((await cur.fetchone() or {}).get("n") or 0)
         await cur.execute(
-            "SELECT user_id, COUNT(DISTINCT COALESCE(thread_id, id)) AS n "
-            "FROM feedback WHERE from_owner = 1 AND read_at IS NULL GROUP BY user_id"
+            "SELECT f.user_id, COUNT(DISTINCT COALESCE(f.thread_id, f.id)) AS n "
+            "FROM feedback f JOIN users u ON u.user_id = f.user_id "
+            "WHERE f.from_owner = 1 AND f.read_at IS NULL "
+            "AND FIND_IN_SET('replies', COALESCE(u.alerts, %s)) GROUP BY f.user_id",
+            (",".join(sorted(ALERTS)),),
         )
         DATA.unseen_replies = {
             int(r["user_id"]): int(r["n"]) for r in await cur.fetchall()

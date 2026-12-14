@@ -22,6 +22,7 @@ from ..db import (
 )
 from ..helpers import is_owner
 from ..mail import email_alert
+from ..push import push_note
 from ..settings import SETTINGS
 from ..store import DATA
 from . import actor_name
@@ -128,7 +129,7 @@ async def tell_user(user_id: int, text: str, email: bool = False) -> None:
     """Tell someone their own news in their notifications, and by email too when
     it's about getting in (email), as they can't see the website before."""
     try:
-        await notes_add("account", text, user_id=user_id)
+        await push_note(await notes_add("account", text, user_id=user_id))
     except Exception as e:
         sentry_sdk.capture_exception(e)
     if email:

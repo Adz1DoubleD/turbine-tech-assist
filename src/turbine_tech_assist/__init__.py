@@ -6,7 +6,6 @@ from typing import Any
 from turbine_tech_assist.db import close_db, init_turbine_tech_assist_db
 
 from .helpers import is_test_mode
-from .notify import send_news
 from .settings import ENV_VARS, SETTINGS, setup
 from .web import add_web_routes
 
@@ -41,7 +40,6 @@ async def start_turbine_tech_assist(env_prefix: str = "", **options: Any) -> Non
 
     SETTINGS.owner_id = None
     await init_turbine_tech_assist_db()
-    await send_news()
     mode = "test mode" if is_test_mode() else "live"
     print(f"🚀 {SETTINGS.name} website ready ({mode})")
 

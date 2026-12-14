@@ -1,58 +1,62 @@
 # Changelog
 
-## [8.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v7.0.0...v8.0.0) (2026-12-13)
+## Beta (before 1.0.0)
+
+Everything before 1.0.0 was the beta. Those versions were removed from PyPI and their GitHub releases are tagged beta-<version>.
+
+### [beta 8.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-7.0.0...beta-8.0.0) (2026-12-13)
 
 
-### ⚠ BREAKING CHANGES
+#### ⚠ BREAKING CHANGES
 
 * /io and old codes/<id> addresses are gone (no forwarding), the io_boards table is no longer read, the IO boards import is removed, and users needs invited_by and new_name columns before this version starts.
 
-### Features
+#### Features
 
 * invites, readable addresses, IO boards in the Library and real offline pages ([#129](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/129)) ([8434c8e](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/8434c8e785ea37cde3186f7cab720e19b2b0adfb))
 
-## [7.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.3.0...v7.0.0) (2026-12-11)
+### [beta 7.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-6.3.0...beta-7.0.0) (2026-12-11)
 
 
-### ⚠ BREAKING CHANGES
+#### ⚠ BREAKING CHANGES
 
 * Profile moved from /settings to /profile. The database needs the 7.0 one-off before 7.0.0 starts: users.emails becomes alerts, users gains notes_seen, changes_seen and notes_hidden, feedback gains title, added_by and edit history become account numbers, library and attachments rename created_by/created_at to added_by/added_at, library drops updated_by and updated_at, and delete_requests drops name.
 
-### Features
+#### Features
 
 * notifications on the site, feedback conversations and one change history ([#126](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/126)) ([df14284](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/df1428480abf98c432fe96e917d1053c01f0ed46))
 
-## [6.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.2.0...v6.3.0) (2026-12-10)
+### [beta 6.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-6.2.0...beta-6.3.0) (2026-12-10)
 
 
-### Features
+#### Features
 
 * link previews and a page not found page ([#124](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/124)) ([ec511c2](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/ec511c2d4ec71c399485ba76112f8ebef332081e))
 
-## [6.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.1.0...v6.2.0) (2026-12-10)
+### [beta 6.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-6.1.0...beta-6.2.0) (2026-12-10)
 
 
-### Features
+#### Features
 
 * serve the site at the root of its own domain ([#120](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/120)) ([15a2b90](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/15a2b9041bd90947e6bd1af7b92e2c35d63c6f6b))
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * vessels list shows only the sail time ([#119](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/119)) ([4bb70ef](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/4bb70effd4ce2b2b70858c738f2b55aa9912439b))
 * vessels list shows only the sail time, not the 10-hour window ([4bb70ef](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/4bb70effd4ce2b2b70858c738f2b55aa9912439b))
 
-## [6.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v6.0.0...v6.1.0) (2026-12-10)
+### [beta 6.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-6.0.0...beta-6.1.0) (2026-12-10)
 
 
-### Features
+#### Features
 
 * install button, offline pages, Admin tab, email choices, What's new and preview ([#117](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/117)) ([ab725f2](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/ab725f26ce7f0fe798e5f4e7a7e633a244ceaf35))
 
-## [6.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v5.1.0...v6.0.0) (2026-12-09)
+### [beta 6.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-5.1.0...beta-6.0.0) (2026-12-09)
 
 
-### ⚠ BREAKING CHANGES
+#### ⚠ BREAKING CHANGES
 
 * the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
 * the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
@@ -63,7 +67,7 @@
 * the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
 * the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
 
-### Features
+#### Features
 
 * add the website to your home screen as an app ([#110](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/110)) ([83b97f7](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/83b97f7d9ca22622334f85c6280c534757fe6bb3))
 * alerts and requests by email, with Undo on the website ([#108](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/108)) ([3d113cc](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/3d113cc8abbe8ceb80b0583def4180e938699132))
@@ -76,148 +80,148 @@
 * sign up and get straight in; optional work email domains ([#113](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/113)) ([97608db](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/97608db0f2e7531600dd08ffc06b96898d7b0b97))
 * website only, the Telegram bot is removed ([#114](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/114)) ([bdd41b1](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/bdd41b1f46293ab9758d4f6446465de451b1a6b6))
 
-## [5.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v5.0.1...v5.1.0) (2026-12-09)
+### [beta 5.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-5.0.1...beta-5.1.0) (2026-12-09)
 
 
-### Features
+#### Features
 
 * Task Lists — search, view, add and delete, in the bot and on the website ([#102](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/102)) ([8d4a771](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/8d4a771bc8acd388426fb7d147abe5bbb34c451d))
 
-## [5.0.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v5.0.0...v5.0.1) (2026-11-30)
+### [beta 5.0.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-5.0.0...beta-5.0.1) (2026-11-30)
 
 
-### Dependencies
+#### Dependencies
 
 * **deps-dev:** bump ruff from 0.17.5 to 0.17.6 in the python group ([#99](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/99)) ([005c988](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/005c988db018be18a88225069a971f383899253d))
 * **deps:** update sentry-sdk requirement from &lt;3,&gt;=2 to &gt;=2,&lt;4 ([#100](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/100)) ([16eff6a](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/16eff6a8f94129f7616ffc55b9b5b4500e562836))
 
-## [5.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v4.3.0...v5.0.0) (2026-11-28)
+### [beta 5.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-4.3.0...beta-5.0.0) (2026-11-28)
 
 
-### ⚠ BREAKING CHANGES
+#### ⚠ BREAKING CHANGES
 
 * the package, module, settings prefix, button data and website path are renamed, and content lives in the content table with folders stored as type folder.
 
-### Features
+#### Features
 
 * Turbine Tech Assist, with everything on the website ([#97](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/97)) ([1079768](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/10797681dd29af5b90bc870ca37fa897b01663fe))
 
-## [4.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v4.2.0...v4.3.0) (2026-11-28)
+### [beta 4.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-4.2.0...beta-4.3.0) (2026-11-28)
 
 
-### Features
+#### Features
 
 * tell website users it's read-only and how to add or fix things ([#95](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/95)) ([7fe85e3](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/7fe85e35a16ccec4f8cc671c268ea09c2eddfa26))
 
-## [4.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v4.1.0...v4.2.0) (2026-11-28)
+### [beta 4.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-4.1.0...beta-4.2.0) (2026-11-28)
 
 
-### Features
+#### Features
 
 * WTG search and IO boards on the website ([#93](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/93)) ([a432d10](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/a432d107cd9c5aee07b6687851ea32070e1bd926))
 
-## [4.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v4.0.0...v4.1.0) (2026-11-28)
+### [beta 4.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-4.0.0...beta-4.1.0) (2026-11-28)
 
 
-### Features
+#### Features
 
 * Turbine Tech Assist as a website, behind Log in with Telegram ([#91](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/91)) ([cf18dc6](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/cf18dc68aaca57c5ead98fd19920c35f8a52e3b6))
 
-## [4.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.1.0...v4.0.0) (2026-11-28)
+### [beta 4.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-3.1.0...beta-4.0.0) (2026-11-28)
 
 
-### ⚠ BREAKING CHANGES
+#### ⚠ BREAKING CHANGES
 
 * part_add() no longer takes section, and parts in bot_data have location instead of section.
 
-### Features
+#### Features
 
 * drop part sections and add a location ([#89](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/89)) ([5b11a7a](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/5b11a7a4efb1b043886075f49d4ac6906856e0fa))
 
-## [3.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.0...v3.1.0) (2026-11-28)
+### [beta 3.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-3.0.0...beta-3.1.0) (2026-11-28)
 
 
-### Features
+#### Features
 
 * add a second number to spare parts ([#87](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/87)) ([d2d8182](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/d2d8182a492e3e88bf5124776b45d01fa61720da))
 
-## [3.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.7.0...v3.0.0) (2026-11-21)
+### [beta 3.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-2.7.0...beta-3.0.0) (2026-11-21)
 
 
-### ⚠ BREAKING CHANGES
+#### ⚠ BREAKING CHANGES
 
 * introduce turbine_tech_assist_block as the main menu and update README
 
-### Features
+#### Features
 
 * introduce turbine_tech_assist_block as the main menu and update README ([4fcc7df](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/4fcc7df798314e5d793e208f56574101a879294d))
 
-## [2.7.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.6.0...v2.7.0) (2026-11-20)
+### [beta 2.7.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-2.6.0...beta-2.7.0) (2026-11-20)
 
 
-### Features
+#### Features
 
 * document and type the public functions ([#77](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/77)) ([fceb208](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/fceb20826df33c47b970c729d8cef1d2e2485c52))
 
-## [2.6.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.5.0...v2.6.0) (2026-11-19)
+### [beta 2.6.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-2.5.0...beta-2.6.0) (2026-11-19)
 
 
-### Features
+#### Features
 
 * links on pages become buttons, and formatting is kept ([#74](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/74)) ([407e4a0](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/407e4a02bf43d716fed76f235b779effda38d8e4))
 
-## [2.5.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.4.0...v2.5.0) (2026-11-19)
+### [beta 2.5.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-2.4.0...beta-2.5.0) (2026-11-19)
 
 
-### Features
+#### Features
 
 * read only the current setting names ([#72](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/72)) ([7d8bf64](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/7d8bf6449405870b735f0498da9699da2c27cf89))
 
-## [2.4.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.3.1...v2.4.0) (2026-11-19)
+### [beta 2.4.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-2.3.1...beta-2.4.0) (2026-11-19)
 
 
-### Features
+#### Features
 
 * export the weather screen and WindQuest check for hosts ([#70](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/70)) ([c1d615f](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/c1d615f208f801721a0ddbd35add2233af3aea78))
 
 
-### Documentation
+#### Documentation
 
 * tidy the changelog to match the releases on PyPI ([#68](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/68)) ([1a71d8e](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/1a71d8e886b7286ec361036a937952ecd35c0f68))
 
-## [2.3.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.3.0...v2.3.1) (2026-11-19)
+### [beta 2.3.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-2.3.0...beta-2.3.1) (2026-11-19)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * give WindQuest 30 seconds before calling it offline ([#67](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/67)) ([55a159c](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/55a159c4eb6a58476a2980e728b487d51ca5df1e))
 * read .env from the folder the bot is started in ([#65](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/65)) ([68819e9](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/68819e991875bb88abaa1437a60cdbad164edddd))
 
-## [2.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.2.0...v2.3.0) (2026-11-18)
+### [beta 2.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-2.2.0...beta-2.3.0) (2026-11-18)
 
 
-### Features
+#### Features
 
 * plain setting names on its own, TURBINE_TECH_ASSIST_ inside a host ([#64](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/64)) ([9fdf576](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/9fdf576807a0d8947ffeca32329f468ec4493429))
 * read the WindQuest keys from TURBINE_TECH_ASSIST_ names ([#63](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/63)) ([b5d4ef0](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/b5d4ef0924deb04d334ef8c1830cb64b3c2d5bf6))
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * say which bot Turbine Tech Assist runs on at startup ([#62](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/62)) ([ff00583](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/ff00583556fc635c3a5b3e0ec9dcd996cef315af))
 * show the startup summary on one line ([#60](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/60)) ([1ac2a6f](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/1ac2a6f0d9cffa6d9ff0c8a648918c245ec68818))
 
-## [2.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.1.0...v2.2.0) (2026-11-17)
+### [beta 2.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-2.1.0...beta-2.2.0) (2026-11-17)
 
 
-### Features
+#### Features
 
 * remove the old content now that it lives in its own tables ([#57](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/57)) ([f4798d2](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/f4798d26fa864b7f91628892c93ff5dba1312203))
 
-## [2.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.0.2...v2.1.0) (2026-11-17)
+### [beta 2.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-2.0.2...beta-2.1.0) (2026-11-17)
 
 
-### Features
+#### Features
 
 * admin-only content changes with owner approval for deletes ([#35](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/35)) ([334ecde](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/334ecdea71b66454aa6bb33097a30d5f2c4191b0))
 * admins attach photos and PDFs to content pages ([#36](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/36)) ([39fb9b9](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/39fb9b9e7d0e7a83557c4f802f08e72dd196697b))
@@ -238,7 +242,7 @@
 * users send feedback to the admins ([#47](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/47)) ([3e9d966](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/3e9d966d117795dbb566f29dba8ccc4fea5913ae))
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * a new database no longer reports missing content to Sentry ([#45](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/45)) ([a5e6b85](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/a5e6b85d2acfd4c05d52606507f3aeadbb04a7df))
 * alerts end with a Close button once there's nothing left to decide ([#55](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/55)) ([9803b6e](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/9803b6e4393247a3e15a49863c436aee99a910be))
@@ -246,64 +250,64 @@
 * only show IO Boards and WTG Info when there are some ([#39](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/39)) ([843df9e](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/843df9e6462e0ab57a31ec64f452c514f428e089))
 * tidy the 2.1.0 note and keep offering it until there are users ([#46](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/46)) ([c092e93](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/c092e93277fb5140dba62b04cddb6031ac134cb5))
 
-## [2.0.2](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.0.0...v2.0.2) (2026-11-17)
+### [beta 2.0.2](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-2.0.0...beta-2.0.2) (2026-11-17)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * show pending access and admin requests in a host bot ([cea6050](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/cea605085bfee817d1a04747cba2fad329f12a1b))
 * tell users about decisions made from a host bot ([3715dce](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/3715dce11be3c0efb4ece4930af4b2a21dbd35c9))
 * hide Suggest Content when the main menu is shown inside a host bot ([4028bb2](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/4028bb2c24a819e0a98599e68895295b9c87a664))
 * make the Request Admin button work ([3d627d6](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/3d627d6f9a0ef28e83dd789107e8b9a1085770d2))
 
-## [2.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.1.3...v2.0.0) (2026-11-17)
+### [beta 2.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-1.1.3...beta-2.0.0) (2026-11-17)
 
 
-### ⚠ BREAKING CHANGES
+#### ⚠ BREAKING CHANGES
 
 * hosts that relied on local runs being detected automatically must pass test_mode=True (or set TURBINE_TECH_ASSIST_TEST_MODE=1) when testing, or notifications reach real users.
 
-### Bug Fixes
+#### Bug Fixes
 
 * let the host choose test mode instead of guessing from Heroku ([1d13c8b](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/1d13c8b46a135ca275f379ff2a34aaf567162b8e))
 
-## [1.1.3](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.1.2...v1.1.3) (2026-11-16)
+### [beta 1.1.3](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-1.1.2...beta-1.1.3) (2026-11-16)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * enhance callback handling and user interaction ([855acae](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/855acae120e35449a3a452185ff41bdd34349a0c))
 
-## [1.1.2](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.1.1...v1.1.2) (2026-11-16)
+### [beta 1.1.2](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-1.1.1...beta-1.1.2) (2026-11-16)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * remove PART_ACCESSORIES from content structure and update related tests ([a306096](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/a3060964caffc93950dc544627440fb0a78962cb))
 
-## [1.1.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.1.0...v1.1.1) (2026-11-16)
+### [beta 1.1.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-1.1.0...beta-1.1.1) (2026-11-16)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * publish callback navigation update ([78ae291](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/78ae2914757d96417a140c12bc60e2a34c6d596f))
 
-## [1.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.0.0...v1.1.0) (2026-11-16)
+### [beta 1.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-1.0.0...beta-1.1.0) (2026-11-16)
 
 
-### ⚠ BREAKING CHANGES
+#### ⚠ BREAKING CHANGES
 
 * hosts that relied on JAWSDB_URL must set TURBINE_TECH_ASSIST_DB_URL.
 
-### Features
+#### Features
 
 * require TURBINE_TECH_ASSIST_DB_URL instead of falling back to JAWSDB_URL ([4f3fbd1](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/4f3fbd1e75279868911631ca624c546b73022b8c))
 
 
-### Documentation
+#### Documentation
 
 * explain creating the bot, owner ID and alerts chat ([45ba533](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/45ba5338e623a3007658d68555c8c6c4fbab375d))
 
-## [1.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/releases/tag/v1.0.0) (2026-11-16)
+### [beta 1.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/releases/tag/v1.0.0) (2026-11-16)
 
 First release on PyPI.

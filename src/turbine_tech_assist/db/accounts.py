@@ -1,8 +1,11 @@
 """Logins: each person's email, name and password, in the users table."""
 
+import json
 from typing import Any
 
 from .core import db_session
+from .feedback import feedback_counts
+from .notifications import notes_count
 
 
 async def account_get(email: str | None = None, user_id: int | None = None) -> Any:
@@ -52,8 +55,9 @@ async def account_failed(user_id: int, limit: int = 5, minutes: int = 15) -> Non
 
 
 async def alert_choices() -> dict[int, set[str]]:
-    """The changes each person has chosen to be told about (added, edited,
-    deleted). Anyone missing hasn't chosen, so gets their role's default."""
+    """The notifications each person has switched on: replies, requests,
+    updates and the changes (added, edited, deleted). Anyone missing hasn't
+    chosen, so gets the defaults (ALERTS)."""
     async with db_session() as cur:
         await cur.execute("SELECT user_id, alerts FROM users WHERE alerts IS NOT NULL")
         return {
@@ -62,12 +66,49 @@ async def alert_choices() -> dict[int, set[str]]:
         }
 
 
+async def push_save(user_id: int, phone: dict[str, Any]) -> None:
+    """Remember a phone someone allowed notifications on, replacing any
+    earlier copy of it, and keeping their five newest phones."""
+    async with db_session() as cur:
+        await cur.execute("SELECT push FROM users WHERE user_id = %s", (user_id,))
+        row = await cur.fetchone() or {}
+        phones = [
+            p
+            for p in json.loads(row.get("push") or "[]")
+            if p.get("endpoint") != phone.get("endpoint")
+        ] + [phone]
+        await cur.execute(
+            "UPDATE users SET push = %s WHERE user_id = %s",
+            (json.dumps(phones[-5:]), user_id),
+        )
+
+
+async def push_drop(endpoint: str) -> None:
+    """Forget a phone that no longer takes notifications."""
+    async with db_session() as cur:
+        await cur.execute(
+            "SELECT user_id, push FROM users WHERE push LIKE %s",
+            (f"%{endpoint}%",),
+        )
+        for row in await cur.fetchall():
+            phones = [
+                p for p in json.loads(row["push"]) if p.get("endpoint") != endpoint
+            ]
+            await cur.execute(
+                "UPDATE users SET push = %s WHERE user_id = %s",
+                (json.dumps(phones) if phones else None, row["user_id"]),
+            )
+
+
 async def alert_choices_save(user_id: int, kinds: set[str]) -> None:
+    """Save someone's switches and recount what's new for them."""
     async with db_session() as cur:
         await cur.execute(
             "UPDATE users SET alerts = %s WHERE user_id = %s",
             (",".join(sorted(kinds)), user_id),
         )
+    await notes_count()
+    await feedback_counts()
 
 
 async def account_emails() -> dict[int, str]:

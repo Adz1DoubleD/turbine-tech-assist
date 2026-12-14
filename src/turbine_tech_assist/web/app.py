@@ -5,12 +5,13 @@ from pathlib import Path
 
 from aiohttp import web
 
+from ..db import notes_get, notes_hide, push_drop, push_save
 from ..settings import SETTINGS
-from .core import HOME
+from .core import HOME, USER
 from .pages import PATHS, STYLE, SVG
 
 STATIC = Path(__file__).parent / "static"
-ICONS = ("icon-192.png", "icon-512.png", "apple-touch-icon.png")
+ICONS = ("icon-192.png", "icon-512.png", "apple-touch-icon.png", "badge-96.png")
 MAP_FILES = {"leaflet.js": "text/javascript", "leaflet.css": "text/css"}
 BROKEN = (
     "<svg class='broken' viewBox='0 0 120 120' aria-hidden='true'><defs>"
@@ -138,7 +139,83 @@ async def service_worker(request: web.Request) -> web.Response:
         "const live=net.catch(()=>caches.match(r).then(c=>c?mark(c):page?"
         "new Response(" + json.dumps(OFFLINE) + ",H):Response.error()));"
         "e.respondWith(Promise.race([live,new Promise(ok=>setTimeout(ok,4000))"
-        ".then(()=>caches.match(r)).then(c=>c?mark(c):live)]))});",
+        ".then(()=>caches.match(r)).then(c=>c?mark(c):live)]))});"
+        "self.addEventListener('push',e=>{const d=e.data?e.data.json():{};"
+        "e.waitUntil(self.registration.showNotification(d.title||'Turbine Tech Assist',"
+        "{body:d.body||'',tag:d.tag,icon:'icon-192.png',badge:'badge-96.png',"
+        "data:{url:d.url||''}}))});"
+        "self.addEventListener('notificationclick',e=>{e.notification.close();"
+        "const u=new URL(e.notification.data.url||'',self.registration.scope).href;"
+        "e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true})"
+        ".then(ws=>{const w=ws.find(w=>'navigate' in w);"
+        "return w?w.navigate(u).then(c=>c&&c.focus()):clients.openWindow(u)}))});",
         content_type="text/javascript",
         headers={"Cache-Control": "no-cache"},
+    )
+
+
+PUSH_JS = r"""(function(){
+var s=document.currentScript,key=s.dataset.key,token=s.dataset.token,home=s.dataset.home;
+if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window))return;
+if(!matchMedia('(pointer: coarse)').matches||!(matchMedia('(display-mode: standalone)').matches||navigator.standalone))return;
+var tip=document.getElementById('push-tip'),row=document.getElementById('push-row');
+function code(k){var p='='.repeat((4-k.length%4)%4),r=atob((k+p).replace(/-/g,'+').replace(/_/g,'/')),a=new Uint8Array(r.length);for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a}
+function send(name,value){var f=new FormData();f.append('csrf',token);f.append(name,value);return fetch(home+'push',{method:'POST',body:f,credentials:'same-origin'})}
+function current(){return navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription()})}
+function store(get){return navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription().then(function(old){return old||(get&&r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:code(key)}))})}).then(function(sub){if(!sub)return;var j=JSON.stringify(sub);try{if(localStorage.getItem('pushSent')===j)return}catch(x){}return send('phone',j).then(function(r){if(r.ok)try{localStorage.setItem('pushSent',j)}catch(x){}})})}
+function show(){var p=Notification.permission,no;try{no=localStorage.getItem('pushNo')}catch(x){}
+if(tip)tip.hidden=!(p==='default'&&!no);
+if(row)current().then(function(sub){var on=p==='granted'&&!!sub,b=row.querySelector('button');row.hidden=false;row.querySelector('.muted').textContent=on?'On':p==='denied'?'Blocked in phone settings':'Off';b.hidden=p==='denied';b.textContent=on?'Turn Off':'Turn On';b.dataset.push=on?'off':'on';b.className=on?'quiet small':'small'})}
+document.addEventListener('click',function(e){var b=e.target.closest('[data-push]');if(!b)return;
+if(b.dataset.push==='no'){try{localStorage.setItem('pushNo',1)}catch(x){}show();return}
+if(b.dataset.push==='off'){current().then(function(sub){if(!sub)return;var end=sub.endpoint;return sub.unsubscribe().then(function(){try{localStorage.removeItem('pushSent')}catch(x){}return send('off',end)})}).catch(function(){}).then(show);return}
+(Notification.permission==='granted'?Promise.resolve('granted'):Notification.requestPermission()).then(function(p){return p==='granted'&&store(true)}).catch(function(){}).then(show)});
+store(false).catch(function(){});
+show();
+var keep=document.querySelector('[data-unread]');
+if(keep){var ids=keep.dataset.unread.split(' ');navigator.serviceWorker.ready.then(function(r){return r.getNotifications()}).then(function(ns){ns.forEach(function(n){if(/^n\d+$/.test(n.tag)&&ids.indexOf(n.tag)<0)n.close()})}).catch(function(){})}
+})();"""
+
+
+async def push_script(request: web.Request) -> web.Response:
+    """The phone side of notifications: the banner, the Profile row, signing
+    the phone up, and closing ones already cleared on the site."""
+    return web.Response(
+        text=PUSH_JS,
+        content_type="text/javascript",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+async def push_phone(request: web.Request) -> web.Response:
+    """Remember the phone someone just allowed notifications on, or forget the
+    one they turned off (off holds its push address)."""
+    sent = await request.post()
+    if sent.get("off"):
+        await push_drop(str(sent["off"]))
+        return web.Response(text="ok")
+    try:
+        phone = json.loads(str(sent.get("phone", "")))
+        keys = phone["keys"]
+        if not str(phone["endpoint"]).startswith("https://"):
+            raise ValueError("not a push address")
+    except (ValueError, KeyError, TypeError):
+        raise web.HTTPBadRequest(text="That isn't a phone to send to.")
+    await push_save(
+        request[USER],
+        {
+            "endpoint": phone["endpoint"],
+            "keys": {"p256dh": str(keys["p256dh"]), "auth": str(keys["auth"])},
+        },
+    )
+    return web.Response(text="ok")
+
+
+async def open_note(request: web.Request) -> web.Response:
+    """A tapped phone notification: mark it seen on the site and open its page."""
+    note_id = int(request.match_info["id"])
+    note = next((n for n in await notes_get(request[USER]) if n["id"] == note_id), None)
+    await notes_hide(request[USER], note_id)
+    raise web.HTTPFound(
+        request.app[HOME] + (note["path"] if note and note["path"] else "profile")
     )

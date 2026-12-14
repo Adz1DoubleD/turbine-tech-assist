@@ -46,40 +46,48 @@ async def test_empty_feedback_is_not_sent(client, sent):
     sent.assert_not_awaited()
 
 
-async def test_admins_turn_each_kind_of_email_off_and_on(client, accounts):
+async def test_the_owner_turns_content_changes_on_then_one_kind_off(client, accounts):
     owner = 9999
     page = await (
         await client.get(
             "/turbine-tech-assist/profile", headers=await signed_in(client, owner)
         )
     ).text()
-    assert "Notify me when something is…" in page
-    assert page.count("Turn Off") == 3 and page.count("Turn On") == 0
+    assert "Notify me about…" in page and "Feedback Replies" not in page
+    assert page.count("Turn Off") == 0 and page.count("Turn On") == 1
 
-    r = await post(client, "profile", {"do": "edited"}, owner)
+    r = await post(client, "profile", {"do": "changes"}, owner)
     text = await r.text()
 
-    assert "Notifications when something is edited: off" in text
-    assert accounts.choices == {owner: {"added", "deleted"}}
-    assert text.count("Turn Off") == 2 and text.count("Turn On") == 1
+    defaults = {"replies"}
+    assert "Content Changes: on" in text
+    assert accounts.choices == {owner: defaults | {"added", "edited", "deleted"}}
+    assert text.count("<li class=under>") == 3 and text.count("Turn Off") == 4
 
     r = await post(client, "profile", {"do": "edited"}, owner)
-    assert "Notifications when something is edited: on" in await r.text()
-    assert accounts.choices == {owner: {"added", "edited", "deleted"}}
+    assert "Content Changes (edited): off" in await r.text()
+    assert accounts.choices == {owner: defaults | {"added", "deleted"}}
+
+    r = await post(client, "profile", {"do": "changes"}, owner)
+    assert "Content Changes: off" in await r.text()
+    assert accounts.choices == {owner: defaults}
 
 
-async def test_users_turn_on_the_changes_they_want(client, accounts):
+async def test_everyone_starts_with_replies_on_and_content_changes_off(
+    client, accounts
+):
     page = await (
         await client.get(
             "/turbine-tech-assist/profile", headers=await signed_in(client)
         )
     ).text()
-    assert page.count("Turn On") == 3 and page.count("Turn Off") == 0
+    assert page.count("Turn Off") == 1 and page.count("Turn On") == 1
+    assert "<li class=under>" not in page and ">Requests</span>" not in page
 
-    r = await post(client, "profile", {"do": "added"})
+    r = await post(client, "profile", {"do": "replies"})
 
-    assert "Notifications when something is added: on" in await r.text()
-    assert accounts.choices == {APPROVED: {"added"}}
+    assert "Feedback Replies: off" in await r.text()
+    assert accounts.choices == {APPROVED: set()}
 
 
 async def test_notifications_are_grouped_and_cleared(client, accounts):
@@ -92,15 +100,6 @@ async def test_notifications_are_grouped_and_cleared(client, accounts):
             "undo_ref": "code:1:0",
             "sent_at": datetime(2026, 12, 11, 9, 30),
             "by_name": "Kim",
-        },
-        {
-            "id": 2,
-            "kind": "news",
-            "text": "What's new in 7.0.0\n\n• Notifications",
-            "path": "",
-            "undo_ref": None,
-            "sent_at": datetime(2026, 12, 11, 9, 0),
-            "by_name": None,
         },
         {
             "id": 1,
@@ -130,32 +129,26 @@ async def test_notifications_are_grouped_and_cleared(client, accounts):
     assert "<summary>Content Changes (1)</summary>" in admin_page
     assert "· Kim · <a href='/turbine-tech-assist/undo/code:1:0'>" in admin_page
     assert "value='admin'" in admin_page
-    assert "Content Changes" not in owner_profile
+    assert "<summary>Content Changes" not in owner_profile
     assert "<summary>Content Changes (1)</summary>" in user and "Undo" not in user
-    assert "<summary>Updates (1)</summary>" in user and ">Clear All</button>" in user
+    assert "Updates" not in user and ">Clear All</button>" in user
     assert "<summary>Requests (1)</summary>" in user
     assert "<div class='card notice warn' id='n-account'>" in user
-    assert "<div class='card notice info' id='n-news'>" in user
-    assert user.index("Requests (1)") < user.index("Updates (1)")
-    assert user.count("aria-label='Clear this one'>✕</button>") == 3
-    assert user.count("aria-label='Clear all of these'>Clear</button>") == 3
+    assert user.count("aria-label='Clear this one'>✕</button>") == 2
+    assert user.count("aria-label='Clear all of these'>Clear</button>") == 2
 
     r = await post(client, "profile", {"do": "hide", "id": "3", "group": "changes"})
     text = await r.text()
 
     assert r.url.query_string == "" and "cleared" not in text
     assert "id='n-account'><form" in text and "data-keep-place" in text
-    assert "Content Changes" not in text
-    assert [n["new"] for n in accounts.notes] == [0, 1, 1]
-
-    r = await post(client, "profile", {"do": "seen", "group": "news", "id": "3"})
-
-    assert [n["new"] for n in accounts.notes] == [0, 0, 1]
+    assert "<summary>Content Changes" not in text
+    assert [n["new"] for n in accounts.notes] == [0, 1]
 
     r = await post(client, "profile", {"do": "seen", "group": "all", "id": "3"})
 
     assert r.url.path.endswith("/profile") and "cleared" not in await r.text()
-    assert [n["new"] for n in accounts.notes] == [0, 0, 0]
+    assert [n["new"] for n in accounts.notes] == [0, 0]
 
 
 async def test_an_unknown_setting_is_refused(client):

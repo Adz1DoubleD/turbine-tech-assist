@@ -3,7 +3,6 @@ from types import SimpleNamespace
 import pytest
 
 import turbine_tech_assist.notify as notify
-from turbine_tech_assist.store import DATA
 
 ANN = SimpleNamespace(id=5, username="ann", full_name="Ann")
 
@@ -41,25 +40,6 @@ async def test_a_change_is_one_notification_with_who_and_the_owners_undo(notes):
         None,
         5,
     )
-
-
-@pytest.mark.asyncio
-async def test_whats_new_is_given_to_everyone_once(notes, monkeypatch):
-    saved = {}
-
-    async def setting_save(name, value):
-        saved[name] = value
-
-    monkeypatch.setattr(notify, "setting_save", setting_save)
-    monkeypatch.setattr(DATA, "news_sent", "")
-
-    await notify.send_news()
-    await notify.send_news()
-
-    ((kind, text, *_),) = notes
-    assert kind == "news" and text.startswith(f"What's new in {notify.LATEST}\n\n")
-    assert all(f"• {line}" in text for line in notify.NEWS[notify.LATEST])
-    assert saved == {"news_sent": notify.LATEST}
 
 
 @pytest.mark.asyncio

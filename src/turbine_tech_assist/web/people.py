@@ -26,12 +26,14 @@ from ..db import (
     feedback_add,
     feedback_get,
     feedback_read,
+    notes_get,
     user_get,
     users_get,
 )
+from ..push import push_to
 from ..store import DATA
 from .account import conversation, notice_card, notices
-from .core import ACTOR, HOME, OWNER, done, field, form, respond
+from .core import ACTOR, HOME, OWNER, USER, done, field, form, respond
 from .manage import admins_only
 
 SORTS = {
@@ -222,6 +224,13 @@ async def admin(request: web.Request) -> web.Response:
         request,
         "Admin",
         "<h1>Admin</h1>"
+        + (
+            "<div hidden data-unread='"
+            + " ".join(f"n{n['id']}" for n in await notes_get(request[USER]))
+            + "'></div>"
+            if request[OWNER]
+            else ""
+        )
         + ("<h2>Notifications</h2>" if waiting else "")
         + "".join(waiting)
         + "".join(
@@ -491,6 +500,12 @@ async def feedback(request: web.Request) -> web.Response:
             raise done(request, "admin/feedback", "⚠️ Nothing was sent. Type a reply.")
         first = messages[0]
         await feedback_add(first["user_id"], reply, first["thread"], from_owner=True)
+        await push_to(
+            "replies",
+            [first["user_id"]],
+            f"Reply to your feedback: {first['title'] or 'Feedback'}\n{reply}",
+            f"feedback#t{first['thread']}",
+        )
         raise done(
             request,
             "admin/feedback",

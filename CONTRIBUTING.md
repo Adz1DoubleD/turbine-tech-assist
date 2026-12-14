@@ -88,6 +88,4 @@ Releases are prepared by [release-please](https://github.com/googleapis/release-
 2. When it's time to release, the maintainer merges that pull request once CI passes. release-please opens it as the repo's release GitHub App (`RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` secrets), so CI runs on it like any other pull request.
 3. The merge tags `vX.Y.Z` and creates the GitHub release. The tag then runs the tests, builds, and waits for the maintainer to approve the `pypi` deployment before uploading to [PyPI](https://pypi.org/project/turbine-tech-assist/).
 
-If a release changes something users will notice, add its version and a few short, plain-language lines to `NEWS` in `src/turbine_tech_assist/news.py` in the same pull request (no code terms). Once that release is running, everyone except the owner gets the newest entry once, as a What's new notification on their Profile.
-
 A version number can only be published once. Pushing a `vX.Y.Z` tag by hand also publishes, as long as it matches `version`. Hosts pin a version, so nothing reaches a live site until a host moves to the new release.

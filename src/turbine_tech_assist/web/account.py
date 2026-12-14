@@ -13,7 +13,8 @@ from ..actions.users import (
     request_role,
 )
 from ..db import (
-    STAFF_ALERTS,
+    ALERTS,
+    CHANGES,
     account_get,
     alert_choices,
     alert_choices_save,
@@ -134,11 +135,10 @@ async def profile(request: web.Request) -> web.Response:
     out."""
     home = request.app[HOME]
     verbs = {"added": "Added", "edited": "Edited", "deleted": "Deleted"}
-    current = set(
-        (await alert_choices()).get(
-            request[USER], STAFF_ALERTS if request[ADMIN] else frozenset()
-        )
-    )
+    switches = {"replies": "Feedback Replies", "changes": "Content Changes"}
+    if request[OWNER]:
+        del switches["replies"]
+    current = set((await alert_choices()).get(request[USER], ALERTS))
     if request.method == "POST":
         sent = await request.post()
         do = str(sent.get("do", ""))
@@ -155,11 +155,9 @@ async def profile(request: web.Request) -> web.Response:
                 await notes_read(request[USER], int(newest), changes=True)
             if do == "seen" and sent.get("group") == "all":
                 await notes_read(request[USER], int(newest), changes=False)
-            if do == "seen" and sent.get("group") in ("news", "account"):
+            if do == "seen" and sent.get("group") == "account":
                 for n in await notes_get(request[USER]):
-                    if (n["kind"] == "news") == (sent.get("group") == "news") and n[
-                        "kind"
-                    ] not in STAFF_ALERTS:
+                    if n["kind"] not in CHANGES:
                         await notes_hide(request[USER], n["id"])
             if do == "seen" and sent.get("group") == "replies":
                 for thread_id in {
@@ -180,19 +178,38 @@ async def profile(request: web.Request) -> web.Response:
                     await feedback_read(thread_id, by_owner=True)
             page = "admin" if sent.get("from") == "admin" else "profile"
             raise web.HTTPFound(f"{home}{page}")
-        elif do in verbs:
-            current ^= {do}
+        elif do in switches or do in verbs:
+            if do == "changes":
+                current = current - CHANGES if current & CHANGES else current | CHANGES
+            else:
+                current ^= {do}
             await alert_choices_save(request[USER], current)
+            on = bool(current & CHANGES) if do == "changes" else do in current
             status = (
-                f"ℹ️ Notifications when something is {do}: "
-                f"{'on' if do in current else 'off'}"
+                f"ℹ️ {switches.get(do) or f'Content Changes ({do})'}: "
+                f"{'on' if on else 'off'}"
             )
         else:
             raise web.HTTPBadRequest(text="Unknown setting.")
         raise done(request, "profile", status)
 
     account = await account_get(user_id=request[USER])
-    choices = {verb: verb in current for verb in verbs}
+    rows = [
+        row
+        for key, label in switches.items()
+        for row in [
+            (
+                key,
+                label,
+                bool(current & CHANGES) if key == "changes" else key in current,
+            )
+        ]
+        + (
+            [(v, name, v in current) for v, name in verbs.items()]
+            if key == "changes" and current & CHANGES
+            else []
+        )
+    ]
     new, latest = await notices(request, "profile")
     conversations = len(
         {m["thread"] for m in await feedback_get(user_id=request[USER])}
@@ -202,6 +219,17 @@ async def profile(request: web.Request) -> web.Response:
         request,
         "Profile",
         "<h1>Profile</h1>"
+        + (
+            "<ul class='list' id='push-row' hidden><li><div class='actions'>"
+            "<span style='flex: 1'>Push Notifications</span><span class='muted'>"
+            "</span><button type='button' class='small' data-push='on'>Turn On"
+            "</button></div></li></ul>"
+            if SETTINGS.push_key
+            else ""
+        )
+        + "<div hidden data-unread='"
+        + " ".join(f"n{n['id']}" for n in await notes_get(request[USER]))
+        + "'></div>"
         + (
             "<div class='heading'><h2>Notifications</h2>"
             + form(
@@ -221,23 +249,23 @@ async def profile(request: web.Request) -> web.Response:
             else ""
         )
         + "".join(new)
-        + "<h2>Notify me when something is…</h2><ul class='list'>"
+        + "<h2>Notify me about…</h2><ul class='list'>"
         + "".join(
-            "<li><div class='actions'>"
+            f"<li{' class=under' if key in verbs else ''}><div class='actions'>"
             f"<span style='flex: 1'>{label}</span>"
-            f"<span class='muted'>{'On' if choices[verb] else 'Off'}</span>"
+            f"<span class='muted'>{'On' if on else 'Off'}</span>"
             + form(
                 request,
                 f"{home}profile",
-                f"<input type='hidden' name='do' value='{verb}'>",
-                "Turn Off" if choices[verb] else "Turn On",
+                f"<input type='hidden' name='do' value='{key}'>",
+                "Turn Off" if on else "Turn On",
             ).replace(
                 "<button type='submit'>",
                 "<button type='submit' class='"
-                + ("quiet small'>" if choices[verb] else "small'>"),
+                + ("quiet small'>" if on else "small'>"),
             )
             + "</div></li>"
-            for verb, label in verbs.items()
+            for key, label, on in rows
         )
         + "</ul>"
         + "<h2>Account</h2>"
@@ -356,7 +384,7 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
     shown = (
         ("changes",)
         if page == "admin"
-        else ("replies", "account", "news") + (() if owner else ("changes",))
+        else ("replies", "account") + (() if owner else ("changes",))
     )
     groups = [
         (
@@ -411,21 +439,13 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
                         f"<input type='hidden' name='id' value='{n['id']}'>",
                     )
                     for n in notes
-                    if group
-                    == (
-                        "changes"
-                        if n["kind"] in STAFF_ALERTS
-                        else "news"
-                        if n["kind"] == "news"
-                        else "account"
-                    )
+                    if group == ("changes" if n["kind"] in CHANGES else "account")
                     for title, _, body in [n["text"].partition("\n")]
                 ],
             )
             for group, heading in (
                 ("account", "Requests"),
                 ("changes", "Content Changes"),
-                ("news", "Updates"),
             )
         ),
     ]

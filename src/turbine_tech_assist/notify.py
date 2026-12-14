@@ -1,15 +1,14 @@
-"""Notifications on the website about changes, for everyone who chose them, and
-What's new for everyone. The first line of each is its title."""
+"""Notifications on the website about changes, for everyone who chose them. The
+first line of each is its title."""
 
 from typing import Any
 from urllib.parse import quote
 
 import sentry_sdk
 
-from turbine_tech_assist.db import notes_add, setting_save
+from turbine_tech_assist.db import notes_add
 from turbine_tech_assist.helpers import is_test_mode
-from turbine_tech_assist.news import LATEST, NEWS
-from turbine_tech_assist.store import DATA
+from turbine_tech_assist.push import push_note
 
 
 async def send_notification_turbine_tech_assist(
@@ -74,28 +73,14 @@ async def send_notification_turbine_tech_assist(
     try:
         if undo and was:
             text += f"\n\nWas:\n{was[:1500]}"
-        await notes_add(
-            action.rsplit("_", 1)[1],
-            text,
-            path,
-            undo.split(":", 2)[2] if undo else None,
-            by_id=user.id if user and not is_test_mode() else None,
-        )
-    except Exception as e:
-        sentry_sdk.capture_exception(e)
-
-
-async def send_news() -> None:
-    """Give everyone the newest release's What's new, once."""
-    try:
-        if DATA.news_sent == LATEST:
-            return
-        DATA.news_sent = LATEST
-        await setting_save("news_sent", LATEST)
-        await notes_add(
-            "news",
-            f"What's new in {LATEST}\n\n"
-            + "\n".join(f"• {line}" for line in NEWS[LATEST]),
+        await push_note(
+            await notes_add(
+                action.rsplit("_", 1)[1],
+                text,
+                path,
+                undo.split(":", 2)[2] if undo else None,
+                by_id=user.id if user and not is_test_mode() else None,
+            )
         )
     except Exception as e:
         sentry_sdk.capture_exception(e)
