@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.1.0...v1.2.0) (2026-12-14)
+
+
+### Features
+
+* better search, Show all, tighter spare parts search ([#141](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/141)) ([cc6506a](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/cc6506a1fe02ad541183d79c7ffbc19d09cfefc8)), closes [#140](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/140)
+
 ## [1.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.0.0...v1.1.0) (2026-12-14)
 
 
