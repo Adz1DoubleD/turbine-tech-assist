@@ -10,7 +10,7 @@ from ..db import stat_add
 from ..helpers import find_codes, find_parts, find_task_lists, page_path
 from ..settings import SETTINGS
 from ..store import DATA
-from .core import ADMIN, HOME, let_us_know, respond
+from .core import ADMIN, HOME, MOST, let_us_know, respond, show_all
 from .pages import PATHS, SVG
 
 
@@ -18,11 +18,30 @@ async def search(request: web.Request) -> web.Response:
     home = request.app[HOME]
     text = request.query.get("q", "").strip()[:100]
     only = request.query.get("only", "")
-    words = [w for w in re.findall(r"\w+", text.lower()) if len(w) > 1]
+    words = [
+        w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+        for w in re.findall(
+            r"\w+", re.sub(r"\b([a-z]{1,3}) (\d+)\b", r"\1\2", text.lower())
+        )
+        if len(w) > 1
+    ]
+    finds = [
+        re.compile(rf"(?<![a-z0-9]){re.escape(w)}(?!\d)", re.IGNORECASE) for w in words
+    ]
+    titled = [
+        re.compile(
+            f.pattern
+            + (
+                rf"|(?<![a-z0-9]){split[1]}[a-z]*\W.*?(?<![a-z0-9]){split[2]}(?!\d)"
+                if (split := re.fullmatch(r"([a-z]+)(\d+)", w))
+                else ""
+            ),
+            re.IGNORECASE,
+        )
+        for w, f in zip(words, finds)
+    ]
     mark = (
-        re.compile("|".join(re.escape(html.escape(w)) for w in words), re.IGNORECASE)
-        if words
-        else None
+        re.compile("|".join(f.pattern for f in finds), re.IGNORECASE) if finds else None
     )
 
     codes = DATA.codes
@@ -31,29 +50,45 @@ async def search(request: web.Request) -> web.Response:
     by_text = [
         c
         for c in codes.values()
-        if words
+        if finds
         and all(
-            w in f"{c.get('advice') or ''} {c.get('parts') or ''}".lower()
-            for w in words
+            f.search(f"{c.get('advice') or ''} {c.get('parts') or ''}") for f in finds
         )
     ]
     found_codes = list(
         {
             c["code"]: c for c in ([exact] if exact else []) + by_number + by_text
         }.values()
-    )[:10]
-    found_parts = find_parts(text, DATA.parts, limit=10) if text else []
+    )[: MOST + 1]
+    found_parts = find_parts(text, DATA.parts, limit=MOST + 1) if text else []
     every = DATA.task_lists
-    found_lists = find_task_lists(text) if text else []
+    found_lists = find_task_lists(text, limit=MOST + 1) if text else []
+    clean = {
+        n["id"]: re.sub(
+            r"[*_]", "", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", n.get("body") or "")
+        )
+        for n in DATA.content
+        if finds
+        and all(
+            t.search(n["title"]) or f.search(n.get("body") or "")
+            for f, t in zip(finds, titled)
+        )
+    }
+    lines = {
+        i: [
+            " ".join(line.lstrip("- ").split())
+            for line in body.splitlines()
+            if all(f.search(line) for f in finds)
+        ]
+        for i, body in clean.items()
+    }
     found_pages = sorted(
-        (
-            n
-            for n in DATA.content
-            if words
-            and all(w in f"{n['title']} {n.get('body') or ''}".lower() for w in words)
+        (n for n in DATA.content if n["id"] in clean),
+        key=lambda n: (
+            not all(t.search(n["title"]) for t in titled),
+            not lines[n["id"]],
         ),
-        key=lambda n: not all(w in n["title"].lower() for w in words),
-    )[:10]
+    )[: MOST + 1]
     if request.query.get("log"):
         if len(text) > 1:
             await stat_add(
@@ -90,27 +125,54 @@ async def search(request: web.Request) -> web.Response:
         )
         for c in found_codes
     ] + [
-        (
-            f"library:{n['id']}",
-            " ".join(
-                re.sub(
-                    r"[*_]",
-                    "",
-                    re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", n.get("body") or ""),
-                ).split()
-            ),
-        )
+        (f"library:{n['id']}", " ".join(clean[n["id"]].split()))
         for n in found_pages
+        if not lines[n["id"]]
     ]:
-        at = [full.lower().find(w) for w in words if w in full.lower()]
+        at = [hit.start() for f in finds if (hit := f.search(full))]
         start = max(0, min(at) - 40) if at else 0
         snippets[key] = (
             ("…" if start else "")
             + full[start : start + 140]
             + ("…" if len(full) > start + 140 else "")
         )
+    for n in found_pages:
+        if lines[n["id"]]:
+            snippets[f"library:{n['id']}"] = "\n".join(lines[n["id"]][:3])
 
     groups = [
+        (
+            "library",
+            "Library",
+            [
+                f"<a class='hit' href='{home}{page_path('library', n)}'><b>"
+                + (
+                    mark.sub(
+                        lambda m: f"<mark>{m.group(0)}</mark>",
+                        html.escape(n["title"]),
+                    )
+                    if mark
+                    else html.escape(n["title"])
+                )
+                + f"</b><span class='muted'>{html.escape(trails[n['id']])}</span>"
+                + (
+                    "<span>"
+                    + (
+                        mark.sub(
+                            lambda m: f"<mark>{m.group(0)}</mark>",
+                            html.escape(snippets[f"library:{n['id']}"]),
+                        )
+                        if mark
+                        else html.escape(snippets[f"library:{n['id']}"])
+                    ).replace("\n", "<br>")
+                    + "</span>"
+                    if snippets[f"library:{n['id']}"]
+                    else ""
+                )
+                + "</a>"
+                for n in found_pages
+            ],
+        ),
         (
             "codes",
             "Fault Codes",
@@ -171,43 +233,11 @@ async def search(request: web.Request) -> web.Response:
                 for n in found_lists
             ],
         ),
-        (
-            "library",
-            "Library",
-            [
-                f"<a class='hit' href='{home}{page_path('library', n)}'><b>"
-                + (
-                    mark.sub(
-                        lambda m: f"<mark>{m.group(0)}</mark>",
-                        html.escape(n["title"]),
-                    )
-                    if mark
-                    else html.escape(n["title"])
-                )
-                + f"</b><span class='muted'>{html.escape(trails[n['id']])}</span>"
-                + (
-                    "<span>"
-                    + (
-                        mark.sub(
-                            lambda m: f"<mark>{m.group(0)}</mark>",
-                            html.escape(snippets[f"library:{n['id']}"]),
-                        )
-                        if mark
-                        else html.escape(snippets[f"library:{n['id']}"])
-                    )
-                    + "</span>"
-                    if snippets[f"library:{n['id']}"]
-                    else ""
-                )
-                + "</a>"
-                for n in found_pages
-            ],
-        ),
     ]
     chips = "".join(
         f"<a class='chip{' on' if only == key else ''}' "
         f"href='{home}search?q={quote(text)}&amp;only={key}'>{label}"
-        + (f" · {len(hits)}" if hits else "")
+        + (f" · {f'{MOST}+' if len(hits) > MOST else len(hits)}" if hits else "")
         + "</a>"
         for key, label, hits in [("", "All", []), *groups]
         if hits or key in ("", only)
@@ -215,23 +245,34 @@ async def search(request: web.Request) -> web.Response:
     shown = [(k, label, hits) for k, label, hits in groups if only in ("", k) and hits]
     results = (
         (f"<div class='chips'>{chips}</div>" if text else "")
-        + "".join(f"<h2>{label}</h2>" + "".join(hits) for _, label, hits in shown)
+        + "".join(
+            f"<h2>{label}</h2>"
+            + "".join(hits[: MOST if only == k else 10])
+            + show_all(
+                f"{home}search?q={quote(text)}&amp;only={k}",
+                len(hits),
+                MOST if only == k else 10,
+                label,
+            )
+            for k, label, hits in shown
+        )
         + (
             f"<div class='card'>Nothing matches <b>{html.escape(text)}</b>.</div>"
             if text and not shown
             else ""
         )
         + (
-            f"<a class='button' href='{home}codes/new?code={quote(text)}'>"
-            f"Add {html.escape(text)} as a new code</a>"
-            if text and not exact and request[ADMIN]
-            else ""
-        )
-        + (
-            let_us_know(
-                request, "Can't find it?", f"Can't find: {text}", f"search?q={text}"
+            (
+                f"<a class='button' href='{home}add'>Add Entry</a>"
+                if request[ADMIN]
+                else let_us_know(
+                    request,
+                    "Can't find it?" if not shown else "Something missing?",
+                    f"Can't find: {text}",
+                    f"search?q={text}",
+                )
             )
-            if text and not shown and not request[ADMIN]
+            if text and not exact
             else ""
         )
         + (
