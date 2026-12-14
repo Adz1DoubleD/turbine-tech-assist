@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.1.0...v1.2.0) (2026-12-14)
+
+
+### Features
+
+* Search shows the Library first, and a Library result shows the lines on the page that hold every word, so searching an input's name (like "brake oil level") shows its pin straight away. Thanks to Terry W. for suggesting search for digital inputs ([#141](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/141))
+* Each search section shows 10 results with **Show all** for the rest (up to 100); the Spare Parts page shows 20, says how many match, and has the same **Show all**
+* Spare parts search only lists parts with every word searched for, when there are any
+* Admins get an **Add Entry** button under search results; everyone else gets **Let us know** in the same place
+
+### Bug Fixes
+
+* Words only match where a word starts, so "low" no longer finds "below" or "allow", and DI1 no longer finds DI10
+* "DI 5" with a space, plurals like "digital inputs", and "io2" for IO Board 2 now find what they should ([#140](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/140))
+
 ## [1.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.0.0...v1.1.0) (2026-12-14)
 
 
