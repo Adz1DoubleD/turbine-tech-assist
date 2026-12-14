@@ -4,7 +4,7 @@
 
 Everything before 1.0.0 was the beta. Those versions were removed from PyPI and their GitHub releases are tagged beta-<version>.
 
-## [1.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v8.0.0...v1.0.0) (2026-12-14)
+## [1.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-8.0.0...v1.0.0) (2026-12-14)
 
 
 ### ⚠ BREAKING CHANGES
