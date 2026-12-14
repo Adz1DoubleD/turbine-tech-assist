@@ -2,14 +2,7 @@
 
 ## [1.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-8.0.0...v1.0.0) (2026-12-14)
 
-
-### ⚠ BREAKING CHANGES
-
-* What's new is removed (the Updates card, release notes and news notifications), and users needs a push column before this version starts. The PUSH_KEY setting turns phone notifications on.
-
-### Features
-
-* phone notifications in the installed app, two notification switches, 1.0.0 ([#131](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/131)) ([f4efd58](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/f4efd58ed8979a0eed183dd7ba273e252b82393e))
+First main release.
 
 ## Beta (before 1.0.0)
 
