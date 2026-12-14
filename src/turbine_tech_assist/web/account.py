@@ -151,13 +151,17 @@ async def profile(request: web.Request) -> web.Response:
                 await feedback_read(int(thread), by_owner=False, user_id=request[USER])
             elif do == "hide":
                 await notes_hide(request[USER], int(newest))
-            if do == "seen" and sent.get("group") in ("all", "changes"):
+            group = str(sent.get("group", ""))
+            mine = group == "all" and request[OWNER]
+            if do == "seen" and group in ("all", "changes") and not mine:
                 await notes_read(request[USER], int(newest), changes=True)
-            if do == "seen" and sent.get("group") == "all":
+            if do == "seen" and group == "all" and not mine:
                 await notes_read(request[USER], int(newest), changes=False)
-            if do == "seen" and sent.get("group") == "account":
+            if do == "seen" and (group in ("account", "people") or mine):
                 for n in await notes_get(request[USER]):
-                    if n["kind"] not in CHANGES:
+                    if n["kind"] not in CHANGES and (n["kind"] == "joined") == (
+                        group == "people"
+                    ):
                         await notes_hide(request[USER], n["id"])
             if do == "seen" and sent.get("group") == "replies":
                 for thread_id in {
@@ -371,18 +375,25 @@ async def profile(request: web.Request) -> web.Response:
     )
 
 
-async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
+async def notices(
+    request: web.Request,
+    page: str,
+    waiting: dict[str, list[tuple[str, str]]] | None = None,
+) -> tuple[list[str], int]:
     """A person's notification cards, folded, each with a ✕ that clears it and
-    comes back to page. On the Admin page (page "admin") the owner sees Content
-    Changes, with Undo; on Profile ("profile") everyone sees the rest, and
-    everyone but the owner sees Content Changes too. Also returns the newest
+    comes back to page. On the Admin page (page "admin") the owner sees People
+    (new users) and Content Changes, with Undo; on Profile ("profile") everyone
+    sees the rest, and everyone but the owner sees Content Changes too. waiting
+    adds rows that need a decision (text, buttons) to the top of a card, which
+    turns it teal; cards just to read are grey. Also returns the newest
     notification's id, for Clear All."""
     home = request.app[HOME]
     user, owner = request[USER], request[OWNER]
+    waiting = waiting or {}
     notes = await notes_get(user)
     latest = notes[0]["id"] if notes else 0
     shown = (
-        ("changes",)
+        ("people", "changes")
         if page == "admin"
         else ("replies", "account") + (() if owner else ("changes",))
     )
@@ -439,12 +450,20 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
                         f"<input type='hidden' name='id' value='{n['id']}'>",
                     )
                     for n in notes
-                    if group == ("changes" if n["kind"] in CHANGES else "account")
+                    if group
+                    == (
+                        "changes"
+                        if n["kind"] in CHANGES
+                        else "people"
+                        if n["kind"] == "joined"
+                        else "account"
+                    )
                     for title, _, body in [n["text"].partition("\n")]
                 ],
             )
             for group, heading in (
-                ("account", "Requests"),
+                ("account", "Account"),
+                ("people", "People"),
                 ("changes", "Content Changes"),
             )
         ),
@@ -454,7 +473,8 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
             request,
             group,
             heading,
-            [
+            waiting.get(group, [])
+            + [
                 (
                     title
                     + (f"<span class='body'>{html.escape(body)}</span>" if body else "")
@@ -479,11 +499,13 @@ async def notices(request: web.Request, page: str) -> tuple[list[str], int]:
                 f"<input type='hidden' name='group' value='{group}'>"
                 f"<input type='hidden' name='id' value='{latest}'>"
                 f"<input type='hidden' name='from' value='{page}'>",
-            ),
-            tone={"replies": "", "account": "warn"}.get(group, "info"),
+            )
+            if not waiting.get(group)
+            else None,
+            tone="" if group == "replies" or waiting.get(group) else "info",
         )
         for group, heading, rows in groups
-        if rows and group in shown
+        if (rows or waiting.get(group)) and group in shown
     ]
     return new, latest
 
@@ -500,7 +522,7 @@ def notice_card(
     heading with how many, then each row's text with its own buttons on the
     right. clear is the page and hidden fields for a Clear button for the lot.
     The edge is the accent colour for things waiting on someone; tone "info"
-    (just to read) makes it grey and "danger" red. It opens by itself when the
+    (just to read) makes it grey. It opens by itself when the
     page is asked to (?open=key), and its buttons come back to the same place on
     the page."""
     home = request.app[HOME]

@@ -43,7 +43,7 @@ async def request_delete(user: Any, kind: str, target: str | int, label: str) ->
     await email_alert(
         f"Delete request: {label}\n\n{name} wants to delete the {KINDS[kind]}: "
         f"{label}\n\nDelete or keep it on the Admin page.",
-        "admin?open=deletes",
+        "admin?open=changes",
     )
     return "🗑 Sent for approval. It stays until it's approved."
 

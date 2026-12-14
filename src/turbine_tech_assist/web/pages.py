@@ -99,7 +99,7 @@ header .tools {{ display: flex; align-items: center; gap: 8px; }}
 a.round {{ text-decoration: none; }}
 .tip .close {{ position: absolute; top: 6px; right: 6px; }} #push-tip {{ bottom: calc(80px + env(safe-area-inset-bottom)); padding-right: 16px; }} #push-tip p {{ margin: 4px 0 0; }}
 .notice {{ position: relative; border-left: 4px solid var(--accent-fg); }}
-.notice.info {{ border-left-color: var(--muted); }} .notice.danger {{ border-left-color: var(--danger); }} .notice.warn {{ border-left-color: var(--warn); }}
+.notice.info {{ border-left-color: var(--muted); }}
 .heading {{ display: flex; align-items: center; justify-content: space-between; }}
 .heading form, .notice > form, .notice .change .buttons form {{ margin: 0; }}
 .notice > details > summary {{ padding-right: 72px; }}

@@ -146,7 +146,7 @@ async def test_an_admin_asks_the_owner_to_remove_a_code(client, site, db):
     assert "E100" in site.codes
     assert db.requests == [("code", "E100", "E100", ADMIN)]
     assert db.sent.await_args.args[0].startswith("Delete request: E100\n")
-    assert db.sent.await_args.args[1] == "admin?open=deletes"
+    assert db.sent.await_args.args[1] == "admin?open=changes"
 
 
 async def test_the_remove_page_says_who_decides(client, db):

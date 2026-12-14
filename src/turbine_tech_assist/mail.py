@@ -109,14 +109,15 @@ async def send_email(to: str, subject: str, text: str) -> bool:
 
 async def email_alert(text: str, path: str = "", user_id: int | None = None) -> bool:
     """Email a plain-text alert, whose first line is the subject, to one person
-    (user_id) about their own account, or else to the owner about something
-    waiting for them, which also goes to the owner's phones. Returns whether
-    the email was sent."""
+    (user_id) about their own account. Without user_id it's for the owner
+    about something waiting on the Admin page: that goes to their phones, not
+    by email. Returns whether an email was sent."""
     try:
-        person = user_id or int(SETTINGS.owner_id or 0)
-        if not user_id and person:
-            await push_to(None, [person], text, path or "admin")
-        account = await account_get(user_id=person) if person else None
+        if not user_id:
+            if SETTINGS.owner_id:
+                await push_to(None, [int(SETTINGS.owner_id)], text, path or "admin")
+            return False
+        account = await account_get(user_id=user_id)
         if not (account and account["verified"]):
             return False
         first, _, rest = text.strip().partition("\n")

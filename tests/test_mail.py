@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock
+
 import pytest
 
 import turbine_tech_assist.mail as mail
@@ -31,17 +33,12 @@ def people(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_something_waiting_is_emailed_to_the_owner_only(people):
+async def test_the_owner_is_never_emailed(people, monkeypatch):
+    monkeypatch.setattr(mail, "push_to", AsyncMock())
+
     sent = await mail.email_alert("Access request from Sam\n\nSam asked.", "admin")
 
-    assert sent is True
-    assert people == [
-        (
-            "o@x.test",
-            "Access request from Sam",
-            "Sam asked.\n\nOpen it: https://site.test/tta/admin",
-        )
-    ]
+    assert sent is False and people == []
 
 
 @pytest.mark.asyncio
