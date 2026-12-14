@@ -46,8 +46,8 @@ OFFLINE = (
     + "</span>Turbine Tech Assist</span></header><main><div class='hero'>"
     + BROKEN
     + r"""<h1>Turbine Offline</h1><p id='why'></p>
-<div class='actions'><button type='button' onclick='location.reload()'>Try again</button>
-<button class='quiet' type='button' onclick='history.back()'>Go back</button></div></div>
+<div class='actions'><button type='button' onclick='location.reload()'>Try Again</button>
+<button class='quiet' type='button' onclick='history.back()'>Go Back</button></div></div>
 <section id='saved' hidden><h2>Saved on this phone</h2><ul class='list'></ul></section></main>
 <script>
 var online=navigator.onLine;

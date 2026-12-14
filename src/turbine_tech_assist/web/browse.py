@@ -20,7 +20,15 @@ from ..helpers import (
 from ..settings import SETTINGS
 from ..storage import r2
 from ..store import DATA
-from .core import ADMIN, HOME, MOST, let_us_know, respond, show_all
+from .core import (
+    ADMIN,
+    HOME,
+    MOST,
+    let_us_know,
+    remove_button,
+    respond,
+    show_all,
+)
 from .pages import PATHS, SVG, markdown
 
 
@@ -113,7 +121,7 @@ async def home(request: web.Request) -> web.Response:
             + (f"<ul class='list'>{top_links}</ul>" if top_links else "")
             + (
                 f"<div class='actions'><a class='button' href='{home}library/new"
-                "?parent=0'>Add here</a></div>"
+                "?parent=0'>Add Here</a></div>"
                 if request[ADMIN]
                 else let_us_know(
                     request, "Something missing?", "Missing from the library"
@@ -131,7 +139,7 @@ async def task_lists(request: web.Request) -> web.Response:
     items = "".join(
         f"<div class='row'><span><code>{n}</code> {html.escape(every[n])}</span>"
         + (
-            f"<a class='remove' href='{home}task-lists/{n}/remove'>Remove</a>"
+            remove_button(request, f"task-lists/{n}/remove", f"task list {n}", "remove")
             if request[ADMIN]
             else ""
         )
@@ -264,8 +272,12 @@ async def code(request: web.Request) -> web.Response:
         + (
             "<div class='actions'>"
             f"<a class='button quiet' href='{home}codes/{match['id']}/edit'>Edit</a>"
-            f"<a class='button danger' href='{home}codes/{match['id']}/remove'>"
-            "Remove</a></div>"
+            + remove_button(
+                request,
+                f"codes/{match['id']}/remove",
+                f"fault code {match['code']}",
+            )
+            + "</div>"
             if request[ADMIN]
             else ""
         )
@@ -409,8 +421,8 @@ async def content_page(request: web.Request) -> web.Response:
         )
         + f"<a class='button quiet' href='{home}library/{node['id']}/edit'>Edit</a>"
         f"<a class='button quiet' href='{home}library/{node['id']}/move'>Move</a>"
-        f"<a class='button danger' href='{home}library/{node['id']}/remove'>"
-        "Remove</a></div>"
+        + remove_button(request, f"library/{node['id']}/remove", f'"{node["title"]}"')
+        + "</div>"
         if request[ADMIN]
         else let_us_know(
             request,

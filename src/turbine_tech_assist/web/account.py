@@ -368,7 +368,7 @@ async def profile(request: web.Request) -> web.Response:
         )
         + "</ul>"
         + "<div class='logout'>"
-        + form(request, f"{home}logout", "", "Log out").replace(
+        + form(request, f"{home}logout", "", "Log Out").replace(
             "<button type='submit'>", "<button type='submit' class='quiet'>"
         )
         + "</div>",

@@ -56,6 +56,31 @@ def form(request: web.Request, action: str, fields: str, button: str) -> str:
     )
 
 
+def remove_button(
+    request: web.Request, path: str, what: str, style: str = "danger"
+) -> str:
+    """A Remove button that asks first in a popup. Its /remove page still asks
+    when the page's script hasn't loaded."""
+    owner = request[OWNER]
+    return (
+        form(request, f"{request.app[HOME]}{path}", "", "Remove")
+        .replace(
+            "<form ",
+            "<form data-confirm='"
+            + ("Remove" if owner else "Ask to remove")
+            + f" {html.escape(what)}?' "
+            + (
+                ""
+                if owner
+                else "data-detail='Once it&#39;s approved, it&#39;s removed everywhere.' "
+            )
+            + f"data-yes='{'Yes, Remove' if owner else 'Yes, Ask'}' ",
+            1,
+        )
+        .replace("<button type='submit'>", f"<button type='submit' class='{style}'>")
+    )
+
+
 def field(
     label: str, name: str, value: str = "", kind: str = "text", **attrs: Any
 ) -> str:

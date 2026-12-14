@@ -5,6 +5,8 @@ import re
 
 from weather_assist import STYLE as WEATHER_STYLE
 
+from .confirm import CONFIRM_SCRIPT
+
 MARKDOWN = re.compile(
     r"\\([_*`\[\]])"
     r"|```(?:\w*\n)?(.+?)```"
@@ -289,6 +291,9 @@ details.thread[open] > summary .gist, details.thread[open] > summary .muted {{ d
 .task-lists .row + .row {{ border-top: 1px solid var(--line); }}
 .task-lists .remove {{ display: none; color: var(--danger); font-weight: 600; text-decoration: none; white-space: nowrap; }}
 .task-lists.editing .remove {{ display: inline; }}
+.task-lists form {{ margin: 0; }} .task-lists button.remove {{ min-height: 0; padding: 0; background: none; box-shadow: none; }}
+dialog.confirm {{ width: calc(100% - 32px); max-width: 400px; padding: 20px; border: 0; border-radius: 16px; background: var(--card); color: var(--text); box-shadow: var(--shadow); }}
+dialog.confirm::backdrop {{ background: rgb(0 0 0 / .5); }} dialog.confirm h2 {{ margin: 0 0 8px; font-size: 20px; }} dialog.confirm p {{ margin: 0 0 16px; color: var(--muted); }} dialog.confirm .actions {{ margin: 0; }}
 .actions form {{ margin: 0; }}
 .actions a.button {{ margin: 0; }}
 .table {{ overflow-x: auto; }}
@@ -519,7 +524,8 @@ def page(
         "<meta name='apple-mobile-web-app-title' content='Turbine'>"
         "<script>if('serviceWorker' in navigator)navigator.serviceWorker"
         f".register('{home}sw.js').catch(function(){{}})</script>"
-        f"<style>{STYLE}</style></head><body>"
+        + CONFIRM_SCRIPT
+        + f"<style>{STYLE}</style></head><body>"
         "<div id='offline' class='offline' hidden></div>"
         f"<header><a class='brand' href='{home}'><span class='logo'>"
         + SVG.format(size=22, width=1.8, extra=" style=color:#fff", d=PATHS["turbine"])

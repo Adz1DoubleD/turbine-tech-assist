@@ -164,8 +164,12 @@ async def test_the_remove_page_says_who_decides(client, db):
     ).text()
 
     assert "Yes, Remove" in owner
-    assert "Yes, Ask the Owner" in admin
-    assert "has to approve" in admin
+    assert "Yes, Ask" in admin
+    assert "Once it&#x27;s approved" in admin or "Once it's approved" in admin
+    assert (
+        "Ask to remove fault code" in admin
+        and "owner" not in admin.lower().split("<body")[1]
+    )
 
 
 async def test_adding_a_part_cleans_it_up_like_the_bot(client, site, db):
@@ -316,7 +320,8 @@ async def test_admins_see_add_and_delete_on_the_task_list(client, db):
     ).text()
 
     assert "href='/turbine-tech-assist/task-lists/new'>Add Task List</a>" in text
-    assert "href='/turbine-tech-assist/task-lists/7/remove'" in text
+    assert "action='/turbine-tech-assist/task-lists/7/remove'" in text
+    assert "data-confirm='Ask to remove task list 7?'" in text
 
 
 async def test_adding_a_code_asks_for_just_the_code_first(client):
@@ -399,7 +404,7 @@ async def test_a_stock_number_in_use_is_shown_but_can_be_added_anyway(client):
     )
 
     assert "<b>998877</b> is already used by:" in text and "YAW MOTOR" in text
-    assert "anyway=1'>Add anyway</a>" in text
+    assert "anyway=1'>Add Anyway</a>" in text
     assert "type='text' name='description'" in anyway
 
 

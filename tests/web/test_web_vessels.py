@@ -139,7 +139,7 @@ async def test_an_admin_asks_the_owner_to_remove_a_vessel(
     )
     r = await post(client, "vessels/1/remove", {})
 
-    assert "The owner has to approve it" in await ask.text()
+    assert "Once it's approved" in await ask.text()
     assert "Sent for approval" in await r.text()
     assert db.removed == [] and site.vessels[0]["name"] == "Boat One"
     assert site.delete_requests[12]["kind"] == "vessel"

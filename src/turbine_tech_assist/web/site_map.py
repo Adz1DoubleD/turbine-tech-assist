@@ -224,7 +224,7 @@ async def site_map(home: str, selected: str | None) -> str:
         )
         + (
             "<button type='button' class='chip' data-layer='farms' "
-            "aria-pressed='false'>Other wind farms</button>"
+            "aria-pressed='false'>Other Wind Farms</button>"
             if farms
             else ""
         )

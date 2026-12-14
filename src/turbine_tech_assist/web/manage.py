@@ -22,7 +22,17 @@ from ..actions.task_lists import add_task_list, check_task_list, remove_task_lis
 from ..helpers import page_path
 from ..settings import SETTINGS
 from ..store import DATA
-from .core import ACTOR, ADMIN, HOME, OWNER, done, field, form, respond
+from .core import (
+    ACTOR,
+    ADMIN,
+    HOME,
+    OWNER,
+    done,
+    field,
+    form,
+    remove_button,
+    respond,
+)
 from .pages import PATHS, SVG
 
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
@@ -64,14 +74,15 @@ def remove_page(
     return respond(
         request,
         "Remove?",
-        f"<h1>Remove {html.escape(what)}?</h1><div class='card'>"
-        + ("" if owner else "<p>The owner has to approve it before it's removed.</p>")
+        f"<h1>{'Remove' if owner else 'Ask to remove'} {html.escape(what)}?</h1>"
+        "<div class='card'>"
+        + ("" if owner else "<p>Once it's approved, it's removed everywhere.</p>")
         + "<div class='actions'>"
         + form(
             request,
             f"{home}{action}",
             "",
-            "Yes, Remove" if owner else "Yes, Ask the Owner",
+            "Yes, Remove" if owner else "Yes, Ask",
         ).replace("<button type='submit'>", "<button type='submit' class='danger'>")
         + f"<a class='button quiet' href='{home}{back}'>Cancel</a></div></div>",
     )
@@ -137,7 +148,7 @@ async def code_new(request: web.Request) -> web.Response:
             f"<a class='button' href='{home}{page_path('codes', existing)}'>Open {name}</a>"
             f"<a class='button quiet' href='{home}codes/{existing['id']}/edit'>"
             f"Edit {name}</a>"
-            f"<a class='button quiet' href='{home}codes/new'>Add a different code</a>",
+            f"<a class='button quiet' href='{home}codes/new'>Add a Different Code</a>",
             back=("codes", "Fault Codes"),
         )
     problem = ""
@@ -287,7 +298,7 @@ async def part_new(request: web.Request) -> web.Response:
                     + urlencode(
                         {"part_no": part_no, "stock_no": stock_no, "anyway": "1"}
                     )
-                    + "'>Add anyway</a>"
+                    + "'>Add Anyway</a>"
                 )
                 + f"<a class='button quiet' href='{home}parts/new'>"
                 "Add a different part</a>",
@@ -357,8 +368,10 @@ async def part_edit(request: web.Request) -> web.Response:
         + "<div class='actions'>"
         f"<a class='button quiet' href='{home}parts?q={quote(part['part_no'])}'>"
         "Back to the part</a>"
-        f"<a class='button danger' href='{home}parts/{part['id']}/remove'>"
-        "Remove</a></div></div>",
+        + remove_button(
+            request, f"parts/{part['id']}/remove", f"part {part['part_no']}"
+        )
+        + "</div></div>",
         back=("parts", "Spare Parts"),
     )
 

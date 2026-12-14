@@ -202,7 +202,7 @@ async def test_only_the_owner_can_replace_a_file(client, db):
         ADMIN,
     )
 
-    assert "Only the owner can replace" in admin
+    assert "You can't replace" in admin
     assert "name='remove_file'" in owner
     assert "Only the owner can replace or remove a file." in await r.text()
     assert db.attached == []
@@ -271,7 +271,7 @@ async def test_adding_asks_where_and_the_title_and_checks_it_first(client, db):
     assert "<option value='1'>Gearbox</option>" in where and "name='title'" in where
     assert "<option value='1' selected>Gearbox</option>" in title_step
     assert "A library page called Oil change is already in this folder." in exact
-    assert "href='/turbine-tech-assist/library/gearbox/oil-change'>Open it" in exact
+    assert "href='/turbine-tech-assist/library/gearbox/oil-change'>Open It" in exact
     assert "name='body'" not in exact and "Carry on" not in exact
     assert "already has something like <b>Oil changes</b>" in similar
     assert "library/gearbox/oil-change'><span>Oil change" in similar

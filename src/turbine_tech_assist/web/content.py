@@ -118,11 +118,11 @@ async def item_new(request: web.Request) -> web.Response:
             f"<h1>Add to {html.escape(where(parent_id))}</h1>"
             f"<div class='card note'>{html.escape(problem)}</div><div class='actions'>"
             + (
-                f"<a class='button' href='{home}{wanted}'>Open it</a>"
+                f"<a class='button' href='{home}{wanted}'>Open It</a>"
                 if any(page_path("library", n) == wanted for n in DATA.content)
                 else ""
             )
-            + f"<a class='button quiet' href='{step}'>Choose a different title</a></div>",
+            + f"<a class='button quiet' href='{step}'>Choose a Different Title</a></div>",
             back=back,
         )
     similar = [
@@ -160,7 +160,7 @@ async def item_new(request: web.Request) -> web.Response:
             f"<a class='button' href='{step}&amp;"
             + html.escape(urlencode({"title": title, "sure": "1"}))
             + "'>Carry on</a>"
-            f"<a class='button quiet' href='{step}'>Choose a different title</a></div>",
+            f"<a class='button quiet' href='{step}'>Choose a Different Title</a></div>",
             back=back,
         )
     values = {"kind": "page", "body": ""}
@@ -269,9 +269,7 @@ async def item_edit(request: web.Request) -> web.Response:
                 "Remove the file that's there now</label>"
             )
         else:
-            file_fields = (
-                "<p class='muted'>Only the owner can replace or remove the file.</p>"
-            )
+            file_fields = "<p class='muted'>You can't replace or remove the file.</p>"
     return respond(
         request,
         f"Edit {node['title']}",

@@ -117,7 +117,7 @@ async def signed_in(
             "nothing at this address. It may have moved, or the link may be wrong.</p>"
             f"<div class='actions'><a class='button' href='{request.app[HOME]}'>Go to "
             "Home</a><button type='button' class='quiet' onclick='history.back()'>Go "
-            "back</button></div>"
+            "Back</button></div>"
             + (
                 ""
                 if request.get(ADMIN)
@@ -131,6 +131,22 @@ async def signed_in(
             + "</div>",
             404,
         )
+    except (web.HTTPForbidden, web.HTTPBadRequest, web.HTTPConflict) as e:
+        if "text/html" not in request.headers.get("Accept", ""):
+            raise
+        said = e.text or ""
+        if said[:3].isdigit():
+            said = "You don't have access to that."
+        return respond(
+            request,
+            "Can't do that",
+            f"<div class='hero'>{BROKEN}<h1>Can't do that</h1>"
+            f"<p>{html.escape(said)}</p>"
+            f"<div class='actions'><a class='button' href='{request.app[HOME]}'>Go to "
+            "Home</a><button type='button' class='quiet' onclick='history.back()'>Go "
+            "Back</button></div></div>",
+            e.status,
+        )
     except web.HTTPException:
         raise
     except Exception as e:
@@ -140,7 +156,7 @@ async def signed_in(
             "Something went wrong",
             f"<div class='hero'>{BROKEN}<h1>Something went wrong</h1><p>It's been "
             "logged. Please try again.</p><div class='actions'><button type='button' "
-            "onclick='location.reload()'>Try again</button><a class='button quiet' "
+            "onclick='location.reload()'>Try Again</button><a class='button quiet' "
             f"href='{request.app[HOME]}'>Go to Home</a></div></div>",
             500,
         )
@@ -179,7 +195,7 @@ async def login(request: web.Request) -> web.Response:
                 "Confirm your email first: open the link we sent you."
                 f"<form method='post' action='{home}verify'>"
                 f"<input type='hidden' name='email' value='{html.escape(email)}'>"
-                "<button class='quiet small' type='submit'>Send the link again</button></form>"
+                "<button class='quiet small' type='submit'>Send the Link Again</button></form>"
             )
         elif account and ok:
             await account_update(account["user_id"], failed_logins=0)
@@ -219,7 +235,7 @@ async def login(request: web.Request) -> web.Response:
         f"value='{html.escape(email)}' required></label>"
         "<label>Password<input type='password' name='password' "
         "autocomplete='current-password' required></label>"
-        "<button type='submit'>Log in</button></form>"
+        "<button type='submit'>Log In</button></form>"
         f"<p><a href='{home}forgot'>Forgot your password?</a></p>"
         f"<p>New here? <a href='{home}signup'>Create an account</a></p></div>",
     )

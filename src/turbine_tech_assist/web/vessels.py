@@ -14,7 +14,7 @@ from ..actions.vessels import (
 )
 from ..helpers import page_path
 from ..store import DATA
-from .core import ACTOR, HOME, done, field, form, respond
+from .core import ACTOR, HOME, done, field, form, remove_button, respond
 from .manage import admins_only, remove_page
 
 
@@ -149,8 +149,7 @@ async def vessel_edit(request: web.Request) -> web.Response:
             "Save",
         )
         + "</div>"
-        + f"<a class='button danger' href='{home}vessels/{vessel['id']}/remove'>"
-        "Remove</a>",
+        + remove_button(request, f"vessels/{vessel['id']}/remove", vessel["name"]),
         back=("vessels", "Vessels"),
     )
 

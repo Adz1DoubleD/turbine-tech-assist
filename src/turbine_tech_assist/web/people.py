@@ -48,7 +48,7 @@ SORTS = {
 def owner_only(request: web.Request) -> None:
     """Turn away anyone but the owner."""
     if not request[OWNER]:
-        raise web.HTTPForbidden(text="Only the owner can do that.")
+        raise web.HTTPForbidden(text="You can't do that.")
 
 
 @admins_only
