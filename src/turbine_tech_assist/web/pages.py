@@ -3,6 +3,8 @@
 import html
 import re
 
+from weather_assist import STYLE as WEATHER_STYLE
+
 MARKDOWN = re.compile(
     r"\\([_*`\[\]])"
     r"|```(?:\w*\n)?(.+?)```"
@@ -190,20 +192,7 @@ a.button {{ margin: 8px 8px 0 0; }} :is(button, a.button).quiet {{ background: v
 .card.split a.button {{ margin: 0; white-space: nowrap; }}
 .muted {{ color: var(--muted); }}
 .history {{ margin: 10px 0 0; font-size: 13px; }}
-.level {{ white-space: nowrap; }}
-.level::before {{
-  content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px;
-  border-radius: 50%; background: var(--muted); vertical-align: 1px;
-}}
-.level.green::before {{ background: var(--good); }}
-.level.yellow::before {{ background: var(--warn); }}
-.level.red::before {{ background: var(--danger); }}
-.alert {{ border-left: 4px solid var(--warn); }}
-.alert.red {{ border-left-color: var(--danger); }}
-.weather .now {{ margin: 0 0 8px; font-size: 1.1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }}
-.weather .now a.button {{ margin: 0 0 0 auto; }}
-.weather img {{ display: block; width: 100%; height: auto; margin-top: 12px; border-radius: 10px; }}
-.key {{ display: flex; flex-wrap: wrap; gap: 4px 16px; }}
+{WEATHER_STYLE}
 .site-map {{
   margin: 12px 0 0; padding: 10px; background: var(--card); border-radius: 16px;
   box-shadow: var(--shadow);
