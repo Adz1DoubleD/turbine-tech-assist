@@ -2,7 +2,18 @@
 
 ## [1.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-8.0.0...v1.0.0) (2026-12-14)
 
-First main release.
+First main release of Turbine Tech Assist, a website for wind turbine technicians: fault codes, parts, a shared library and task lists in one place, installable on phones.
+
+### Highlights
+
+* Fault code and parts search
+* Library of guides, with photos and documents
+* Task Lists
+* Turbine Map with live viewers, plus weather and tides
+* Notifications on the site and on phones (installed app)
+* Invites, feedback conversations and offline pages
+
+Earlier versions were the beta: see `beta-1.0.0` … `beta-8.0.0`.
 
 ## Beta (before 1.0.0)
 
