@@ -42,7 +42,7 @@ async def test_the_service_worker_keeps_opened_pages_for_when_there_is_no_signal
     assert "<body data-saved>" in text
     assert "caches.delete(C)" in text and "get('X-Offline')!=='no'" in text
     assert "no-store" not in text
-    assert "Turbine Offline" in text and "Saved on this phone" in text
+    assert "Turbine Offline" in text and "Saved on this device" in text
     assert "Try again" in text and "caches.open('pages')" in text
 
 

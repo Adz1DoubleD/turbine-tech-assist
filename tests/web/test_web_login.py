@@ -224,7 +224,7 @@ async def test_an_existing_user_linked_by_email_keeps_their_access(client, accou
     assert "No access" not in home
     assert "What are you working on?" in home
     settings = await (await client.get(f"{HOME}profile")).text()
-    assert "<span style='flex: 1'>Sam<span class='sub'>" in settings
+    assert "<span class='grow'>Sam<span class='sub'>" in settings
     assert "Email login" not in settings
 
 

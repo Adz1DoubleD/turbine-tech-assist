@@ -225,7 +225,7 @@ async def profile(request: web.Request) -> web.Response:
         "<h1>Profile</h1>"
         + (
             "<ul class='list' id='push-row' hidden><li><div class='actions'>"
-            "<span style='flex: 1'>Push Notifications</span><span class='muted'>"
+            "<span class='grow'>Push Notifications</span><span class='muted'>"
             "</span><button type='button' class='small' data-push='on'>Turn On"
             "</button></div></li></ul>"
             if SETTINGS.push_key
@@ -256,7 +256,7 @@ async def profile(request: web.Request) -> web.Response:
         + "<h2>Notify me about…</h2><ul class='list'>"
         + "".join(
             f"<li{' class=under' if key in verbs else ''}><div class='actions'>"
-            f"<span style='flex: 1'>{label}</span>"
+            f"<span class='grow'>{label}</span>"
             f"<span class='muted'>{'On' if on else 'Off'}</span>"
             + form(
                 request,
@@ -277,7 +277,7 @@ async def profile(request: web.Request) -> web.Response:
             "<ul class='list'>"
             + "".join(
                 (f"<li><a href='{home}{link}'>" if link else "<li><span class='gone'>")
-                + f"<span style='flex: 1'>{label}"
+                + f"<span class='grow'>{label}"
                 + (f"<span class='sub'>{html.escape(sub)}</span>" if sub else "")
                 + f"</span><span class='muted'>{html.escape(value)}</span>"
                 + ("</a></li>" if link else "</span></li>")
@@ -324,7 +324,7 @@ async def profile(request: web.Request) -> web.Response:
                     if request[USER] in DATA.requests["admin"]
                     else f"<li><a href='{home}profile/admin'>"
                 )
-                + "<span style='flex: 1'>Admin rights"
+                + "<span class='grow'>Admin rights"
                 "<span class='sub'>Help keep everything up to date</span>"
                 "</span><span class='muted'>"
                 + (

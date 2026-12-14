@@ -48,12 +48,12 @@ OFFLINE = (
     + r"""<h1>Turbine Offline</h1><p id='why'></p>
 <div class='actions'><button type='button' onclick='location.reload()'>Try Again</button>
 <button class='quiet' type='button' onclick='history.back()'>Go Back</button></div></div>
-<section id='saved' hidden><h2>Saved on this phone</h2><ul class='list'></ul></section></main>
+<section id='saved' hidden><h2>Saved on this device</h2><ul class='list'></ul></section></main>
 <script>
 var online=navigator.onLine;
 document.getElementById('why').textContent=online
-?"Turbine Tech Assist isn't answering right now. Try again in a moment, or open a page saved on your phone."
-:"No signal, and this page isn't saved on your phone yet. The pages below are, so they still open without signal.";
+?"Turbine Tech Assist isn't answering right now. Try again in a moment, or open a page saved on your device."
+:"No signal, and this page isn't saved on your device yet. The pages below are, so they still open without signal.";
 caches.open('pages').then(function(c){return c.keys().then(function(keys){
 return Promise.all(keys.filter(function(r){var p=new URL(r.url).pathname;
 return !/\/files\/|leaflet|windfarms|\/(edit|move|remove|new|login|logout)$/.test(p)&&r.url!==location.href})
@@ -165,7 +165,7 @@ function current(){return navigator.serviceWorker.ready.then(function(r){return 
 function store(get){return navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription().then(function(old){return old||(get&&r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:code(key)}))})}).then(function(sub){if(!sub)return;var j=JSON.stringify(sub);try{if(localStorage.getItem('pushSent')===j)return}catch(x){}return send('phone',j).then(function(r){if(r.ok)try{localStorage.setItem('pushSent',j)}catch(x){}})})}
 function show(){var p=Notification.permission,no;try{no=localStorage.getItem('pushNo')}catch(x){}
 if(tip)tip.hidden=!(p==='default'&&!no);
-if(row)current().then(function(sub){var on=p==='granted'&&!!sub,b=row.querySelector('button');row.hidden=false;row.querySelector('.muted').textContent=on?'On':p==='denied'?'Blocked in phone settings':'Off';b.hidden=p==='denied';b.textContent=on?'Turn Off':'Turn On';b.dataset.push=on?'off':'on';b.className=on?'quiet small':'small'})}
+if(row)current().then(function(sub){var on=p==='granted'&&!!sub,b=row.querySelector('button');row.hidden=false;row.querySelector('.muted').textContent=on?'On':p==='denied'?'Blocked in device settings':'Off';b.hidden=p==='denied';b.textContent=on?'Turn Off':'Turn On';b.dataset.push=on?'off':'on';b.className=on?'quiet small':'small'})}
 document.addEventListener('click',function(e){var b=e.target.closest('[data-push]');if(!b)return;
 if(b.dataset.push==='no'){try{localStorage.setItem('pushNo',1)}catch(x){}show();return}
 if(b.dataset.push==='off'){current().then(function(sub){if(!sub)return;var end=sub.endpoint;return sub.unsubscribe().then(function(){try{localStorage.removeItem('pushSent')}catch(x){}return send('off',end)})}).catch(function(){}).then(show);return}

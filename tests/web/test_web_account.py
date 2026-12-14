@@ -202,7 +202,7 @@ async def test_admin_rights_are_a_row_for_people_who_arent_admins(
 
     assert "Admin rights" not in owner
     assert (
-        "<a href='/turbine-tech-assist/profile/admin'><span style='flex: 1'>"
+        "<a href='/turbine-tech-assist/profile/admin'><span class='grow'>"
         "Admin rights<span class='sub'>"
     ) in user
     assert "<span class='muted'>Request</span></a>" in user
@@ -263,11 +263,11 @@ async def test_settings_show_your_name_but_not_to_change(client, accounts):
     ).text()
 
     assert (
-        "<a href='/turbine-tech-assist/profile/name'><span style='flex: 1'>Sam Smith"
+        "<a href='/turbine-tech-assist/profile/name'><span class='grow'>Sam Smith"
         "<span class='sub'>Shown on your feedback and invites</span></span>"
         "<span class='muted'>Change</span></a>"
     ) in text
-    assert "href='/turbine-tech-assist/forgot'><span style='flex: 1'>Password" in text
+    assert "href='/turbine-tech-assist/forgot'><span class='grow'>Password" in text
     assert "name='name'" not in text
 
 

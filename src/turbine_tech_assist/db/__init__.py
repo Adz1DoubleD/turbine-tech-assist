@@ -32,6 +32,7 @@ from .deletes import (
     delete_request_add,
     delete_request_remove,
 )
+from .devices import devices_save, passkeys_save
 from .export import (
     EXPORT_TABLES,
     db_export,
@@ -106,6 +107,8 @@ __all__ = [
     "alert_choices_save",
     "push_drop",
     "push_save",
+    "devices_save",
+    "passkeys_save",
     "fault_code_add",
     "close_db",
     "db_session",

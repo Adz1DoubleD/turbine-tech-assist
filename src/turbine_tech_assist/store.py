@@ -25,6 +25,8 @@ class Store:
     map_layers: dict[str, tuple[float, Any]] = field(default_factory=dict)
     names: dict[int, str] = field(default_factory=dict)
     admins: dict[int, str | None] = field(default_factory=dict)
+    devices: dict[int, list[Row]] = field(default_factory=dict)
+    passkeys: dict[int, list[Row]] = field(default_factory=dict)
     approved: set[int] = field(default_factory=set)
     requests: dict[str, dict[int, str]] = field(
         default_factory=lambda: {"access": {}, "admin": {}, "name": {}}

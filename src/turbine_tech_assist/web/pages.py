@@ -294,7 +294,7 @@ details.thread[open] > summary .gist, details.thread[open] > summary .muted {{ d
 .task-lists form {{ margin: 0; }} .task-lists button.remove {{ min-height: 0; padding: 0; background: none; box-shadow: none; }}
 dialog.confirm {{ width: calc(100% - 32px); max-width: 400px; padding: 20px; border: 0; border-radius: 16px; background: var(--card); color: var(--text); box-shadow: var(--shadow); }}
 dialog.confirm::backdrop {{ background: rgb(0 0 0 / .5); }} dialog.confirm h2 {{ margin: 0 0 8px; font-size: 20px; }} dialog.confirm p {{ margin: 0 0 16px; color: var(--muted); }} dialog.confirm .actions {{ margin: 0; }}
-.actions form {{ margin: 0; }}
+.actions form {{ margin: 0; }} .actions .grow {{ flex: 1; }}
 .actions a.button {{ margin: 0; }}
 .table {{ overflow-x: auto; }}
 .thread .msg {{ margin: 0 0 12px; }}
@@ -554,7 +554,7 @@ def page(
         "<b>Add to Home Screen</b>.<button type='button' class='close' "
         "aria-label='Close'>✕</button></div>"
         + (
-            "<div id='push-tip' class='tip' hidden><b>Get notifications on this phone</b><p class='muted'>Your notifications, as they happen.</p><div class='actions'><button type='button' class='small' data-push='on'>Turn On</button><button type='button' class='quiet small' data-push='no'>Not Now</button></div></div>"
+            "<div id='push-tip' class='tip' hidden><b>Get notifications on this device</b><p class='muted'>Your notifications, as they happen.</p><div class='actions'><button type='button' class='small' data-push='on'>Turn On</button><button type='button' class='quiet small' data-push='no'>Not Now</button></div></div>"
             f"<script src='{home}push.js' data-key='{push}' data-token='{token}' data-home='{home}' defer></script>"
             if push and token
             else ""

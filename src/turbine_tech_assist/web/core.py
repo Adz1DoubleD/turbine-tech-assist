@@ -24,6 +24,8 @@ ACTOR = web.RequestKey("actor", SimpleNamespace)
 ADMIN = web.RequestKey("is_admin", bool)
 OWNER = web.RequestKey("is_owner", bool)
 TOKEN = web.RequestKey("form_token", str)
+DEVICE = web.RequestKey("device", dict)
+FRESH = web.RequestKey("fresh_cookies", object)
 OPEN_PATHS = (
     "/login",
     "/signup",

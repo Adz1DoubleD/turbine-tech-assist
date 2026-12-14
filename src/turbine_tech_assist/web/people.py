@@ -352,7 +352,7 @@ async def person(request: web.Request) -> web.Response:
         f"<h1>{html.escape(name)}</h1><ul class='list'>"
         + "".join(
             (f"<li><a href='{home}{link}'>" if link else "<li><span class='gone'>")
-            + f"<span style='flex: 1'>{label}</span>"
+            + f"<span class='grow'>{label}</span>"
             f"<span class='muted'>{html.escape(value)}</span>"
             + ("</a></li>" if link else "</span></li>")
             for label, value, link in (

@@ -450,7 +450,7 @@ async def invite(request: web.Request) -> web.Response:
             f"<h2>{heading} ({len(rows)})</h2><ul class='list'>"
             + "".join(
                 (f"<li><a href='{home}{link}'>" if link else "<li><span class='gone'>")
-                + f"<span style='flex: 1'>{html.escape(label)}"
+                + f"<span class='grow'>{html.escape(label)}"
                 + (f"<span class='sub'>{sub}</span>" if sub else "")
                 + "</span>"
                 + ("</a></li>" if link else "</span></li>")

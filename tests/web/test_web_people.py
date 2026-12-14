@@ -120,7 +120,7 @@ async def test_a_user_shows_their_email_and_not_their_id(client, db):
     without = await (await get(client, f"users/{APPROVED}")).text()
 
     assert (
-        "<span style='flex: 1'>Email</span><span class='muted'>ann@example.com</span>"
+        "<span class='grow'>Email</span><span class='muted'>ann@example.com</span>"
         in with_login
     )
     assert f"ID: <code>{ADMIN}</code>" not in with_login and "ID:" not in without
@@ -276,7 +276,7 @@ async def test_contributions_add_up_and_can_be_sorted(client, db, monkeypatch):
     assert f"<a href='/turbine-tech-assist/users/{ADMIN}/contributions'>7</a>" in text
     assert f"<a href='/turbine-tech-assist/users/{OWNER}/contributions'>2</a>" in text
     assert (
-        f"href='/turbine-tech-assist/users/{ADMIN}/contributions'><span style='flex: 1'>Contributions</span><span class='muted'>7</span>"
+        f"href='/turbine-tech-assist/users/{ADMIN}/contributions'><span class='grow'>Contributions</span><span class='muted'>7</span>"
         in one
     )
     assert "Added:" not in one
@@ -372,11 +372,11 @@ async def test_your_contributions_shows_for_anyone_who_has_some(
     assert after.index(">Password<") < after.index(">Invite someone<")
     assert after.index(">Invite someone<") < after.index(">Your contributions<")
     assert (
-        "href='/turbine-tech-assist/invite'><span style='flex: 1'>Invite someone"
+        "href='/turbine-tech-assist/invite'><span class='grow'>Invite someone"
         "<span class='sub'>Send someone a link to join</span>"
     ) in before
     assert (
-        "<a href='/turbine-tech-assist/contributions'><span style='flex: 1'>"
+        "<a href='/turbine-tech-assist/contributions'><span class='grow'>"
         "Your contributions</span><span class='muted'>4</span></a>"
     ) in after
 
@@ -409,16 +409,16 @@ async def test_accepted_invites_are_counted_and_show_who_invited(
     assert ">Sam Smith</a>" in theirs and ">new_bie</a>" in theirs
     assert ">boss</a>" not in theirs
     assert (
-        f"href='/turbine-tech-assist/users?invited_by={ADMIN}'><span style='flex: 1'>Invites</span><span class='muted'>2</span>"
+        f"href='/turbine-tech-assist/users?invited_by={ADMIN}'><span class='grow'>Invites</span><span class='muted'>2</span>"
         in inviter
     )
     assert "Invited by" not in inviter
     assert (
-        f"href='/turbine-tech-assist/users/{ADMIN}'><span style='flex: 1'>Invited by</span><span class='muted'>ann</span>"
+        f"href='/turbine-tech-assist/users/{ADMIN}'><span class='grow'>Invited by</span><span class='muted'>ann</span>"
         in guest
     )
     assert (
-        "<span class='gone'><span style='flex: 1'>Invites</span><span class='muted'>0</span>"
+        "<span class='gone'><span class='grow'>Invites</span><span class='muted'>0</span>"
         in guest
     )
 

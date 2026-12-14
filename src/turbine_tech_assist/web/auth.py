@@ -19,15 +19,17 @@ from ..db import account_failed, account_get, account_update, user_seen
 from ..helpers import is_owner
 from ..settings import SETTINGS
 from ..store import DATA
+from . import devices
 from .app import BROKEN
 from .core import (
     ACTOR,
     ADMIN,
+    DEVICE,
+    FRESH,
     HOME,
     OPEN_PATHS,
     OWNER,
     SESSION_COOKIE,
-    SESSION_DAYS,
     TOKEN,
     USER,
     form,
@@ -62,24 +64,29 @@ async def signed_in(
         ):
             return await handler(request)
 
-        session = (request.cookies.get(SESSION_COOKIE) or "").split(".")
-        if not (
-            len(session) == 4
-            and session[0].isdigit()
-            and session[1].isdigit()
-            and int(session[1]) > time.time()
-            and hmac.compare_digest(signature(".".join(session[:3])), session[3])
-            and int(session[0]) in DATA.names
-        ):
+        found = devices.read(request)
+        if found is None:
             return await login(request)
 
-        uid = int(session[0])
-        username, full_name = json.loads(base64.urlsafe_b64decode(session[2]))
+        uid = found["uid"]
+        if found["device"] is None:
+            fresh = web.Response()
+            moved = await devices.start(
+                request, fresh, uid, found["name"], expiry=found["expiry"]
+            )
+            request[FRESH] = fresh.cookies
+            found["device"] = next(
+                d for d in DATA.devices.get(uid, []) if d["id"] == moved
+            )
+        else:
+            await devices.seen(uid, found["device"])
+        request[DEVICE] = found["device"]
+        username, full_name = json.loads(base64.urlsafe_b64decode(found["name"]))
         request[USER] = uid
         request[ACTOR] = SimpleNamespace(id=uid, username=username, full_name=full_name)
         request[OWNER] = is_owner(uid)
         request[ADMIN] = request[OWNER] or uid in DATA.admins
-        request[TOKEN] = signature(f"form:{uid}:{session[1]}")
+        request[TOKEN] = signature(f"form:{uid}:{found['expiry']}")
 
         if request.method == "POST":
             sent = (await request.post()).get("csrf", "")
@@ -168,6 +175,8 @@ async def headers(request: web.Request, response: web.StreamResponse) -> None:
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers.setdefault("Cache-Control", "private, no-store")
+    for key, morsel in (request.get(FRESH) or {}).items():
+        response.cookies[key] = morsel
 
 
 async def login(request: web.Request) -> web.Response:
@@ -207,18 +216,8 @@ async def login(request: web.Request) -> web.Response:
             name = base64.urlsafe_b64encode(
                 json.dumps([user.username, user.full_name]).encode()
             ).decode()
-            value = f"{user.id}.{int(time.time()) + SESSION_DAYS * 86400}.{name}"
             response = web.HTTPFound(home)
-            response.set_cookie(
-                SESSION_COOKIE,
-                f"{value}.{signature(value)}",
-                max_age=SESSION_DAYS * 86400,
-                path=home,
-                httponly=True,
-                secure=request.headers.get("X-Forwarded-Proto", request.scheme)
-                == "https",
-                samesite="Lax",
-            )
+            await devices.start(request, response, user.id, name)
             raise response
         else:
             if account:
@@ -242,7 +241,10 @@ async def login(request: web.Request) -> web.Response:
 
 
 async def logout(request: web.Request) -> web.Response:
-    """Forget the session."""
+    """Log this device out. It stays on the person's list for next time."""
+    device = request.get(DEVICE)
+    if device:
+        await devices.end(request[USER], device["id"])
     response = web.HTTPFound(request.app[HOME])
     response.del_cookie(SESSION_COOKIE, path=request.app[HOME])
     raise response
