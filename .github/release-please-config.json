@@ -4,8 +4,7 @@
   "packages": {
     ".": {
       "release-type": "python",
-      "package-name": "turbine-tech-assist",
-      "release-as": "1.0.0"
+      "package-name": "turbine-tech-assist"
     }
   }
 }
