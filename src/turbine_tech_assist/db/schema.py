@@ -40,7 +40,8 @@ TABLES = (
         notes_hidden TEXT NULL,
         request VARCHAR(10) NULL,
         invited_by BIGINT NULL,
-        new_name VARCHAR(100) NULL
+        new_name VARCHAR(100) NULL,
+        push TEXT NULL
     ) DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS parts (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -306,7 +307,6 @@ async def init_turbine_tech_assist_db() -> None:
                 DATA.keel_clearance = float(
                     saved.get("keel_clearance", DATA.keel_clearance)
                 )
-                DATA.news_sent = saved.get("news_sent", "")
                 DATA.invites = json.loads(saved.get("invites", "{}"))
                 DATA.viewers = json.loads(saved.get("viewers", "[]"))
                 DATA.msl_above_cd = (

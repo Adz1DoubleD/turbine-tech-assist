@@ -9,6 +9,7 @@ from urllib.parse import quote, unquote, urlencode
 
 from aiohttp import web
 
+from ..push import public_key
 from ..settings import SETTINGS
 from ..store import DATA
 from .pages import PATHS, SVG, page
@@ -146,6 +147,7 @@ def respond(
                 else DATA.unread_notes.get(request.get(USER) or 0, 0)
             )
             + DATA.unseen_replies.get(request.get(USER) or 0, 0),
+            push=public_key(SETTINGS.push_key),
         ),
         content_type="text/html",
         status=status,

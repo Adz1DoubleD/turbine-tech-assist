@@ -15,7 +15,7 @@ import turbine_tech_assist.web.login as web_login
 import turbine_tech_assist.web.people as web_people
 import turbine_tech_assist.web.search as web_search
 from turbine_tech_assist import add_web_routes, windfarms
-from turbine_tech_assist.db import STAFF_ALERTS
+from turbine_tech_assist.db import CHANGES
 from turbine_tech_assist.settings import SETTINGS
 from turbine_tech_assist.store import DATA
 
@@ -153,7 +153,7 @@ def accounts(monkeypatch):
 
     async def notes_read(user_id, newest, changes):
         for n in notes:
-            if n["id"] <= newest and (n["kind"] in STAFF_ALERTS) == changes:
+            if n["id"] <= newest and (n["kind"] in CHANGES) == changes:
                 n["new"] = 0
 
     async def notes_hide(user_id, note_id):
@@ -161,7 +161,7 @@ def accounts(monkeypatch):
             if n["id"] == note_id:
                 n["new"] = 0
 
-    for module in (web_auth, web_account, web_login):
+    for module in (web_auth, web_account, web_login, web_people):
         for name, fake in (
             ("account_get", account_get),
             ("account_add", account_add),

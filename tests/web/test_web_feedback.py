@@ -84,12 +84,14 @@ def chat(monkeypatch, site, accounts):
                 monkeypatch.setattr(module, name, fake)
     emails = AsyncMock(return_value=True)
     monkeypatch.setattr(user_actions, "email_alert", emails)
+    pushes = AsyncMock()
+    monkeypatch.setattr(people, "push_to", pushes)
     DATA.approved |= {OTHER}
     DATA.feedback_unread, DATA.unseen_replies = 0, {}
     return type(
         "Chat",
         (),
-        {"rows": rows, "emails": emails, "add": feedback_add},
+        {"rows": rows, "emails": emails, "add": feedback_add, "pushes": pushes},
     )
 
 
@@ -141,6 +143,12 @@ async def test_a_conversation_goes_back_and_forth(client, chat):
     )
     assert "Reply sent. Sam will see it on their Profile page." in await r.text()
     assert DATA.feedback_unread == 0 and DATA.unseen_replies == {APPROVED: 1}
+    assert chat.pushes.await_args.args == (
+        "replies",
+        [APPROVED],
+        "Reply to your feedback: Pitch manual\nAdded it",
+        "feedback#t1",
+    )
 
     settings = await page(client, "profile")
     assert "<span class='badge' aria-label='1 new'>1</span>" in settings
@@ -185,7 +193,9 @@ async def test_marking_read_on_each_side(client, chat):
     await chat.add(APPROVED, "Five", 1, from_owner=True)
     r = await post(client, "profile", {"do": "seen", "group": "replies", "id": "0"})
     assert "cleared" not in await r.text()
-    assert DATA.unseen_replies == {} and "Feedback Replies" not in await r.text()
+    assert (
+        DATA.unseen_replies == {} and "<summary>Feedback Replies" not in await r.text()
+    )
 
 
 async def test_new_feedback_needs_a_title(client, chat):

@@ -10,7 +10,6 @@ from turbine_tech_assist.settings import SETTINGS
 def no_db(monkeypatch):
     monkeypatch.setattr(turbine_tech_assist, "init_turbine_tech_assist_db", AsyncMock())
     monkeypatch.setattr(turbine_tech_assist, "close_db", AsyncMock())
-    monkeypatch.setattr(turbine_tech_assist, "send_news", AsyncMock())
     for name in ("db_url", "secret_key", "owner_id", "owner_email"):
         monkeypatch.setattr(SETTINGS, name, None)
 

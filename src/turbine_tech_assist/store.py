@@ -20,7 +20,6 @@ class Store:
     vessels: list[Row] = field(default_factory=list)
     keel_clearance: float = 1.0
     msl_above_cd: float | None = None
-    news_sent: str = ""
     invites: dict[str, Row] = field(default_factory=dict)
     viewers: list[Row] = field(default_factory=list)
     map_layers: dict[str, tuple[float, Any]] = field(default_factory=dict)

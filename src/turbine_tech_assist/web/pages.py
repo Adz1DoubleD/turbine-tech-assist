@@ -85,7 +85,7 @@ header .tools {{ display: flex; align-items: center; gap: 8px; }}
   display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; min-height: 36px;
   border-radius: 18px; font-size: 13px;
 }}
-.pill[hidden], .tip[hidden], .offline[hidden] {{ display: none; }}
+[hidden] {{ display: none !important; }}
 .offline {{
   position: sticky; top: 0; z-index: 30; padding: 10px 16px; text-align: center;
   font-size: 14px; font-weight: 600; background: var(--tint); color: var(--text);
@@ -97,7 +97,7 @@ header .tools {{ display: flex; align-items: center; gap: 8px; }}
   color: var(--text); box-shadow: var(--shadow);
 }}
 a.round {{ text-decoration: none; }}
-.tip .close {{ position: absolute; top: 6px; right: 6px; }}
+.tip .close {{ position: absolute; top: 6px; right: 6px; }} #push-tip {{ bottom: calc(80px + env(safe-area-inset-bottom)); padding-right: 16px; }} #push-tip p {{ margin: 4px 0 0; }}
 .notice {{ position: relative; border-left: 4px solid var(--accent-fg); }}
 .notice.info {{ border-left-color: var(--muted); }} .notice.danger {{ border-left-color: var(--danger); }} .notice.warn {{ border-left-color: var(--warn); }}
 .heading {{ display: flex; align-items: center; justify-content: space-between; }}
@@ -295,7 +295,7 @@ details.thread > summary .muted {{ display: block; font-weight: 400; font-size: 
 details.thread > summary .new {{ color: var(--accent-fg); }}
 details.thread[open] > summary {{ padding-bottom: 10px; border-bottom: 1px solid var(--line); }}
 details.thread[open] > summary .gist, details.thread[open] > summary .muted {{ display: none; }}
-.actions {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }} .list .actions {{ min-height: 52px; padding: 6px 16px; margin: 0; }} .card .text + .text {{ margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }}
+.actions {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }} .list .actions {{ min-height: 52px; padding: 6px 16px; margin: 0; }} .list li.under .actions {{ padding-left: 32px; }} .card .text + .text {{ margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }}
 .task-lists .row {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }}
 .task-lists .row + .row {{ border-top: 1px solid var(--line); }}
 .task-lists .remove {{ display: none; color: var(--danger); font-weight: 600; text-decoration: none; white-space: nowrap; }}
@@ -445,11 +445,13 @@ def page(
     admin: bool = False,
     waiting: int = 0,
     notes: int = 0,
+    push: str = "",
 ) -> str:
     """A whole page: the header with the light/dark switch and, when signed in,
     the Profile button and the bottom bar. waiting is how many requests and
     unread feedback the owner has, shown on the Admin tab; notes is how many of
-    the person's own notifications are new, shown on the Profile button."""
+    the person's own notifications are new, shown on the Profile button; push is
+    the key phones sign up for notifications with, when the site sends them."""
     body = NOTE.sub(
         lambda m: (
             f"<div class='card note {NOTE_KINDS[m[1][0]][0]}'>"
@@ -556,7 +558,13 @@ def page(
         + "<div id='install-tip' class='tip' hidden>Tap Share (the square with an arrow), then "
         "<b>Add to Home Screen</b>.<button type='button' class='close' "
         "aria-label='Close'>✕</button></div>"
-        "<script>(function(){var b=document.getElementById('install'),"
+        + (
+            "<div id='push-tip' class='tip' hidden><b>Get notifications on this phone</b><p class='muted'>Your notifications, as they happen.</p><div class='actions'><button type='button' class='small' data-push='on'>Turn On</button><button type='button' class='quiet small' data-push='no'>Not Now</button></div></div>"
+            f"<script src='{home}push.js' data-key='{push}' data-token='{token}' data-home='{home}' defer></script>"
+            if push and token
+            else ""
+        )
+        + "<script>(function(){var b=document.getElementById('install'),"
         "tip=document.getElementById('install-tip'),wait;"
         "if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)"
         "return;if(/iPhone|iPad|iPod/.test(navigator.userAgent))b.hidden=false;"

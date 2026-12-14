@@ -43,6 +43,9 @@ def add_web_routes(
     site.router.add_get("/", browse.home)
     site.router.add_get("/manifest.webmanifest", install.manifest)
     site.router.add_get("/sw.js", install.service_worker)
+    site.router.add_get("/push.js", install.push_script)
+    site.router.add_post("/push", install.push_phone)
+    site.router.add_get(r"/open/{id:\d+}", install.open_note)
     for name in (*install.ICONS, *install.MAP_FILES):
         site.router.add_get(f"/{name}", install.icon)
     site.router.add_get("/login", auth.login)

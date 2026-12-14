@@ -133,5 +133,4 @@ def no_real_email(monkeypatch):
 
     monkeypatch.setattr(mail, "account_get", no_account)
     monkeypatch.setattr(notify, "notes_add", AsyncMock())
-    monkeypatch.setattr(notify, "setting_save", AsyncMock())
     monkeypatch.setattr(user_actions, "notes_add", AsyncMock())
