@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.0.0...v1.1.0) (2026-12-14)
+
+
+### Features
+
+* notifications in three groups, new-user alerts, no owner emails ([#138](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/138)) ([0a2851c](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/0a2851ca84b4f5f346fb935974ea187f92dab70e))
+
 ## [1.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-8.0.0...v1.0.0) (2026-12-14)
 
 First main release of Turbine Tech Assist, a website for wind turbine technicians: fault codes, parts, a shared library and task lists in one place, installable on phones.
