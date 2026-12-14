@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.0.0...v1.1.0) (2026-12-14)
+
+
+### Features
+
+* Notifications in three clear groups: on Admin, **People** (who's joined, and access, admin and name requests), **Content Changes** (with delete requests) and **New Feedback**; on Profile, **Account**, **Feedback Replies** and **Content Changes** ([#138](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/138))
+* The owner hears about each new person who joins, on the Admin page and their phone
+* The owner gets no emails: requests, feedback and new people are notifications on the site and their phone. Emails are only for getting in (confirm email, new password, invite, access answers)
+* One colour rule for cards: teal when something's waiting on you, grey when it's just to read
+
+### Bug Fixes
+
+* Clear All on Profile no longer clears the owner's Admin notifications
+* Requests can only go by deciding them: a card holding one has no Clear
+
 ## [1.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/beta-8.0.0...v1.0.0) (2026-12-14)
 
 First main release of Turbine Tech Assist, a website for wind turbine technicians: fault codes, parts, a shared library and task lists in one place, installable on phones.
