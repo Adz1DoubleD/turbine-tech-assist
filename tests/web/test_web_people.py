@@ -120,7 +120,7 @@ async def test_a_user_shows_their_email_and_not_their_id(client, db):
     without = await (await get(client, f"users/{APPROVED}")).text()
 
     assert (
-        "<span style='flex: 1'>Email</span><span class='muted'>ann@example.com</span>"
+        "<span class='grow'>Email</span><span class='muted'>ann@example.com</span>"
         in with_login
     )
     assert f"ID: <code>{ADMIN}</code>" not in with_login and "ID:" not in without
@@ -158,15 +158,53 @@ async def test_admins_see_a_user_but_cannot_change_them(client, db):
     assert db.calls == []
 
 
-async def test_the_owner_asks_before_changing_and_then_changes(client, site, db):
-    confirm = await (await get(client, f"users/{APPROVED}/admin_add")).text()
+async def test_the_owner_makes_someone_an_admin(client, site, db):
+    opened = await get(client, f"users/{APPROVED}/admin_add")
     r = await post(client, f"users/{APPROVED}/admin_add")
 
-    assert "Make Sam Smith an admin?" in confirm
-    assert ">Yes, make admin</button>" in confirm
+    assert opened.url.path == f"/turbine-tech-assist/users/{APPROVED}"
     assert "</svg>Now an admin." in await r.text()
     assert ("admin_add", APPROVED, "Sam Smith") in db.calls
     assert site.admins[APPROVED] == "Sam Smith"
+
+
+async def test_role_changes_ask_in_a_popup_and_only_removes_are_red(client, site, db):
+    card = await (await get(client, f"users/{APPROVED}")).text()
+
+    assert (
+        "data-confirm='Make Sam Smith an admin?' data-yes='Make Admin' "
+        "data-detail='They&#x27;ll be able to add, edit and delete codes and parts.' "
+        "data-safe "
+    ) in card
+    assert (
+        "data-confirm='Remove Sam Smith&#x27;s access?' data-yes='Remove Access' "
+        "data-detail='They&#x27;ll be locked out.' method"
+    ) in card
+    assert "<button type='submit' class='danger'>Remove Access</button>" in card
+    assert "<button type='submit'>Make Admin</button>" in card
+    assert "Log Out All Their Devices" not in card
+
+
+async def test_the_owner_logs_someone_out_of_every_device(client, site, db):
+    site.devices[APPROVED] = [
+        {"id": "a", "name": "iPhone", "session": "n"},
+        {"id": "b", "name": "Mac", "session": "m"},
+    ]
+    card = await (await get(client, f"users/{APPROVED}")).text()
+    r = await post(client, f"users/{APPROVED}/logout")
+
+    assert "data-confirm='Log out all of Sam Smith&#x27;s devices?'" in card
+    assert "<button type='submit' class='quiet'>Log Out All Their Devices" in card
+    assert "Sam Smith is logged out everywhere." in await r.text()
+    assert APPROVED not in site.devices
+
+
+async def test_only_the_owner_logs_people_out(client, site, db):
+    site.devices[APPROVED] = [{"id": "a", "name": "iPhone", "session": "n"}]
+
+    r = await post(client, f"users/{APPROVED}/logout", ADMIN)
+
+    assert r.status == 403 and site.devices[APPROVED]
 
 
 async def test_a_change_that_does_not_fit_the_role_does_nothing(client, db):
@@ -276,7 +314,7 @@ async def test_contributions_add_up_and_can_be_sorted(client, db, monkeypatch):
     assert f"<a href='/turbine-tech-assist/users/{ADMIN}/contributions'>7</a>" in text
     assert f"<a href='/turbine-tech-assist/users/{OWNER}/contributions'>2</a>" in text
     assert (
-        f"href='/turbine-tech-assist/users/{ADMIN}/contributions'><span style='flex: 1'>Contributions</span><span class='muted'>7</span>"
+        f"href='/turbine-tech-assist/users/{ADMIN}/contributions'><span class='grow'>Contributions</span><span class='muted'>7</span>"
         in one
     )
     assert "Added:" not in one
@@ -372,11 +410,11 @@ async def test_your_contributions_shows_for_anyone_who_has_some(
     assert after.index(">Password<") < after.index(">Invite someone<")
     assert after.index(">Invite someone<") < after.index(">Your contributions<")
     assert (
-        "href='/turbine-tech-assist/invite'><span style='flex: 1'>Invite someone"
+        "href='/turbine-tech-assist/invite'><span class='grow'>Invite someone"
         "<span class='sub'>Send someone a link to join</span>"
     ) in before
     assert (
-        "<a href='/turbine-tech-assist/contributions'><span style='flex: 1'>"
+        "<a href='/turbine-tech-assist/contributions'><span class='grow'>"
         "Your contributions</span><span class='muted'>4</span></a>"
     ) in after
 
@@ -409,16 +447,16 @@ async def test_accepted_invites_are_counted_and_show_who_invited(
     assert ">Sam Smith</a>" in theirs and ">new_bie</a>" in theirs
     assert ">boss</a>" not in theirs
     assert (
-        f"href='/turbine-tech-assist/users?invited_by={ADMIN}'><span style='flex: 1'>Invites</span><span class='muted'>2</span>"
+        f"href='/turbine-tech-assist/users?invited_by={ADMIN}'><span class='grow'>Invites</span><span class='muted'>2</span>"
         in inviter
     )
     assert "Invited by" not in inviter
     assert (
-        f"href='/turbine-tech-assist/users/{ADMIN}'><span style='flex: 1'>Invited by</span><span class='muted'>ann</span>"
+        f"href='/turbine-tech-assist/users/{ADMIN}'><span class='grow'>Invited by</span><span class='muted'>ann</span>"
         in guest
     )
     assert (
-        "<span class='gone'><span style='flex: 1'>Invites</span><span class='muted'>0</span>"
+        "<span class='gone'><span class='grow'>Invites</span><span class='muted'>0</span>"
         in guest
     )
 
@@ -483,7 +521,7 @@ async def test_profile_links_to_the_source_code_and_release_notes(client, db):
     assert f"href='{account.LINKS['Homepage']}'" in text
     assert f"href='{account.LINKS['Changelog']}'" in text
     assert f"Built with Turbine Tech Assist {account.PROJECT['Version']}" in text
-    assert text.index("<h2>Developer</h2>") < text.index("class='logout'")
+    assert text.index("<h2>My Devices</h2>") < text.index("<h2>Developer</h2>")
 
 
 async def test_people_ask_to_change_their_name_and_the_owner_decides(
@@ -514,7 +552,6 @@ async def test_people_ask_to_change_their_name_and_the_owner_decides(
     monkeypatch.setattr(user_actions, "user_rename", user_rename)
     monkeypatch.setitem(site.requests, "name", {})
 
-    page = await (await get(client, "profile/name", APPROVED)).text()
     short = await post(client, "profile/name", APPROVED, {"name": "Sam"})
     asked = await post(client, "profile/name", APPROVED, {"name": " Samuel  Smith "})
     profile = await (await get(client, "profile", APPROVED)).text()
@@ -522,7 +559,6 @@ async def test_people_ask_to_change_their_name_and_the_owner_decides(
     approved = await post(client, f"requests/name/{APPROVED}/approve")
     again = await post(client, f"requests/name/{APPROVED}/approve")
 
-    assert "First and last name" in page and "Ask to Change" in page
     assert "Enter your full name: first and last." in await short.text()
     assert "Sent for approval." in await asked.text()
     assert saved[0] == (APPROVED, "Samuel Smith")
@@ -545,10 +581,22 @@ async def test_people_ask_to_change_their_name_and_the_owner_decides(
     assert db.told[-1] == (APPROVED, "Your name change to Sam Jones was declined.")
 
 
-async def test_the_owner_changes_their_own_name_on_their_page(client, db):
-    r = await get(client, "profile/name")
+async def test_the_owner_changes_their_own_name_on_their_page(client, db, accounts):
+    accounts.store[OWNER] = {
+        "user_id": OWNER,
+        "email": "boss@example.com",
+        "name": "boss",
+        "password_hash": "x",
+        "verified": 1,
+        "failed_logins": 0,
+    }
 
-    assert r.status == 200 and "<h1>boss</h1>" in await r.text()
+    text = await (await get(client, "profile")).text()
+
+    assert f"<li><a href='/turbine-tech-assist/users/{OWNER}'><span class='grow'>" in (
+        text
+    )
+    assert "data-ask='Change your name'" not in text
 
 
 async def test_the_invite_page_goes_back_to_profile_for_everyone(client, db):

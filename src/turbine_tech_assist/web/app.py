@@ -7,7 +7,7 @@ from aiohttp import web
 
 from ..db import notes_get, notes_hide, push_drop, push_save
 from ..settings import SETTINGS
-from .core import HOME, USER
+from .core import DEVICE, HOME, USER
 from .pages import PATHS, STYLE, SVG
 
 STATIC = Path(__file__).parent / "static"
@@ -38,22 +38,22 @@ BROKEN = (
 OFFLINE = (
     "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
     "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-    "<title>Turbine Offline</title><script>try{var t=localStorage.getItem('theme');"
+    "<title>Turbine Tech Assist offline</title><script>try{var t=localStorage.getItem('theme');"
     "if(t)document.documentElement.dataset.theme=t}catch(e){}</script>"
     f"<style>{STYLE}</style></head><body><header><span class='brand'>"
     "<span class='logo'>"
     + SVG.format(size=22, width=1.8, extra=" style=color:#fff", d=PATHS["turbine"])
     + "</span>Turbine Tech Assist</span></header><main><div class='hero'>"
     + BROKEN
-    + r"""<h1>Turbine Offline</h1><p id='why'></p>
-<div class='actions'><button type='button' onclick='location.reload()'>Try again</button>
-<button class='quiet' type='button' onclick='history.back()'>Go back</button></div></div>
-<section id='saved' hidden><h2>Saved on this phone</h2><ul class='list'></ul></section></main>
+    + r"""<h1>You're offline</h1><p id='why'></p>
+<div class='actions'><button type='button' onclick='location.reload()'>Try Again</button>
+<button class='quiet' type='button' onclick='history.back()'>Go Back</button></div></div>
+<section id='saved' hidden><h2>Saved on this device</h2><ul class='list'></ul></section></main>
 <script>
 var online=navigator.onLine;
 document.getElementById('why').textContent=online
-?"Turbine Tech Assist isn't answering right now. Try again in a moment, or open a page saved on your phone."
-:"No signal, and this page isn't saved on your phone yet. The pages below are, so they still open without signal.";
+?"Turbine Tech Assist isn't answering right now. Try again in a moment, or open a page saved on your device."
+:"No signal, and this page isn't saved on your device yet. The pages below are, so they still open without signal.";
 caches.open('pages').then(function(c){return c.keys().then(function(keys){
 return Promise.all(keys.filter(function(r){var p=new URL(r.url).pathname;
 return !/\/files\/|leaflet|windfarms|\/(edit|move|remove|new|login|logout)$/.test(p)&&r.url!==location.href})
@@ -155,19 +155,37 @@ async def service_worker(request: web.Request) -> web.Response:
 
 
 PUSH_JS = r"""(function(){
-var s=document.currentScript,key=s.dataset.key,token=s.dataset.token,home=s.dataset.home;
-if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window))return;
-if(!matchMedia('(pointer: coarse)').matches||!(matchMedia('(display-mode: standalone)').matches||navigator.standalone))return;
-var tip=document.getElementById('push-tip'),row=document.getElementById('push-row');
+var s=document.currentScript,key=s.dataset.key,token=s.dataset.token,home=s.dataset.home,fingerOn=!!s.dataset.finger;
+function post(path,fields){var f=new FormData();f.append('csrf',token);for(var n in fields)f.append(n,fields[n]);return fetch(home+path,{method:'POST',body:f,credentials:'same-origin'})}
+function dialog(inner){var d=document.createElement('dialog');d.className='confirm';d.innerHTML=inner;d.addEventListener('close',function(){d.remove()});document.body.appendChild(d);return d}
+document.addEventListener('click',function(e){var a=e.target.closest('a[data-ask]');if(!a||!window.HTMLDialogElement)return;e.preventDefault();
+var d=dialog('<h2></h2><p></p><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf"><div class="actions"><button type="submit"></button><button type="button" class="quiet">Cancel</button></div></form>'),f=d.querySelector('form'),p=d.querySelector('p'),b=d.querySelector('[type=submit]'),i;
+d.querySelector('h2').textContent=a.dataset.ask;p.textContent=a.dataset.detail||'';p.hidden=!a.dataset.detail;f.action=a.dataset.action?home+a.dataset.action:a.href;f.elements.csrf.value=token;for(var k in a.dataset)if(k.indexOf('post')===0&&k.length>4){var h=document.createElement('input');h.type='hidden';h.name=k.slice(4).toLowerCase();h.value=a.dataset[k];f.appendChild(h)}b.textContent=a.dataset.yes;if(a.hasAttribute('data-danger'))b.className='danger';
+if(a.dataset.field){var l=document.createElement('label');l.textContent=a.dataset.field;i=document.createElement('input');i.name='name';i.required=true;i.maxLength=+a.dataset.max||100;i.value=a.dataset.value||'';i.placeholder=a.dataset.placeholder||'';l.appendChild(i);f.insertBefore(l,f.querySelector('.actions'))}
+d.querySelector('.quiet').onclick=function(){d.close()};d.showModal();if(i)i.select()});
+var canFinger=!!(window.PublicKeyCredential&&PublicKeyCredential.parseCreationOptionsFromJSON);
+function addFinger(){return fetch(home+'passkey/register/options',{method:'POST',body:(function(){var f=new FormData();f.append('csrf',token);return f})(),credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(o){return navigator.credentials.create({publicKey:PublicKeyCredential.parseCreationOptionsFromJSON(o)})}).then(function(c){return post('passkey/register',{credential:JSON.stringify(c.toJSON())})}).then(function(r){if(!r.ok)throw 0})}
+var finger=document.getElementById('finger-row');
+if(finger&&canFinger){var fb=finger.querySelector('button'),fs=finger.querySelector('.muted');finger.hidden=false;
+fb.onclick=function(){(fingerOn?post('passkey/remove',{}).then(function(r){if(!r.ok)throw 0}):addFinger()).then(function(){location.reload()}).catch(function(){fs.textContent="Didn't work. Try again."})}}
+var pushOK=!!key&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&matchMedia('(pointer: coarse)').matches&&(matchMedia('(display-mode: standalone)').matches||navigator.standalone);
+var asked='';try{asked=localStorage.getItem('setup-asked')||''}catch(x){}
+if(!asked&&!finger&&matchMedia('(pointer: coarse)').matches&&window.HTMLDialogElement){
+var wantPush=pushOK&&Notification.permission==='default'?navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription()}).then(function(sub){return !sub}):Promise.resolve(false);
+var wantFinger=canFinger&&!fingerOn&&PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable():Promise.resolve(false);
+Promise.all([wantPush,wantFinger]).then(function(w){if(!w[0]&&!w[1])return;
+var d=dialog('<h2>Set up this device</h2><p>You can change these later on your Profile.</p><ul class="list">'+(w[0]?'<li><div class="actions"><span class="grow">Notifications</span><span class="muted">Off</span><button type="button" class="small" data-setup="push">Turn On</button></div></li>':'')+(w[1]?'<li><div class="actions"><span class="grow">Fingerprint Login</span><span class="muted">Off</span><button type="button" class="small" data-setup="finger">Turn On</button></div></li>':'')+'</ul><div class="actions"><button type="button" class="quiet">Not Now</button></div>'),close=d.querySelector('.actions > .quiet');
+d.querySelectorAll('[data-setup]').forEach(function(b){b.onclick=function(){var note=b.parentNode.querySelector('.muted');(b.dataset.setup==='push'?Notification.requestPermission().then(function(p){if(p!=='granted')throw 0;return store(true)}):addFinger()).then(function(){note.textContent='On';b.hidden=true;close.textContent='Done'}).catch(function(){note.textContent="Didn't work. Try on your Profile."})}});
+close.onclick=function(){d.close()};d.addEventListener('close',function(){try{localStorage.setItem('setup-asked','1')}catch(x){}});d.showModal()}).catch(function(){})}
+if(!pushOK)return;
+var row=document.getElementById('push-row');
 function code(k){var p='='.repeat((4-k.length%4)%4),r=atob((k+p).replace(/-/g,'+').replace(/_/g,'/')),a=new Uint8Array(r.length);for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a}
-function send(name,value){var f=new FormData();f.append('csrf',token);f.append(name,value);return fetch(home+'push',{method:'POST',body:f,credentials:'same-origin'})}
+function send(name,value){var o={};o[name]=value;return post('push',o)}
 function current(){return navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription()})}
 function store(get){return navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription().then(function(old){return old||(get&&r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:code(key)}))})}).then(function(sub){if(!sub)return;var j=JSON.stringify(sub);try{if(localStorage.getItem('pushSent')===j)return}catch(x){}return send('phone',j).then(function(r){if(r.ok)try{localStorage.setItem('pushSent',j)}catch(x){}})})}
-function show(){var p=Notification.permission,no;try{no=localStorage.getItem('pushNo')}catch(x){}
-if(tip)tip.hidden=!(p==='default'&&!no);
-if(row)current().then(function(sub){var on=p==='granted'&&!!sub,b=row.querySelector('button');row.hidden=false;row.querySelector('.muted').textContent=on?'On':p==='denied'?'Blocked in phone settings':'Off';b.hidden=p==='denied';b.textContent=on?'Turn Off':'Turn On';b.dataset.push=on?'off':'on';b.className=on?'quiet small':'small'})}
+function show(){var p=Notification.permission;
+if(row)current().then(function(sub){var on=p==='granted'&&!!sub,b=row.querySelector('button');row.hidden=false;row.querySelector('.muted').textContent=on?'On':p==='denied'?'Blocked in device settings':'Off';b.hidden=p==='denied';b.textContent=on?'Turn Off':'Turn On';b.dataset.push=on?'off':'on';b.className=on?'quiet small':'small'})}
 document.addEventListener('click',function(e){var b=e.target.closest('[data-push]');if(!b)return;
-if(b.dataset.push==='no'){try{localStorage.setItem('pushNo',1)}catch(x){}show();return}
 if(b.dataset.push==='off'){current().then(function(sub){if(!sub)return;var end=sub.endpoint;return sub.unsubscribe().then(function(){try{localStorage.removeItem('pushSent')}catch(x){}return send('off',end)})}).catch(function(){}).then(show);return}
 (Notification.permission==='granted'?Promise.resolve('granted'):Notification.requestPermission()).then(function(p){return p==='granted'&&store(true)}).catch(function(){}).then(show)});
 store(false).catch(function(){});
@@ -200,12 +218,13 @@ async def push_phone(request: web.Request) -> web.Response:
         if not str(phone["endpoint"]).startswith("https://"):
             raise ValueError("not a push address")
     except (ValueError, KeyError, TypeError):
-        raise web.HTTPBadRequest(text="That isn't a phone to send to.")
+        raise web.HTTPBadRequest(text="That isn't a device to send to.")
     await push_save(
         request[USER],
         {
             "endpoint": phone["endpoint"],
             "keys": {"p256dh": str(keys["p256dh"]), "auth": str(keys["auth"])},
+            "device": (request.get(DEVICE) or {}).get("id", ""),
         },
     )
     return web.Response(text="ok")

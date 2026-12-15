@@ -41,7 +41,9 @@ TABLES = (
         request VARCHAR(10) NULL,
         invited_by BIGINT NULL,
         new_name VARCHAR(100) NULL,
-        push TEXT NULL
+        push TEXT NULL,
+        devices MEDIUMTEXT NULL,
+        passkeys TEXT NULL
     ) DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS parts (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -159,6 +161,8 @@ async def init_turbine_tech_assist_db() -> None:
     parts = []
     requests: dict[str, dict[Any, Any]] = {"access": {}, "admin": {}, "name": {}}
     delete_requests = {}
+    devices: dict[int, list[dict[str, Any]]] = {}
+    passkeys: dict[int, list[dict[str, Any]]] = {}
 
     DATA.clear()
 
@@ -181,10 +185,16 @@ async def init_turbine_tech_assist_db() -> None:
                     "edits": json.loads(record["edits"]) if record.get("edits") else [],
                 }
 
-            await cur.execute("SELECT user_id, name, email, is_admin FROM users")
+            await cur.execute(
+                "SELECT user_id, name, email, is_admin, devices, passkeys FROM users"
+            )
             owner_email = str(SETTINGS.owner_email or "").strip().lower()
             for record in await cur.fetchall():
                 names[int(record["user_id"])] = record["name"]
+                if record.get("devices"):
+                    devices[int(record["user_id"])] = json.loads(record["devices"])
+                if record.get("passkeys"):
+                    passkeys[int(record["user_id"])] = json.loads(record["passkeys"])
                 if record["is_admin"]:
                     admins[int(record["user_id"])] = record["name"]
                 if owner_email and record.get("email") == owner_email:
@@ -236,6 +246,8 @@ async def init_turbine_tech_assist_db() -> None:
 
         DATA.codes = codes
         DATA.names = names
+        DATA.devices = devices
+        DATA.passkeys = passkeys
         DATA.admins = admins
         DATA.approved = approved
         DATA.parts = parts

@@ -14,20 +14,21 @@ import sentry_sdk
 from aiohttp import web
 
 from ..actions.accounts import check_password
-from ..actions.users import register
 from ..db import account_failed, account_get, account_update, user_seen
 from ..helpers import is_owner
 from ..settings import SETTINGS
 from ..store import DATA
+from . import devices
 from .app import BROKEN
 from .core import (
     ACTOR,
     ADMIN,
+    DEVICE,
+    FRESH,
     HOME,
     OPEN_PATHS,
     OWNER,
     SESSION_COOKIE,
-    SESSION_DAYS,
     TOKEN,
     USER,
     form,
@@ -62,24 +63,29 @@ async def signed_in(
         ):
             return await handler(request)
 
-        session = (request.cookies.get(SESSION_COOKIE) or "").split(".")
-        if not (
-            len(session) == 4
-            and session[0].isdigit()
-            and session[1].isdigit()
-            and int(session[1]) > time.time()
-            and hmac.compare_digest(signature(".".join(session[:3])), session[3])
-            and int(session[0]) in DATA.names
-        ):
+        found = devices.read(request)
+        if found is None:
             return await login(request)
 
-        uid = int(session[0])
-        username, full_name = json.loads(base64.urlsafe_b64decode(session[2]))
+        uid = found["uid"]
+        if found["device"] is None:
+            fresh = web.Response()
+            moved = await devices.start(
+                request, fresh, uid, found["name"], expiry=found["expiry"]
+            )
+            request[FRESH] = fresh.cookies
+            found["device"] = next(
+                d for d in DATA.devices.get(uid, []) if d["id"] == moved
+            )
+        else:
+            await devices.seen(uid, found["device"])
+        request[DEVICE] = found["device"]
+        username, full_name = json.loads(base64.urlsafe_b64decode(found["name"]))
         request[USER] = uid
         request[ACTOR] = SimpleNamespace(id=uid, username=username, full_name=full_name)
         request[OWNER] = is_owner(uid)
         request[ADMIN] = request[OWNER] or uid in DATA.admins
-        request[TOKEN] = signature(f"form:{uid}:{session[1]}")
+        request[TOKEN] = signature(f"form:{uid}:{found['expiry']}")
 
         if request.method == "POST":
             sent = (await request.post()).get("csrf", "")
@@ -109,7 +115,7 @@ async def signed_in(
             SEEN[uid] = time.time()
             await user_seen(uid)
         return await handler(request)
-    except web.HTTPNotFound:
+    except (web.HTTPNotFound, web.HTTPMethodNotAllowed):
         return respond(
             request,
             "Page not found",
@@ -117,7 +123,7 @@ async def signed_in(
             "nothing at this address. It may have moved, or the link may be wrong.</p>"
             f"<div class='actions'><a class='button' href='{request.app[HOME]}'>Go to "
             "Home</a><button type='button' class='quiet' onclick='history.back()'>Go "
-            "back</button></div>"
+            "Back</button></div>"
             + (
                 ""
                 if request.get(ADMIN)
@@ -131,6 +137,22 @@ async def signed_in(
             + "</div>",
             404,
         )
+    except (web.HTTPForbidden, web.HTTPBadRequest, web.HTTPConflict) as e:
+        if "text/html" not in request.headers.get("Accept", ""):
+            raise
+        said = e.text or ""
+        if said[:3].isdigit():
+            said = "You don't have access to that."
+        return respond(
+            request,
+            "Can't do that",
+            f"<div class='hero'>{BROKEN}<h1>Can't do that</h1>"
+            f"<p>{html.escape(said)}</p>"
+            f"<div class='actions'><a class='button' href='{request.app[HOME]}'>Go to "
+            "Home</a><button type='button' class='quiet' onclick='history.back()'>Go "
+            "Back</button></div></div>",
+            e.status,
+        )
     except web.HTTPException:
         raise
     except Exception as e:
@@ -140,7 +162,7 @@ async def signed_in(
             "Something went wrong",
             f"<div class='hero'>{BROKEN}<h1>Something went wrong</h1><p>It's been "
             "logged. Please try again.</p><div class='actions'><button type='button' "
-            "onclick='location.reload()'>Try again</button><a class='button quiet' "
+            "onclick='location.reload()'>Try Again</button><a class='button quiet' "
             f"href='{request.app[HOME]}'>Go to Home</a></div></div>",
             500,
         )
@@ -152,6 +174,8 @@ async def headers(request: web.Request, response: web.StreamResponse) -> None:
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers.setdefault("Cache-Control", "private, no-store")
+    for morsel in (request.get(FRESH) or {}).values():
+        response.headers.add("Set-Cookie", morsel.output(header="")[1:])
 
 
 async def login(request: web.Request) -> web.Response:
@@ -179,30 +203,12 @@ async def login(request: web.Request) -> web.Response:
                 "Confirm your email first: open the link we sent you."
                 f"<form method='post' action='{home}verify'>"
                 f"<input type='hidden' name='email' value='{html.escape(email)}'>"
-                "<button class='quiet small' type='submit'>Send the link again</button></form>"
+                "<button class='quiet small' type='submit'>Send the Link Again</button></form>"
             )
         elif account and ok:
             await account_update(account["user_id"], failed_logins=0)
-            DATA.names[int(account["user_id"])] = account["name"]
-            user = SimpleNamespace(
-                id=int(account["user_id"]), username=None, full_name=account["name"]
-            )
-            await register(user)
-            name = base64.urlsafe_b64encode(
-                json.dumps([user.username, user.full_name]).encode()
-            ).decode()
-            value = f"{user.id}.{int(time.time()) + SESSION_DAYS * 86400}.{name}"
             response = web.HTTPFound(home)
-            response.set_cookie(
-                SESSION_COOKIE,
-                f"{value}.{signature(value)}",
-                max_age=SESSION_DAYS * 86400,
-                path=home,
-                httponly=True,
-                secure=request.headers.get("X-Forwarded-Proto", request.scheme)
-                == "https",
-                samesite="Lax",
-            )
+            await devices.log_in(request, response, account)
             raise response
         else:
             if account:
@@ -214,19 +220,52 @@ async def login(request: web.Request) -> web.Response:
         f"{SETTINGS.name} login",
         "<h1>Log in</h1>"
         + (f"<div class='card note'>{failed}</div>" if failed else "")
-        + f"<div class='card'><form method='post' action='{home}login'>"
+        + "<div class='card'>"
+        + (
+            "<div id='finger-box' hidden><button id='finger' type='button' "
+            "class='wide'>Log In with Fingerprint</button>"
+            "<p id='finger-problem' class='field-error' hidden></p>"
+            "<p class='or muted'>or use your password</p></div>"
+            if DATA.passkeys
+            else ""
+        )
+        + f"<form method='post' action='{home}login'>"
         "<label>Email<input type='email' name='email' autocomplete='email' "
         f"value='{html.escape(email)}' required></label>"
         "<label>Password<input type='password' name='password' "
         "autocomplete='current-password' required></label>"
-        "<button type='submit'>Log in</button></form>"
+        "<button id='password-login' type='submit'>Log In</button></form>"
         f"<p><a href='{home}forgot'>Forgot your password?</a></p>"
-        f"<p>New here? <a href='{home}signup'>Create an account</a></p></div>",
+        f"<p>New here? <a href='{home}signup'>Create an account</a></p></div>"
+        + (
+            "<script>(function(){var b=document.getElementById('finger'),"
+            "p=document.getElementById('finger-problem');"
+            "if(!window.PublicKeyCredential||!PublicKeyCredential."
+            "parseRequestOptionsFromJSON)return;"
+            "document.getElementById('finger-box').hidden=false;"
+            "document.getElementById('password-login').className='quiet';"
+            "b.addEventListener('click',function(){p.hidden=true;"
+            f"fetch('{home}passkey/login/options',{{method:'POST'}})"
+            ".then(function(r){return r.json()}).then(function(o){"
+            "return navigator.credentials.get({publicKey:PublicKeyCredential."
+            "parseRequestOptionsFromJSON(o)})}).then(function(c){"
+            f"return fetch('{home}passkey/login',{{method:'POST',headers:"
+            "{'Content-Type':'application/json'},body:JSON.stringify("
+            "{credential:c.toJSON()})})}).then(function(r){if(!r.ok)throw 0;"
+            "return r.json()}).then(function(d){location.href=d.to})"
+            """.catch(function(){p.textContent="Fingerprint login didn't work. """
+            """Use your password.";p.hidden=false})})})()</script>"""
+            if DATA.passkeys
+            else ""
+        ),
     )
 
 
 async def logout(request: web.Request) -> web.Response:
-    """Forget the session."""
+    """Log this device out. It stays on the person's list for next time."""
+    device = request.get(DEVICE)
+    if device:
+        await devices.end(request[USER], device["id"])
     response = web.HTTPFound(request.app[HOME])
     response.del_cookie(SESSION_COOKIE, path=request.app[HOME])
     raise response

@@ -5,6 +5,8 @@ import re
 
 from weather_assist import STYLE as WEATHER_STYLE
 
+from .confirm import CONFIRM_SCRIPT
+
 MARKDOWN = re.compile(
     r"\\([_*`\[\]])"
     r"|```(?:\w*\n)?(.+?)```"
@@ -99,7 +101,7 @@ header .tools {{ display: flex; align-items: center; gap: 8px; }}
   color: var(--text); box-shadow: var(--shadow);
 }}
 a.round {{ text-decoration: none; }}
-.tip .close {{ position: absolute; top: 6px; right: 6px; }} #push-tip {{ bottom: calc(80px + env(safe-area-inset-bottom)); padding-right: 16px; }} #push-tip p {{ margin: 4px 0 0; }}
+.tip .close {{ position: absolute; top: 6px; right: 6px; }}
 .notice {{ position: relative; border-left: 4px solid var(--accent-fg); }}
 .notice.info {{ border-left-color: var(--muted); }}
 .heading {{ display: flex; align-items: center; justify-content: space-between; }}
@@ -152,12 +154,12 @@ a {{ color: var(--accent-fg); }}
   border-radius: 16px; overflow: hidden;
 }}
 .list li + li {{ border-top: 1px solid var(--line); }} .list li > * > .muted {{ flex: none; padding-left: 12px; white-space: nowrap; }}
-.list a, .list .gone {{
+.list a:not(.button), .list .gone {{
   display: flex; align-items: center; min-height: 52px; padding: 12px 16px;
   color: var(--text); text-decoration: none; font-weight: 500;
 }}
-.list a .sub, .list .gone .sub {{ display: block; margin-top: 2px; font-size: 14px; font-weight: 400; color: var(--muted); }}
-.list a::after {{ content: "›"; margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 20px; }}
+.list .sub {{ display: block; margin-top: 2px; font-size: 14px; font-weight: 400; color: var(--muted); }}
+.list a:not(.button)::after {{ content: "›"; margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 20px; }}
 ul.plain {{ list-style: none; margin: 0; padding: 0; }}
 ul.plain li + li {{ margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }}
 .tiles {{
@@ -289,7 +291,10 @@ details.thread[open] > summary .gist, details.thread[open] > summary .muted {{ d
 .task-lists .row + .row {{ border-top: 1px solid var(--line); }}
 .task-lists .remove {{ display: none; color: var(--danger); font-weight: 600; text-decoration: none; white-space: nowrap; }}
 .task-lists.editing .remove {{ display: inline; }}
-.actions form {{ margin: 0; }}
+.task-lists form {{ margin: 0; }} .task-lists button.remove {{ min-height: 0; padding: 0; background: none; box-shadow: none; }}
+dialog.confirm {{ width: calc(100% - 32px); max-width: 400px; padding: 20px; border: 0; border-radius: 16px; background: var(--card); color: var(--text); box-shadow: var(--shadow); }}
+dialog.confirm::backdrop {{ background: rgb(0 0 0 / .5); }} dialog.confirm h2 {{ margin: 0 0 8px; font-size: 20px; color: var(--text); text-transform: none; letter-spacing: 0; }} dialog.confirm p {{ margin: 0 0 16px; color: var(--muted); }} dialog.confirm .actions {{ margin: 0; }} dialog.confirm .list {{ margin: 0 -16px 12px; background: none; }} .wide {{ width: 100%; }} .or {{ margin: 14px 0 4px; text-align: center; font-size: 14px; }}
+.actions form {{ margin: 0; }} .grow {{ flex: 1; }}
 .actions a.button {{ margin: 0; }}
 .table {{ overflow-x: auto; }}
 .thread .msg {{ margin: 0 0 12px; }}
@@ -435,6 +440,7 @@ def page(
     waiting: int = 0,
     notes: int = 0,
     push: str = "",
+    finger: bool = False,
 ) -> str:
     """A whole page: the header with the light/dark switch and, when signed in,
     the Profile button and the bottom bar. waiting is how many requests and
@@ -519,7 +525,8 @@ def page(
         "<meta name='apple-mobile-web-app-title' content='Turbine'>"
         "<script>if('serviceWorker' in navigator)navigator.serviceWorker"
         f".register('{home}sw.js').catch(function(){{}})</script>"
-        f"<style>{STYLE}</style></head><body>"
+        + CONFIRM_SCRIPT
+        + f"<style>{STYLE}</style></head><body>"
         "<div id='offline' class='offline' hidden></div>"
         f"<header><a class='brand' href='{home}'><span class='logo'>"
         + SVG.format(size=22, width=1.8, extra=" style=color:#fff", d=PATHS["turbine"])
@@ -548,9 +555,8 @@ def page(
         "<b>Add to Home Screen</b>.<button type='button' class='close' "
         "aria-label='Close'>✕</button></div>"
         + (
-            "<div id='push-tip' class='tip' hidden><b>Get notifications on this phone</b><p class='muted'>Your notifications, as they happen.</p><div class='actions'><button type='button' class='small' data-push='on'>Turn On</button><button type='button' class='quiet small' data-push='no'>Not Now</button></div></div>"
-            f"<script src='{home}push.js' data-key='{push}' data-token='{token}' data-home='{home}' defer></script>"
-            if push and token
+            f"<script src='{home}push.js' data-key='{push}' data-token='{token}' data-home='{home}' data-finger='{'1' if finger else ''}' defer></script>"
+            if token
             else ""
         )
         + "<script>(function(){var b=document.getElementById('install'),"

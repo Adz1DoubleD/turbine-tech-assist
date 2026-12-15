@@ -51,7 +51,7 @@ async def export_file(request: web.Request) -> web.Response:
     stamp = f"{datetime.now():%Y%m%d_%H%M}"
     if name == "everything.zip":
         if not request[OWNER]:
-            raise web.HTTPForbidden(text="Only the owner can do that.")
+            raise web.HTTPForbidden(text="You can't do that.")
         data, _ = await export_everything()
         filename, kind = f"turbine_tech_assist_content_{stamp}.zip", "application/zip"
     else:
@@ -78,7 +78,7 @@ async def imports(request: web.Request) -> web.Response:
     """For the owner: replace every turbine or task list from a CSV file,
     after seeing what changes."""
     if not request[OWNER]:
-        raise web.HTTPForbidden(text="Only the owner can do that.")
+        raise web.HTTPForbidden(text="You can't do that.")
     home = request.app[HOME]
     if request.method == "POST":
         sent = await request.post()

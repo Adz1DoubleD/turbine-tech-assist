@@ -140,7 +140,7 @@ async def tidal_edit(request: web.Request) -> web.Response:
             request,
             f"{home}tidal/{html.escape(str(wtg))}",
             "<input type='hidden' name='bank_height' value=''>",
-            "Not tidal",
+            "Not Tidal",
         ).replace("<button type='submit'>", "<button type='submit' class='danger'>"),
         back=("tidal", "Tidal Turbines"),
     )

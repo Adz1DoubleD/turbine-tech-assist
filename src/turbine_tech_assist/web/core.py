@@ -24,8 +24,12 @@ ACTOR = web.RequestKey("actor", SimpleNamespace)
 ADMIN = web.RequestKey("is_admin", bool)
 OWNER = web.RequestKey("is_owner", bool)
 TOKEN = web.RequestKey("form_token", str)
+DEVICE = web.RequestKey("device", dict)
+FRESH = web.RequestKey("fresh_cookies", object)
 OPEN_PATHS = (
     "/login",
+    "/passkey/login/options",
+    "/passkey/login",
     "/signup",
     "/verify",
     "/forgot",
@@ -53,6 +57,54 @@ def form(request: web.Request, action: str, fields: str, button: str) -> str:
         " enctype='multipart/form-data'>"
         f"<input type='hidden' name='csrf' value='{request[TOKEN]}'>"
         f"{fields}<button type='submit'>{button}</button></form>"
+    )
+
+
+def ask_button(
+    request: web.Request,
+    path: str,
+    label: str,
+    ask: str,
+    yes: str,
+    detail: str = "",
+    style: str = "danger",
+    safe: bool = False,
+    fields: str = "",
+) -> str:
+    """A form whose button asks first in a popup. The popup's yes is red, or blue
+    when safe: only deleting or taking something away is red. {name} in ask or
+    detail is filled from that field when the popup opens."""
+    return (
+        form(request, f"{request.app[HOME]}{path}", fields, label)
+        .replace(
+            "<form ",
+            f"<form data-confirm='{html.escape(ask)}' data-yes='{html.escape(yes)}' "
+            + (f"data-detail='{html.escape(detail)}' " if detail else "")
+            + ("data-safe " if safe else ""),
+            1,
+        )
+        .replace(
+            "<button type='submit'>",
+            f"<button type='submit' class='{style}'>"
+            if style
+            else "<button type='submit'>",
+        )
+    )
+
+
+def remove_button(
+    request: web.Request, path: str, what: str, style: str = "danger"
+) -> str:
+    """A Remove button that asks first in a popup."""
+    owner = request[OWNER]
+    return ask_button(
+        request,
+        path,
+        "Remove",
+        f"{'Remove' if owner else 'Ask to remove'} {what}?",
+        "Yes, Remove" if owner else "Yes, Ask",
+        "" if owner else "Once it's approved, it's removed everywhere.",
+        style,
     )
 
 
@@ -168,6 +220,10 @@ def respond(
             )
             + DATA.unseen_replies.get(request.get(USER) or 0, 0),
             push=public_key(SETTINGS.push_key),
+            finger=any(
+                k.get("device") == (request.get(DEVICE) or {}).get("id")
+                for k in DATA.passkeys.get(request.get(USER) or 0, [])
+            ),
         ),
         content_type="text/html",
         status=status,

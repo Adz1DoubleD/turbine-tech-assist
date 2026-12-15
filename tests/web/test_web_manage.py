@@ -87,18 +87,14 @@ async def test_people_who_are_not_admins_are_turned_away(client, db, path):
     page = await client.get(f"/turbine-tech-assist/{path}", headers=headers)
     sent = await post(client, path, {"code": "X"}, APPROVED)
 
-    assert page.status == sent.status == 403
+    assert page.status in (403, 404) and sent.status == 403
     assert db.codes == db.part_adds == db.deleted == []
 
 
-async def test_adding_a_code_asks_first_then_saves_it_and_opens_it(client, site, db):
+async def test_adding_a_code_saves_it_and_opens_it(client, site, db):
     typed = {"code": " E200 ", "advice": "Reset", "parts": "Fuse"}
-    asked = await (await post(client, "codes/new", typed)).text()
-    assert "<h1>Add fault code E200?</h1>" in asked
-    assert "Yes, Add" in asked
-    assert db.codes == []
 
-    r = await post(client, "codes/new", {**typed, "confirm": "1"})
+    r = await post(client, "codes/new", typed)
 
     text = await r.text()
     assert r.url.path == "/turbine-tech-assist/codes/E200"
@@ -149,23 +145,28 @@ async def test_an_admin_asks_the_owner_to_remove_a_code(client, site, db):
     assert db.sent.await_args.args[1] == "admin?open=changes"
 
 
-async def test_the_remove_page_says_who_decides(client, db):
+async def test_the_remove_popup_says_who_decides(client, db):
     owner = await (
         await client.get(
-            "/turbine-tech-assist/codes/5/remove",
-            headers=await signed_in(client, OWNER),
+            "/turbine-tech-assist/codes/E100", headers=await signed_in(client, OWNER)
         )
     ).text()
     admin = await (
         await client.get(
-            "/turbine-tech-assist/codes/5/remove",
-            headers=await signed_in(client, ADMIN),
+            "/turbine-tech-assist/codes/E100", headers=await signed_in(client, ADMIN)
         )
     ).text()
+    old_page = await client.get(
+        "/turbine-tech-assist/codes/5/remove", headers=await signed_in(client, OWNER)
+    )
 
-    assert "Yes, Remove" in owner
-    assert "Yes, Ask the Owner" in admin
-    assert "has to approve" in admin
+    assert "data-confirm='Remove fault code E100?' data-yes='Yes, Remove'" in owner
+    assert "data-confirm='Ask to remove fault code E100?' data-yes='Yes, Ask'" in admin
+    assert "data-detail='Once it&#x27;s approved, it&#x27;s removed everywhere.'" in (
+        admin
+    )
+    assert "owner" not in admin.lower().split("<body")[1]
+    assert old_page.status == 404 and db.deleted == []
 
 
 async def test_adding_a_part_cleans_it_up_like_the_bot(client, site, db):
@@ -175,11 +176,7 @@ async def test_adding_a_part_cleans_it_up_like_the_bot(client, site, db):
         "stock_no": "-",
         "location": "b1",
     }
-    asked = await (await post(client, "parts/new", typed)).text()
-    assert "<h1>Add PN9 – Valve?</h1>" in asked
-    assert db.part_adds == []
-
-    r = await post(client, "parts/new", {**typed, "confirm": "1"})
+    r = await post(client, "parts/new", typed)
 
     assert r.url.path == "/turbine-tech-assist/parts"
     assert db.part_adds == [
@@ -236,20 +233,9 @@ async def test_removing_a_part(client, site, db):
     assert site.parts == []
 
 
-async def test_adding_a_task_asks_are_you_sure_first(client, db):
-    asked = await post(
-        client, "task-lists/new", {"number": "81", "name": " Lifting  Gear "}
-    )
-
-    text = await asked.text()
-    assert "<h1>Add task list 81 Lifting Gear?</h1>" in text
-    assert "Yes, Add" in text and "Similar" not in text
-    assert db.task_list_adds == []
-
+async def test_adding_a_task_list(client, db):
     r = await post(
-        client,
-        "task-lists/new",
-        {"number": "81", "name": "Lifting Gear", "confirm": "1"},
+        client, "task-lists/new", {"number": "81", "name": " Lifting  Gear "}
     )
 
     assert r.url.path == "/turbine-tech-assist/task-lists"
@@ -269,13 +255,7 @@ async def test_a_used_task_number_is_never_overwritten(client, db):
     assert DATA.task_lists[7] == "Pump Seals"
 
 
-async def test_the_owner_deletes_a_task_after_being_asked(client, db):
-    page = await client.get(
-        "/turbine-tech-assist/task-lists/7/remove",
-        headers=await signed_in(client, OWNER),
-    )
-    assert "<h1>Remove task list 7 Pump Seals?</h1>" in await page.text()
-
+async def test_the_owner_deletes_a_task_list(client, db):
     r = await post(client, "task-lists/7/remove", {})
 
     assert "</svg>Task list 7 removed." in await r.text()
@@ -296,14 +276,12 @@ async def test_only_admins_change_tasks(client, db, path):
     headers = await signed_in(client, APPROVED)
 
     page = await client.get(f"/turbine-tech-assist/{path}", headers=headers)
-    sent = await post(
-        client, path, {"number": "81", "name": "X", "confirm": "1"}, APPROVED
-    )
+    sent = await post(client, path, {"number": "81", "name": "X"}, APPROVED)
     listing = await (
         await client.get("/turbine-tech-assist/task-lists", headers=headers)
     ).text()
 
-    assert page.status == sent.status == 403
+    assert page.status in (403, 404) and sent.status == 403
     assert db.task_list_adds == db.deleted == []
     assert "Add Task List" not in listing and "🗑" not in listing
 
@@ -316,7 +294,8 @@ async def test_admins_see_add_and_delete_on_the_task_list(client, db):
     ).text()
 
     assert "href='/turbine-tech-assist/task-lists/new'>Add Task List</a>" in text
-    assert "href='/turbine-tech-assist/task-lists/7/remove'" in text
+    assert "action='/turbine-tech-assist/task-lists/7/remove'" in text
+    assert "data-confirm='Ask to remove task list 7?'" in text
 
 
 async def test_adding_a_code_asks_for_just_the_code_first(client):
@@ -357,6 +336,21 @@ async def test_a_new_code_goes_straight_to_its_advice_and_parts(client):
     assert "Code: <b>E999</b>" in text
     assert "<input type='hidden' name='code' value='E999'>" in text
     assert "name='advice'" in text and "name='parts'" in text
+    assert (
+        "<form data-confirm='Add fault code {code}?' data-yes='Yes, Add' "
+        "data-detail='It goes live for everyone straight away.' data-safe "
+    ) in text
+    assert "<button type='submit'>Add Fault Code</button>" in text
+
+
+async def test_adding_a_part_or_task_list_asks_in_a_popup(client):
+    part = await get_page(client, "parts/new", part_no="PN9", stock_no="77")
+    task_list = await get_page(client, "task-lists/new")
+
+    assert "data-confirm='Add part {part_no}?'" in part
+    assert "data-detail='{description} goes live for everyone straight away.'" in part
+    assert "data-confirm='Add task list {number}?'" in task_list
+    assert "<button type='submit'>Add Task List</button>" in task_list
 
 
 async def test_a_code_differing_only_in_capitals_is_not_added_twice(client, db):
@@ -399,7 +393,7 @@ async def test_a_stock_number_in_use_is_shown_but_can_be_added_anyway(client):
     )
 
     assert "<b>998877</b> is already used by:" in text and "YAW MOTOR" in text
-    assert "anyway=1'>Add anyway</a>" in text
+    assert "anyway=1'>Add Anyway</a>" in text
     assert "type='text' name='description'" in anyway
 
 

@@ -25,8 +25,8 @@ from ..actions.content import (
 from ..helpers import page_path
 from ..settings import SETTINGS
 from ..store import DATA
-from .core import ACTOR, HOME, OWNER, done, field, form, respond
-from .manage import admins_only, remove_page
+from .core import ACTOR, HOME, OWNER, ask_button, done, field, form, respond
+from .manage import admins_only
 
 FORMATTING = (
     "<p class='hint'>"
@@ -118,11 +118,11 @@ async def item_new(request: web.Request) -> web.Response:
             f"<h1>Add to {html.escape(where(parent_id))}</h1>"
             f"<div class='card note'>{html.escape(problem)}</div><div class='actions'>"
             + (
-                f"<a class='button' href='{home}{wanted}'>Open it</a>"
+                f"<a class='button' href='{home}{wanted}'>Open It</a>"
                 if any(page_path("library", n) == wanted for n in DATA.content)
                 else ""
             )
-            + f"<a class='button quiet' href='{step}'>Choose a different title</a></div>",
+            + f"<a class='button quiet' href='{step}'>Choose a Different Title</a></div>",
             back=back,
         )
     similar = [
@@ -159,8 +159,8 @@ async def item_new(request: web.Request) -> web.Response:
             + "</ul><div class='actions'>"
             f"<a class='button' href='{step}&amp;"
             + html.escape(urlencode({"title": title, "sure": "1"}))
-            + "'>Carry on</a>"
-            f"<a class='button quiet' href='{step}'>Choose a different title</a></div>",
+            + "'>Carry On</a>"
+            f"<a class='button quiet' href='{step}'>Choose a Different Title</a></div>",
             back=back,
         )
     values = {"kind": "page", "body": ""}
@@ -195,10 +195,18 @@ async def item_new(request: web.Request) -> web.Response:
         + "<div class='card'>"
         + place
         + f"<p>Title: <b>{html.escape(title)}</b> · <a href='{step}'>Change</a></p>"
-        + form(
+        + ask_button(
             request,
-            step,
-            f"<input type='hidden' name='title' value='{html.escape(title)}'>"
+            f"library/new?parent={parent_id or 0}",
+            "Add",
+            f'Add "{title}" to '
+            + (where(parent_id) if parent_id else "the homepage")
+            + "?",
+            "Yes, Add",
+            "It goes live for everyone straight away.",
+            "",
+            safe=True,
+            fields=f"<input type='hidden' name='title' value='{html.escape(title)}'>"
             + kinds
             + "<div class='page-only'>"
             + field(
@@ -213,7 +221,6 @@ async def item_new(request: web.Request) -> web.Response:
             + FORMATTING
             + (FILE_FIELD if SETTINGS.files_dir else "")
             + "</div>",
-            "Add",
         )
         + "</div>",
         back=back,
@@ -269,9 +276,7 @@ async def item_edit(request: web.Request) -> web.Response:
                 "Remove the file that's there now</label>"
             )
         else:
-            file_fields = (
-                "<p class='muted'>Only the owner can replace or remove the file.</p>"
-            )
+            file_fields = "<p class='muted'>You can't replace or remove the file.</p>"
     return respond(
         request,
         f"Edit {node['title']}",
@@ -364,20 +369,13 @@ async def item_remove(request: web.Request) -> web.Response:
     node = find_node(request.match_info["id"])
     if node is None:
         raise web.HTTPNotFound()
-    if request.method == "POST":
-        status = await remove_item(request[ACTOR], node)
-        if not status.startswith("✅"):
-            raise done(request, page_path("library", node), status)
-        raise done(
-            request,
-            page_path("library", parent)
-            if (parent := find_node(str(node["parent_id"])))
-            else "",
-            status,
-        )
-    return remove_page(
+    status = await remove_item(request[ACTOR], node)
+    if not status.startswith("✅"):
+        raise done(request, page_path("library", node), status)
+    raise done(
         request,
-        where(node["id"]),
-        page_path("library", node),
-        f"library/{node['id']}/remove",
+        page_path("library", parent)
+        if (parent := find_node(str(node["parent_id"])))
+        else "",
+        status,
     )

@@ -114,7 +114,7 @@ async def test_settings_has_the_light_and_dark_choice_and_log_out(client):
         and "function setTheme(" in text
     )
     assert "action='/turbine-tech-assist/logout'" in text
-    assert "<button type='submit' class='quiet'>Log out</button>" in text
+    assert "<button type='submit' class='quiet small'>Log Out</button>" in text
     assert "onclick='toggleTheme()'" in login
     assert "aria-label='Profile'" not in login
 
@@ -433,7 +433,7 @@ async def test_people_tell_the_owner_where_admins_would_add(client):
     assert "title=Missing+from+fault+codes&amp;from=codes" + tell in codes
     assert "title=Missing+from+spare+parts&amp;from=parts" + tell in parts
     assert "Let us know" not in admin_home
-    assert "href='/turbine-tech-assist/library/new?parent=0'>Add here</a>" in admin_home
+    assert "href='/turbine-tech-assist/library/new?parent=0'>Add Here</a>" in admin_home
     assert "Send Feedback" not in home and "Send Feedback" not in profile
     assert "href='/turbine-tech-assist/feedback?new'>Send Feedback</a>" in yours
     assert "value='Missing from fault codes'" in from_codes
@@ -791,11 +791,8 @@ async def test_the_owner_undoes_a_change_from_the_email_link(client, monkeypatch
     monkeypatch.setattr(web_people, "undo_change", undo_change)
     owner = await signed_in(client, 9999)
 
-    page = await (
-        await client.get("/turbine-tech-assist/undo/code:5:0", headers=owner)
-    ).text()
-    assert "<h1>Undo this change?</h1>" in page
-    assert done == []
+    page = await client.get("/turbine-tech-assist/undo/code:5:0", headers=owner)
+    assert page.status == 404 and done == []
 
     token = await form_token(client, owner)
     r = await client.post(
@@ -805,8 +802,11 @@ async def test_the_owner_undoes_a_change_from_the_email_link(client, monkeypatch
     assert done == [(9999, "code:5:0")]
 
     admin = await signed_in(client)
-    refused = await client.get("/turbine-tech-assist/undo/code:5:0", headers=admin)
-    assert refused.status == 403
+    token = await form_token(client, admin)
+    refused = await client.post(
+        "/turbine-tech-assist/undo/code:5:0", data={"csrf": token}, headers=admin
+    )
+    assert refused.status == 403 and done == [(9999, "code:5:0")]
 
 
 async def test_the_fault_codes_page_offers_add_to_admins_only(client):
@@ -921,7 +921,8 @@ async def test_admins_remove_task_lists_after_tapping_edit(client):
     ).text()
 
     assert "<div class='card task-lists' id='task-lists'>" in text
-    assert "<a class='remove' href='/turbine-tech-assist/task-lists/3/remove'>" in text
+    assert "action='/turbine-tech-assist/task-lists/3/remove'" in text
+    assert "<button type='submit' class='remove'>Remove</button>" in text
     assert ">Edit</button>" in text and "toggle('editing')" in text
 
 
@@ -955,3 +956,15 @@ async def test_readable_addresses_open_the_right_page_and_old_ones_dont(client):
     assert folder.status == 200 and inside.status == 200
     assert old_number.status == 404
     assert slash.status == 200 and "<code>13201/2</code>" in await slash.text()
+
+
+async def test_refusals_get_the_same_page_as_not_found(client, site):
+    page = await client.get(
+        "/turbine-tech-assist/vessels",
+        headers={**await signed_in(client, APPROVED), "Accept": "text/html"},
+    )
+    text = await page.text()
+
+    assert page.status == 403
+    assert "<div class='hero'><svg" in text and "<h1>Can't do that</h1>" in text
+    assert "Go to Home</a>" in text and "Go Back</button>" in text

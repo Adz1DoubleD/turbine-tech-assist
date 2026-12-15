@@ -49,12 +49,12 @@ async def test_a_phone_that_allows_notifications_is_remembered(client, phones):
     r = await post_phone(client, json.dumps(PHONE))
 
     assert r.status == 200
-    assert phones == [
-        (
-            APPROVED,
-            {"endpoint": PHONE["endpoint"], "keys": {"p256dh": "k", "auth": "a"}},
-        )
-    ]
+    [(uid, saved)] = phones
+    assert uid == APPROVED and saved.pop("device")
+    assert saved == {
+        "endpoint": PHONE["endpoint"],
+        "keys": {"p256dh": "k", "auth": "a"},
+    }
 
 
 @pytest.mark.parametrize(
@@ -94,7 +94,7 @@ async def test_phones_are_only_offered_when_the_site_has_a_key(client, site, key
 
     with_key = await (await client.get(f"{HOME}profile", headers=headers)).text()
 
-    assert "id='push-tip'" in with_key and "id='push-row'" in with_key
+    assert "id='push-tip'" not in with_key and "id='push-row'" in with_key
     assert f"src='{HOME}push.js' data-key='B" in with_key
 
 
@@ -103,8 +103,8 @@ async def test_no_key_means_no_offer(client, site):
 
     page = await (await client.get(f"{HOME}profile", headers=headers)).text()
 
-    assert "id='push-tip'" not in page and "push-row" not in page
-    assert "push.js" not in page
+    assert "push-row" not in page
+    assert f"src='{HOME}push.js' data-key=''" in page
 
 
 async def test_the_service_worker_shows_and_opens_notifications(client, site):

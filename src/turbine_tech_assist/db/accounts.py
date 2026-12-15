@@ -116,3 +116,21 @@ async def account_emails() -> dict[int, str]:
     async with db_session() as cur:
         await cur.execute("SELECT user_id, email FROM users")
         return {int(r["user_id"]): r["email"] for r in await cur.fetchall()}
+
+
+async def push_forget(user_id: int, devices: set[str]) -> None:
+    """Stop notifications to devices that have been logged out."""
+    if not devices:
+        return
+    async with db_session() as cur:
+        await cur.execute("SELECT push FROM users WHERE user_id = %s", (user_id,))
+        row = await cur.fetchone() or {}
+        phones = [
+            p
+            for p in json.loads(row.get("push") or "[]")
+            if p.get("device") not in devices
+        ]
+        await cur.execute(
+            "UPDATE users SET push = %s WHERE user_id = %s",
+            (json.dumps(phones) if phones else None, user_id),
+        )

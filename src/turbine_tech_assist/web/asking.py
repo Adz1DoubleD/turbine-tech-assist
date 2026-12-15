@@ -9,35 +9,8 @@ from ..actions.users import MAX_FEEDBACK, request_name, request_role, send_feedb
 from ..db import feedback_get, feedback_read
 from ..helpers import page_path
 from ..store import DATA
-from .account import conversation
+from .account import ASK_ADMIN, conversation
 from .core import ACTOR, ADMIN, HOME, OWNER, USER, done, field, form, respond
-
-
-async def admin_rights(request: web.Request) -> web.Response:
-    """What admin rights let you do, and a button to ask the owner for them."""
-    home = request.app[HOME]
-    if request[ADMIN]:
-        raise web.HTTPFound(f"{home}profile")
-    return respond(
-        request,
-        "Admin rights",
-        "<h1>Admin rights</h1><div class='card'>"
-        "<p>Admins can add and edit fault codes, spare parts and library pages, "
-        "including photos and PDFs. Changes go live straight away; deletes need "
-        "approving first.</p>"
-        + (
-            "<p class='muted'>You've asked already. It's waiting for approval.</p>"
-            if request[USER] in DATA.requests["admin"]
-            else form(
-                request,
-                f"{home}profile",
-                "<input type='hidden' name='do' value='admin'>",
-                "Ask for Admin Rights",
-            )
-        )
-        + "</div>",
-        back=("profile", "Profile"),
-    )
 
 
 async def name_change(request: web.Request) -> web.Response:
@@ -46,33 +19,8 @@ async def name_change(request: web.Request) -> web.Response:
     home = request.app[HOME]
     if request[OWNER]:
         raise web.HTTPFound(f"{home}users/{request[USER]}")
-    if request.method == "POST":
-        new = str((await request.post()).get("name", ""))
-        raise done(request, "profile", await request_name(request[ACTOR], new))
-    waiting = DATA.requests["name"].get(request[USER])
-    return respond(
-        request,
-        "Change your name",
-        "<h1>Change your name</h1><div class='card'>"
-        "<p>Your name is shown on "
-        + ("your contributions" if request[ADMIN] else "your feedback and invites")
-        + ". Once the change is approved, it shows everywhere at once.</p>"
-        + form(
-            request,
-            f"{home}profile/name",
-            field(
-                "Full name",
-                "name",
-                waiting or DATA.names.get(request[USER]) or "",
-                required=True,
-                maxlength=100,
-                placeholder="First and last name",
-            ),
-            "Ask to Change",
-        )
-        + "</div>",
-        back=("profile", "Profile"),
-    )
+    new = str((await request.post()).get("name", ""))
+    raise done(request, "profile", await request_name(request[ACTOR], new))
 
 
 async def request_access(request: web.Request) -> web.Response:
@@ -139,7 +87,7 @@ async def feedback(request: web.Request) -> web.Response:
                 else "<p class='muted'>Your admin request is waiting for approval.</p>"
                 if request[USER] in DATA.requests["admin"]
                 else "<p class='muted'>Rather add things yourself? "
-                f"<a href='{home}profile/admin'>Ask for admin rights</a></p>"
+                f"<a href='{home}profile'{ASK_ADMIN}>Ask for admin rights</a></p>"
             ),
             back=(
                 came_from,

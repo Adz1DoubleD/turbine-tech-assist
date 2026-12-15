@@ -118,7 +118,7 @@ async def signup(request: web.Request) -> web.Response:
                     "Already signed up",
                     "<h1>You already have an account</h1><div class='card'>Log in "
                     "with this email, or use <b>Forgot your password?</b></div>"
-                    f"<a class='button' href='{home}login'>Log in</a>",
+                    f"<a class='button' href='{home}login'>Log In</a>",
                 )
             if account is None:
                 user_id = await account_add(email, name, hash_password(password))
@@ -146,7 +146,7 @@ async def signup(request: web.Request) -> web.Response:
                     "You're in",
                     "<h1>You're in</h1><div class='card'>Your account is ready. "
                     "Log in with your email and password.</div>"
-                    f"<a class='button' href='{home}login'>Log in</a>",
+                    f"<a class='button' href='{home}login'>Log In</a>",
                 )
             ok = (
                 await email_link(request, "verify", account)
@@ -164,7 +164,7 @@ async def signup(request: web.Request) -> web.Response:
                     else "Your account is made, but email isn't set up yet so the "
                     "link couldn't be sent. Please try again later."
                 )
-                + f"</div><a class='button quiet' href='{home}login'>Log in</a>",
+                + f"</div><a class='button quiet' href='{home}login'>Log In</a>",
             )
     return respond(
         request,
@@ -209,7 +209,7 @@ async def signup(request: web.Request) -> web.Response:
             autocomplete="new-password",
             required=True,
         )
-        + "<button type='submit'>Create account</button></form>"
+        + "<button type='submit'>Create Account</button></form>"
         + (
             "<p class='muted'>"
             + (
@@ -266,14 +266,14 @@ async def verify(request: web.Request) -> web.Response:
             request,
             "Email confirmed",
             "<h1>Email confirmed</h1><div class='card'>Thanks. You can log in now."
-            f"</div><a class='button' href='{home}login'>Log in</a>",
+            f"</div><a class='button' href='{home}login'>Log In</a>",
         )
     return respond(
         request,
         "Link expired",
         "<h1>That link didn't work</h1><div class='card'>It may have expired. Log "
         "in to have a new one sent.</div>"
-        f"<a class='button quiet' href='{home}login'>Log in</a>",
+        f"<a class='button quiet' href='{home}login'>Log In</a>",
         400,
     )
 
@@ -297,7 +297,7 @@ async def forgot(request: web.Request) -> web.Response:
         "<h1>Forgot your password?</h1><div class='card'>"
         f"<form method='post' action='{home}forgot'>"
         + field("Email", "email", kind="email", autocomplete="email", required=True)
-        + "<button type='submit'>Send me a link</button></form></div>",
+        + "<button type='submit'>Send Me a Link</button></form></div>",
     )
 
 
@@ -313,7 +313,7 @@ async def reset(request: web.Request) -> web.Response:
             "Link expired",
             "<h1>That link didn't work</h1><div class='card'>It may have expired or "
             "been used already.</div>"
-            f"<a class='button quiet' href='{home}forgot'>Send a new link</a>",
+            f"<a class='button quiet' href='{home}forgot'>Send a New Link</a>",
             400,
         )
     problem = ""
@@ -359,7 +359,7 @@ async def reset(request: web.Request) -> web.Response:
             autocomplete="new-password",
             required=True,
         )
-        + "<button type='submit'>Save password</button></form></div>",
+        + "<button type='submit'>Save Password</button></form></div>",
     )
 
 
@@ -450,7 +450,7 @@ async def invite(request: web.Request) -> web.Response:
             f"<h2>{heading} ({len(rows)})</h2><ul class='list'>"
             + "".join(
                 (f"<li><a href='{home}{link}'>" if link else "<li><span class='gone'>")
-                + f"<span style='flex: 1'>{html.escape(label)}"
+                + f"<span class='grow'>{html.escape(label)}"
                 + (f"<span class='sub'>{sub}</span>" if sub else "")
                 + "</span>"
                 + ("</a></li>" if link else "</span></li>")

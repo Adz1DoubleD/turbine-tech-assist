@@ -11,6 +11,7 @@ import turbine_tech_assist.web.account as web_account
 import turbine_tech_assist.web.asking as web_asking
 import turbine_tech_assist.web.auth as web_auth
 import turbine_tech_assist.web.browse as web_browse
+import turbine_tech_assist.web.devices as web_devices
 import turbine_tech_assist.web.login as web_login
 import turbine_tech_assist.web.people as web_people
 import turbine_tech_assist.web.search as web_search
@@ -22,8 +23,11 @@ from turbine_tech_assist.store import DATA
 
 @pytest.fixture
 def site(monkeypatch, tmp_path):
-    monkeypatch.setattr(web_auth, "register", AsyncMock())
+    monkeypatch.setattr(web_devices, "register", AsyncMock())
     monkeypatch.setattr(web_auth, "user_seen", AsyncMock())
+    monkeypatch.setattr(web_devices, "devices_save", AsyncMock())
+    monkeypatch.setattr(web_devices, "passkeys_save", AsyncMock())
+    monkeypatch.setattr(web_devices, "push_forget", AsyncMock())
     monkeypatch.setattr(web_auth, "SEEN", {})
     monkeypatch.setattr(web_browse, "get_neighbours", AsyncMock(return_value=(4, 6)))
     monkeypatch.setattr(windfarms, "get_windfarms", lambda: [])
@@ -57,6 +61,8 @@ def site(monkeypatch, tmp_path):
         }
     ]
     DATA.approved = {APPROVED}
+    DATA.devices = {}
+    DATA.passkeys = {}
     DATA.content = [
         {
             "id": 1,

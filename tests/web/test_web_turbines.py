@@ -399,7 +399,7 @@ async def test_saved_cables_show_first_and_other_farms_load_when_asked(
         {"line": [[51.6, 1.4], [51.61, 1.41]], "export": False}
     ]
     assert "data-layer='cables' data-default='on'" in text
-    assert "data-layer='farms' aria-pressed='false'>Other wind farms" in text
+    assert "data-layer='farms' aria-pressed='false'>Other Wind Farms" in text
     assert text.index("data-layer='cables'") < text.index("data-layer='farms'")
     assert "not for anchoring or digging" in text and "EMODnet" in text
     assert map_data(text)["corridors"] == [] and "Crown Estate" not in text

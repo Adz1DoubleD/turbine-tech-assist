@@ -9,9 +9,11 @@ from . import (
     browse,
     content,
     contributions,
+    devices,
     forecast,
     login,
     manage,
+    passkeys,
     people,
     search,
     site_map,
@@ -60,24 +62,17 @@ def add_web_routes(
         ("/reset", login.reset),
         ("/codes/new", manage.code_new),
         ("/codes/{id}/edit", manage.code_edit),
-        ("/codes/{id}/remove", manage.code_remove),
         ("/parts/new", manage.part_new),
         ("/parts/{id}/edit", manage.part_edit),
-        ("/parts/{id}/remove", manage.part_remove),
         ("/task-lists/new", manage.task_list_new),
-        (r"/task-lists/{number:\d{1,4}}/remove", manage.task_list_remove),
         ("/feedback", asking.feedback),
         ("/profile", account.profile),
-        ("/profile/name", asking.name_change),
-        ("/profile/admin", asking.admin_rights),
         (r"/users/{id:\d+}/contributions", contributions.contributions),
         (r"/users/{id:\d+}/{action}", people.person_change),
         ("/library/new", content.item_new),
         (r"/library/{id:\d+}/edit", content.item_edit),
-        (r"/library/{id:\d+}/remove", content.item_remove),
         (r"/library/{id:\d+}/move", content.item_move),
         ("/import", transfers.imports),
-        (r"/undo/{ref:[a-z_]+:\d+:\d+}", people.undo),
         ("/invite", login.invite),
         ("/admin/feedback", people.feedback),
         ("/vessels", vessels.vessels),
@@ -85,11 +80,27 @@ def add_web_routes(
         ("/tidal", tidal.tidal),
         (r"/tidal/{wtg}", tidal.tidal_edit),
         (r"/vessels/{id:\d+(?:-[a-z0-9-]*)?}", vessels.vessel_edit),
-        (r"/vessels/{id:\d+}/remove", vessels.vessel_delete),
     ):
         site.router.add_get(path, handler)
         site.router.add_post(path, handler)
     site.router.add_post("/request-access", asking.request_access)
+    for path, handler in (
+        ("/codes/{id}/remove", manage.code_remove),
+        ("/parts/{id}/remove", manage.part_remove),
+        (r"/task-lists/{number:\d{1,4}}/remove", manage.task_list_remove),
+        ("/profile/name", asking.name_change),
+        (r"/library/{id:\d+}/remove", content.item_remove),
+        (r"/undo/{ref:[a-z_]+:\d+:\d+}", people.undo),
+        (r"/vessels/{id:\d+}/remove", vessels.vessel_delete),
+        ("/devices/{id}/rename", devices.rename),
+        ("/devices/{id}/remove", devices.remove),
+    ):
+        site.router.add_post(path, handler)
+    site.router.add_post("/passkey/login/options", passkeys.login_options)
+    site.router.add_post("/passkey/login", passkeys.login)
+    site.router.add_post("/passkey/register/options", passkeys.register_options)
+    site.router.add_post("/passkey/register", passkeys.register)
+    site.router.add_post("/passkey/remove", passkeys.remove)
     site.router.add_post("/vessels/clearance", vessels.keel_clearance)
     site.router.add_get("/add", manage.add_entry)
     site.router.add_get("/admin", people.admin)

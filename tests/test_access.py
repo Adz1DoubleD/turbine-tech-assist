@@ -43,7 +43,7 @@ async def test_startup_finds_the_owner_before_counting_notifications(
     cur = startup_cursor(
         make_cursor,
         {
-            "SELECT user_id, name, email, is_admin FROM users": [
+            "SELECT user_id, name, email, is_admin, devices, passkeys FROM users": [
                 {
                     "user_id": 5,
                     "name": "Sam",
