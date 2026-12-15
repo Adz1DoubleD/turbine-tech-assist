@@ -26,7 +26,7 @@ from .core import (
     ACTOR,
     ADMIN,
     HOME,
-    OWNER,
+    ask_button,
     done,
     field,
     form,
@@ -63,53 +63,6 @@ def find_code(request: web.Request) -> dict:
     if code is None:
         raise web.HTTPNotFound()
     return code
-
-
-def remove_page(
-    request: web.Request, what: str, back: str, action: str
-) -> web.Response:
-    """Ask before removing something, saying whether the owner has to approve it."""
-    home = request.app[HOME]
-    owner = request[OWNER]
-    return respond(
-        request,
-        "Remove?",
-        f"<h1>{'Remove' if owner else 'Ask to remove'} {html.escape(what)}?</h1>"
-        "<div class='card'>"
-        + ("" if owner else "<p>Once it's approved, it's removed everywhere.</p>")
-        + "<div class='actions'>"
-        + form(
-            request,
-            f"{home}{action}",
-            "",
-            "Yes, Remove" if owner else "Yes, Ask",
-        ).replace("<button type='submit'>", "<button type='submit' class='danger'>")
-        + f"<a class='button quiet' href='{home}{back}'>Cancel</a></div></div>",
-    )
-
-
-def add_page(
-    request: web.Request, what: str, action: str, values: dict[str, str]
-) -> web.Response:
-    """Ask before adding something, with what was typed kept for Cancel."""
-    home = request.app[HOME]
-    return respond(
-        request,
-        "Add?",
-        f"<h1>Add {html.escape(what)}?</h1><div class='card'><div class='actions'>"
-        + form(
-            request,
-            f"{home}{action}",
-            "".join(
-                f"<input type='hidden' name='{k}' value='{html.escape(v)}'>"
-                for k, v in values.items()
-            )
-            + "<input type='hidden' name='confirm' value='1'>",
-            "Yes, Add",
-        )
-        + f"<a class='button quiet' href='{home}{action}?{urlencode(values)}'>"
-        "Cancel</a></div></div>",
-    )
 
 
 @admins_only
@@ -153,14 +106,6 @@ async def code_new(request: web.Request) -> web.Response:
         )
     problem = ""
     if request.method == "POST":
-        new = not existing
-        if new and not sent.get("confirm"):
-            return add_page(
-                request,
-                f"fault code {code.strip()}",
-                "codes/new",
-                {"code": code, "advice": advice, "parts": parts},
-            )
         entry, status = await add_code(request[ACTOR], code, advice, parts)
         if entry:
             raise done(request, page_path("codes", entry), status)
@@ -171,13 +116,18 @@ async def code_new(request: web.Request) -> web.Response:
         f"<h1>Add Fault Code</h1>{problem}<div class='card'>"
         f"<p>Code: <b>{html.escape(code)}</b> · "
         f"<a href='{home}codes/new'>Change</a></p>"
-        + form(
+        + ask_button(
             request,
-            f"{home}codes/new",
-            f"<input type='hidden' name='code' value='{html.escape(code)}'>"
+            "codes/new",
+            "Add Fault Code",
+            "Add fault code {code}?",
+            "Yes, Add",
+            "It goes live for everyone straight away.",
+            "",
+            safe=True,
+            fields=f"<input type='hidden' name='code' value='{html.escape(code)}'>"
             + field("Advice", "advice", advice, "textarea")
             + field("Parts", "parts", parts, "textarea"),
-            "Add Fault Code",
         )
         + "</div>",
         back=("codes", "Fault Codes"),
@@ -222,15 +172,8 @@ async def code_edit(request: web.Request) -> web.Response:
 async def code_remove(request: web.Request) -> web.Response:
     """Remove a code, or ask the owner to."""
     code = find_code(request)
-    if request.method == "POST":
-        status = await remove_code(request[ACTOR], code["code"])
-        raise done(request, "", status)
-    return remove_page(
-        request,
-        f"fault code {code['code']}",
-        page_path("codes", code),
-        f"codes/{code['id']}/remove",
-    )
+    status = await remove_code(request[ACTOR], code["code"])
+    raise done(request, "", status)
 
 
 def part_fields(values: dict, names: tuple[str, ...] = tuple(PART_FIELDS)) -> str:
@@ -306,16 +249,6 @@ async def part_new(request: web.Request) -> web.Response:
             )
     problem = ""
     if request.method == "POST":
-        new = clean_part_value("description", values["description"]) and not any(
-            p["part_no"] == part_no for p in parts
-        )
-        if new and not sent.get("confirm"):
-            return add_page(
-                request,
-                f"{part_no} – {values['description'].strip()}",
-                "parts/new",
-                values,
-            )
         part, status = await add_part(request[ACTOR], **values)
         if part:
             raise done(request, f"parts?q={quote(part['part_no'])}", status)
@@ -331,13 +264,18 @@ async def part_new(request: web.Request) -> web.Response:
             else ""
         )
         + f" · <a href='{home}parts/new'>Change</a></p>"
-        + form(
+        + ask_button(
             request,
-            f"{home}parts/new",
-            f"<input type='hidden' name='part_no' value='{html.escape(part_no)}'>"
+            "parts/new",
+            "Add Part",
+            "Add part {part_no}?",
+            "Yes, Add",
+            "{description} goes live for everyone straight away.",
+            "",
+            safe=True,
+            fields=f"<input type='hidden' name='part_no' value='{html.escape(part_no)}'>"
             f"<input type='hidden' name='stock_no' value='{html.escape(stock_no)}'>"
             + part_fields(values, ("description", "location")),
-            "Add Part",
         )
         + "</div>",
         back=("parts", "Spare Parts"),
@@ -382,15 +320,8 @@ async def part_remove(request: web.Request) -> web.Response:
     part = find_part(request.match_info["id"])
     if part is None:
         raise web.HTTPNotFound()
-    if request.method == "POST":
-        status = await remove_part(request[ACTOR], part)
-        raise done(request, "", status)
-    return remove_page(
-        request,
-        f"{part['part_no']} – {part['description']}",
-        f"parts/{part['id']}/edit",
-        f"parts/{part['id']}/remove",
-    )
+    status = await remove_part(request[ACTOR], part)
+    raise done(request, "", status)
 
 
 @admins_only
@@ -424,8 +355,7 @@ async def add_entry(request: web.Request) -> web.Response:
 
 @admins_only
 async def task_list_new(request: web.Request) -> web.Response:
-    """Add a task list after "are you sure?". A number that's already used is refused."""
-    home = request.app[HOME]
+    """Add a task list, asking first. A number that's already used is refused."""
     sent = await request.post() if request.method == "POST" else request.query
     number, name = str(sent.get("number", "")), str(sent.get("name", ""))
     fields = field(
@@ -435,23 +365,26 @@ async def task_list_new(request: web.Request) -> web.Response:
     problem = ""
     if request.method == "POST":
         checked, status = check_task_list(number, name)
-        if checked is not None and sent.get("confirm"):
+        if checked is not None:
             added, status = await add_task_list(request[ACTOR], number, name)
             if added:
                 raise done(request, "task-lists", status)
-        elif checked is not None:
-            return add_page(
-                request,
-                f"task list {checked} {status}",
-                "task-lists/new",
-                {"number": number, "name": name},
-            )
         problem = f"<div class='card note'>{html.escape(status)}</div>"
     return respond(
         request,
         "Add Task List",
         f"<h1>Add Task List</h1>{problem}<div class='card'>"
-        + form(request, f"{home}task-lists/new", fields, "Add Task List")
+        + ask_button(
+            request,
+            "task-lists/new",
+            "Add Task List",
+            "Add task list {number}?",
+            "Yes, Add",
+            "{name} goes live for everyone straight away.",
+            "",
+            safe=True,
+            fields=fields,
+        )
         + "</div>",
         back=("task-lists", "Task Lists"),
     )
@@ -464,12 +397,5 @@ async def task_list_remove(request: web.Request) -> web.Response:
     name = DATA.task_lists.get(number)
     if name is None:
         raise web.HTTPNotFound()
-    if request.method == "POST":
-        status = await remove_task_list(request[ACTOR], number)
-        raise done(request, "task-lists", status)
-    return remove_page(
-        request,
-        f"task list {number} {name}",
-        "task-lists",
-        f"task-lists/{number}/remove",
-    )
+    status = await remove_task_list(request[ACTOR], number)
+    raise done(request, "task-lists", status)

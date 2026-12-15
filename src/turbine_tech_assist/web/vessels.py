@@ -15,7 +15,7 @@ from ..actions.vessels import (
 from ..helpers import page_path
 from ..store import DATA
 from .core import ACTOR, HOME, done, field, form, remove_button, respond
-from .manage import admins_only, remove_page
+from .manage import admins_only
 
 
 @admins_only
@@ -167,15 +167,4 @@ async def vessel_delete(request: web.Request) -> web.Response:
     )
     if vessel is None:
         raise web.HTTPNotFound()
-    if request.method == "POST":
-        raise done(
-            request,
-            "vessels",
-            await remove_vessel(request[ACTOR], vessel),
-        )
-    return remove_page(
-        request,
-        vessel["name"],
-        page_path("vessels", vessel),
-        f"vessels/{vessel['id']}/remove",
-    )
+    raise done(request, "vessels", await remove_vessel(request[ACTOR], vessel))

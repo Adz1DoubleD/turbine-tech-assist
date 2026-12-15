@@ -26,9 +26,17 @@ from ..db import (
 )
 from ..settings import SETTINGS
 from ..store import DATA
+from . import devices
 from .core import ACTOR, ADMIN, HOME, OWNER, USER, done, field, form, respond
+from .login import email_link
 
 PROJECT = metadata("turbine-tech-assist")
+ASK_ADMIN = (
+    " data-ask='Ask for admin rights?' data-detail='Admins can add and edit fault "
+    "codes, spare parts and library pages, including photos and PDFs. Changes go "
+    "live straight away; deletes need approving first.' "
+    "data-yes='Ask for Admin Rights' data-post-do='admin'"
+)
 LINKS = dict(u.split(", ", 1) for u in PROJECT.get_all("Project-URL") or [])
 
 
@@ -145,6 +153,11 @@ async def profile(request: web.Request) -> web.Response:
         newest = str(sent.get("id", ""))
         if do == "admin" and not request[ADMIN]:
             status = await request_role(request[ACTOR], "admin")
+        elif do == "password":
+            account = await account_get(user_id=request[USER])
+            if not account or not await email_link(request, "reset", account):
+                raise done(request, "profile", "⚠️ The link didn't send. Try again.")
+            status = f"✅ Link sent to {account['email']}. It works for 1 hour."
         elif do in ("seen", "hide") and newest.isdigit():
             thread = str(sent.get("thread", ""))
             if do == "hide" and thread.isdigit():
@@ -223,14 +236,6 @@ async def profile(request: web.Request) -> web.Response:
         request,
         "Profile",
         "<h1>Profile</h1>"
-        + (
-            "<ul class='list' id='push-row' hidden><li><div class='actions'>"
-            "<span class='grow'>Push Notifications</span><span class='muted'>"
-            "</span><button type='button' class='small' data-push='on'>Turn On"
-            "</button></div></li></ul>"
-            if SETTINGS.push_key
-            else ""
-        )
         + "<div hidden data-unread='"
         + " ".join(f"n{n['id']}" for n in await notes_get(request[USER]))
         + "'></div>"
@@ -272,11 +277,35 @@ async def profile(request: web.Request) -> web.Response:
             for key, label, on in rows
         )
         + "</ul>"
-        + "<h2>Account</h2>"
+        + await devices.section(request)
         + (
-            "<ul class='list'>"
+            "<h2>Account</h2><ul class='list'>"
             + "".join(
-                (f"<li><a href='{home}{link}'>" if link else "<li><span class='gone'>")
+                (
+                    f"<li><a href='{home}{link}'"
+                    + (
+                        " data-ask='Change your name' data-detail='Once the change "
+                        "is approved, it shows everywhere at once.' data-field='Full "
+                        "name' data-max='100' data-placeholder='First and last "
+                        "name' data-value='"
+                        + html.escape(
+                            DATA.requests["name"].get(request[USER])
+                            or account["name"]
+                            or ""
+                        )
+                        + "' data-yes='Ask to Change'"
+                        if link == "profile/name"
+                        else " data-ask='Change your password?' data-detail='We&#x27;ll "
+                        f"email a link to {html.escape(account['email'])} to choose "
+                        "a new password. It works for 1 hour.' data-yes='Send Link' "
+                        "data-action='profile' data-post-do='password'"
+                        if link == "forgot"
+                        else ""
+                    )
+                    + ">"
+                    if link
+                    else "<li><span class='gone'>"
+                )
                 + f"<span class='grow'>{label}"
                 + (f"<span class='sub'>{html.escape(sub)}</span>" if sub else "")
                 + f"</span><span class='muted'>{html.escape(value)}</span>"
@@ -322,7 +351,7 @@ async def profile(request: web.Request) -> web.Response:
                 else (
                     "<li><span class='gone'>"
                     if request[USER] in DATA.requests["admin"]
-                    else f"<li><a href='{home}profile/admin'>"
+                    else f"<li><a href='{home}profile'{ASK_ADMIN}>"
                 )
                 + "<span class='grow'>Admin rights"
                 "<span class='sub'>Help keep everything up to date</span>"
@@ -366,12 +395,7 @@ async def profile(request: web.Request) -> web.Response:
             )
             if LINKS.get(key)
         )
-        + "</ul>"
-        + "<div class='logout'>"
-        + form(request, f"{home}logout", "", "Log Out").replace(
-            "<button type='submit'>", "<button type='submit' class='quiet'>"
-        )
-        + "</div>",
+        + "</ul>",
     )
 
 
@@ -442,8 +466,10 @@ async def notices(
                         f"{n['sent_at']:%d %b %H:%M}"
                         + (f" · {html.escape(n['by_name'])}" if n["by_name"] else "")
                         + (
-                            f" · <a href='{home}undo/{html.escape(n['undo_ref'])}'>"
-                            "Undo</a>"
+                            f" · <a href='{home}undo/{html.escape(n['undo_ref'])}' "
+                            "data-ask='Undo this change?' data-detail='This puts back "
+                            "what was there before. If it&#x27;s been changed again "
+                            "since, nothing is undone.' data-yes='Undo'>Undo</a>"
                             if n["undo_ref"] and owner
                             else ""
                         ),

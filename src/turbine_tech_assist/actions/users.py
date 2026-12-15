@@ -36,18 +36,18 @@ ROLE_LABELS = {
     "locked": "No access",
 }
 ROLE_CHANGES = {
-    "access_add": ("Give access", "Give {name} access?"),
+    "access_add": ("Give Access", "Give {name} access?"),
     "admin_add": (
-        "Make admin",
+        "Make Admin",
         "Make {name} an admin? They'll be able to add, edit and delete "
         "codes and parts.",
     ),
     "admin_remove": (
-        "Remove admin",
+        "Remove Admin",
         "Remove {name}'s admin rights? They keep normal access.",
     ),
     "access_remove": (
-        "Remove access",
+        "Remove Access",
         "Remove {name}'s access? They'll be locked out.",
     ),
 }

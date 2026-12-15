@@ -272,13 +272,19 @@ async def test_adding_asks_where_and_the_title_and_checks_it_first(client, db):
     assert "<option value='1' selected>Gearbox</option>" in title_step
     assert "A library page called Oil change is already in this folder." in exact
     assert "href='/turbine-tech-assist/library/gearbox/oil-change'>Open It" in exact
-    assert "name='body'" not in exact and "Carry on" not in exact
+    assert "name='body'" not in exact and "Carry On" not in exact
     assert "already has something like <b>Oil changes</b>" in similar
     assert "library/gearbox/oil-change'><span>Oil change" in similar
-    assert "In Gearbox</span>" in similar and ">Carry on</a>" in similar
+    assert "In Gearbox</span>" in similar and ">Carry On</a>" in similar
     assert "name='body'" not in similar
     assert "Title: <b>Oil changes</b>" in carry_on and "name='body'" in carry_on
     assert "name='body'" in fresh and "already has something like" not in fresh
+    assert (
+        "data-confirm='Add &quot;Hydraulics&quot; to the homepage?' "
+        "data-yes='Yes, Add' data-detail='It goes live for everyone straight away.' "
+        "data-safe "
+    ) in fresh
+    assert "<button type='submit'>Add</button>" in fresh
     assert "Choose a title with other words in it." in reserved
 
     r = await post(

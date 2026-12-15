@@ -2,27 +2,42 @@
 session id, so logging a device out works straight away. Logins from before
 devices existed are moved over on their next visit, without logging anyone out."""
 
+import base64
 import hmac
+import html
+import json
 import secrets
 import time
 from datetime import date
+from types import SimpleNamespace
 from typing import Any
 
 from aiohttp import web
 
-from ..db import devices_save
+from ..actions.users import register
+from ..db import devices_save, passkeys_save, push_forget
+from ..settings import SETTINGS
 from ..store import DATA
-from .core import HOME, SESSION_COOKIE, SESSION_DAYS, signature
+from .core import (
+    DEVICE,
+    HOME,
+    SESSION_COOKIE,
+    SESSION_DAYS,
+    USER,
+    ask_button,
+    form,
+    signature,
+)
 
 DEVICE_COOKIE = "turbine_tech_assist_device"
 SYSTEMS = (
     ("iPhone", "iPhone"),
     ("iPad", "iPad"),
-    ("Android", "Android phone"),
-    ("Windows", "Windows PC"),
+    ("Android", "Android"),
+    ("Windows", "Windows"),
     ("Mac OS", "Mac"),
     ("CrOS", "Chromebook"),
-    ("Linux", "Linux PC"),
+    ("Linux", "Linux"),
 )
 BROWSERS = (
     ("EdgA", "Edge"),
@@ -87,6 +102,14 @@ async def save(uid: int, devices: list[dict[str, Any]]) -> None:
         DATA.devices.pop(uid, None)
 
 
+async def save_keys(uid: int, keys: list[dict[str, Any]]) -> None:
+    await passkeys_save(uid, keys)
+    if keys:
+        DATA.passkeys[uid] = keys
+    else:
+        DATA.passkeys.pop(uid, None)
+
+
 async def start(
     request: web.Request,
     response: web.StreamResponse,
@@ -149,6 +172,20 @@ async def start(
     return device
 
 
+async def log_in(
+    request: web.Request, response: web.StreamResponse, account: Any, device: str = ""
+) -> None:
+    """Log someone in on this device, by password or fingerprint."""
+    uid = int(account["user_id"])
+    DATA.names[uid] = account["name"]
+    user = SimpleNamespace(id=uid, username=None, full_name=account["name"])
+    await register(user)
+    name = base64.urlsafe_b64encode(
+        json.dumps([user.username, user.full_name]).encode()
+    ).decode()
+    await start(request, response, uid, name, device)
+
+
 async def end(uid: int, device: str) -> None:
     """Log this device out, keeping it on the list for next time."""
     await save(
@@ -171,3 +208,138 @@ async def seen(uid: int, device: dict[str, Any]) -> None:
                 for d in DATA.devices.get(uid, [])
             ],
         )
+
+
+def used_text(device: dict[str, Any]) -> str:
+    used = str(device.get("used", ""))
+    if not used:
+        return ""
+    when = date.fromisoformat(used)
+    gap = (date.today() - when).days
+    if gap <= 0:
+        return "Used today"
+    if gap == 1:
+        return "Used yesterday"
+    return f"Used {when.day} {when:%b}"
+
+
+async def section(request: web.Request) -> str:
+    """My Devices on Profile: this device with its notifications, fingerprint
+    and Log Out, then every other device with Log Out."""
+    home = request.app[HOME]
+    uid = request[USER]
+    this = request.get(DEVICE) or {}
+    others = [d for d in DATA.devices.get(uid, []) if d.get("id") != this.get("id")]
+
+    def row(label: str, sub: str, buttons: str) -> str:
+        return (
+            "<li><div class='actions'><span class='grow'>"
+            f"{html.escape(label)}<span class='sub'>{html.escape(sub)}</span></span>"
+            f"{buttons}</div></li>"
+        )
+
+    finger = any(k.get("device") == this.get("id") for k in DATA.passkeys.get(uid, []))
+    return (
+        "<h2>My Devices</h2><ul class='list'>"
+        + row(
+            this.get("name", "This device"),
+            " · ".join(x for x in ("This device", used_text(this)) if x),
+            "<a class='button quiet small' href='"
+            f"{home}devices/{html.escape(str(this.get('id', '')))}/rename' "
+            "data-ask='Rename device' data-field='Name' data-max='40' "
+            f"data-value='{html.escape(str(this.get('name', '')))}' "
+            "data-yes='Save'>Rename</a>",
+        )
+        + (
+            "<li id='push-row' hidden><div class='actions'><span class='grow'>"
+            "Notifications</span><span class='muted'></span>"
+            "<button type='button' class='small' data-push='on'>Turn On</button>"
+            "</div></li>"
+            if SETTINGS.push_key
+            else ""
+        )
+        + "<li id='finger-row' hidden><div class='actions'><span class='grow'>"
+        f"Fingerprint Login</span><span class='muted'>{'On' if finger else 'Off'}"
+        f"</span><button type='button' class='{'quiet small' if finger else 'small'}'>"
+        f"{'Turn Off' if finger else 'Turn On'}</button></div></li>"
+        + "<li><div class='actions'><span class='grow'>Log out on this device</span>"
+        + form(request, f"{home}logout", "", "Log Out").replace(
+            "<button type='submit'>", "<button type='submit' class='quiet small'>"
+        )
+        + "</div></li></ul>"
+        + (
+            "<ul class='list'>"
+            + "".join(
+                row(
+                    d.get("name", "Device"),
+                    used_text(d),
+                    ask_button(
+                        request,
+                        f"devices/{d['id']}/remove",
+                        "Log Out",
+                        f"Log out {d.get('name', 'Device')}?",
+                        "Log Out",
+                        "It's logged out straight away, and its fingerprint and "
+                        "notifications are removed.",
+                        "quiet small",
+                        safe=True,
+                    ),
+                )
+                for d in others
+            )
+            + "<li><div class='actions'><span class='grow'>All other devices</span>"
+            + ask_button(
+                request,
+                "devices/others/remove",
+                "Log Out All",
+                "Log out everywhere else?",
+                "Log Out All",
+                "Every device except this one is logged out, and their fingerprints "
+                "and notifications are removed.",
+                "quiet small",
+                safe=True,
+            )
+            + "</div></li></ul>"
+            if others
+            else ""
+        )
+    )
+
+
+async def forget(uid: int, gone: set[str]) -> None:
+    """Log devices out for good, with their fingerprints and notifications."""
+    await save(uid, [d for d in DATA.devices.get(uid, []) if d.get("id") not in gone])
+    keys = [k for k in DATA.passkeys.get(uid, []) if k.get("device") not in gone]
+    if keys != DATA.passkeys.get(uid, []):
+        await save_keys(uid, keys)
+    await push_forget(uid, gone)
+
+
+async def remove(request: web.Request) -> web.Response:
+    """Log out another device, or every device except this one."""
+    uid = request[USER]
+    this = (request.get(DEVICE) or {}).get("id")
+    every = {d["id"] for d in DATA.devices.get(uid, [])}
+    which = request.match_info["id"]
+    gone = every - {this} if which == "others" else {which} & every
+    await forget(uid, gone)
+    raise web.HTTPFound(request.app[HOME] + "profile")
+
+
+async def rename(request: web.Request) -> web.Response:
+    """Give a device your own name."""
+    uid = request[USER]
+    which = request.match_info["id"]
+    device = next((d for d in DATA.devices.get(uid, []) if d.get("id") == which), None)
+    if device is None:
+        raise web.HTTPNotFound()
+    name = str((await request.post()).get("name", "")).strip()[:40]
+    if name:
+        await save(
+            uid,
+            [
+                {**d, "name": name} if d.get("id") == which else d
+                for d in DATA.devices.get(uid, [])
+            ],
+        )
+    raise web.HTTPFound(request.app[HOME] + "profile")

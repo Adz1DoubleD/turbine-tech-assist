@@ -402,6 +402,7 @@ async def test_a_waiting_address_cant_be_invited_again_and_invites_are_limited(
     user, owner = await signed_in(client), await signed_in(client, 9999)
 
     async def invite(headers, email):
+        client.session.cookie_jar.clear()
         return await (
             await client.post(
                 f"{HOME}invite",

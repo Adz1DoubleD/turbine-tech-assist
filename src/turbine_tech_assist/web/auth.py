@@ -14,7 +14,6 @@ import sentry_sdk
 from aiohttp import web
 
 from ..actions.accounts import check_password
-from ..actions.users import register
 from ..db import account_failed, account_get, account_update, user_seen
 from ..helpers import is_owner
 from ..settings import SETTINGS
@@ -116,7 +115,7 @@ async def signed_in(
             SEEN[uid] = time.time()
             await user_seen(uid)
         return await handler(request)
-    except web.HTTPNotFound:
+    except (web.HTTPNotFound, web.HTTPMethodNotAllowed):
         return respond(
             request,
             "Page not found",
@@ -175,8 +174,8 @@ async def headers(request: web.Request, response: web.StreamResponse) -> None:
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers.setdefault("Cache-Control", "private, no-store")
-    for key, morsel in (request.get(FRESH) or {}).items():
-        response.cookies[key] = morsel
+    for morsel in (request.get(FRESH) or {}).values():
+        response.headers.add("Set-Cookie", morsel.output(header="")[1:])
 
 
 async def login(request: web.Request) -> web.Response:
@@ -208,16 +207,8 @@ async def login(request: web.Request) -> web.Response:
             )
         elif account and ok:
             await account_update(account["user_id"], failed_logins=0)
-            DATA.names[int(account["user_id"])] = account["name"]
-            user = SimpleNamespace(
-                id=int(account["user_id"]), username=None, full_name=account["name"]
-            )
-            await register(user)
-            name = base64.urlsafe_b64encode(
-                json.dumps([user.username, user.full_name]).encode()
-            ).decode()
             response = web.HTTPFound(home)
-            await devices.start(request, response, user.id, name)
+            await devices.log_in(request, response, account)
             raise response
         else:
             if account:
@@ -229,14 +220,44 @@ async def login(request: web.Request) -> web.Response:
         f"{SETTINGS.name} login",
         "<h1>Log in</h1>"
         + (f"<div class='card note'>{failed}</div>" if failed else "")
-        + f"<div class='card'><form method='post' action='{home}login'>"
+        + "<div class='card'>"
+        + (
+            "<div id='finger-box' hidden><button id='finger' type='button' "
+            "class='wide'>Log In with Fingerprint</button>"
+            "<p id='finger-problem' class='field-error' hidden></p>"
+            "<p class='or muted'>or use your password</p></div>"
+            if DATA.passkeys
+            else ""
+        )
+        + f"<form method='post' action='{home}login'>"
         "<label>Email<input type='email' name='email' autocomplete='email' "
         f"value='{html.escape(email)}' required></label>"
         "<label>Password<input type='password' name='password' "
         "autocomplete='current-password' required></label>"
-        "<button type='submit'>Log In</button></form>"
+        "<button id='password-login' type='submit'>Log In</button></form>"
         f"<p><a href='{home}forgot'>Forgot your password?</a></p>"
-        f"<p>New here? <a href='{home}signup'>Create an account</a></p></div>",
+        f"<p>New here? <a href='{home}signup'>Create an account</a></p></div>"
+        + (
+            "<script>(function(){var b=document.getElementById('finger'),"
+            "p=document.getElementById('finger-problem');"
+            "if(!window.PublicKeyCredential||!PublicKeyCredential."
+            "parseRequestOptionsFromJSON)return;"
+            "document.getElementById('finger-box').hidden=false;"
+            "document.getElementById('password-login').className='quiet';"
+            "b.addEventListener('click',function(){p.hidden=true;"
+            f"fetch('{home}passkey/login/options',{{method:'POST'}})"
+            ".then(function(r){return r.json()}).then(function(o){"
+            "return navigator.credentials.get({publicKey:PublicKeyCredential."
+            "parseRequestOptionsFromJSON(o)})}).then(function(c){"
+            f"return fetch('{home}passkey/login',{{method:'POST',headers:"
+            "{'Content-Type':'application/json'},body:JSON.stringify("
+            "{credential:c.toJSON()})})}).then(function(r){if(!r.ok)throw 0;"
+            "return r.json()}).then(function(d){location.href=d.to})"
+            """.catch(function(){p.textContent="Fingerprint login didn't work. """
+            """Use your password.";p.hidden=false})})})()</script>"""
+            if DATA.passkeys
+            else ""
+        ),
     )
 
 

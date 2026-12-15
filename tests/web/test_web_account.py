@@ -55,7 +55,7 @@ async def test_the_owner_turns_content_changes_on_then_one_kind_off(client, acco
         )
     ).text()
     assert "Notify me about…" in page and "Feedback Replies" not in page
-    assert page.count("Turn Off") == 0 and page.count("Turn On") == 1
+    assert page.count("Turn Off") == 0 and page.count("Turn On") == 2
 
     r = await post(client, "profile", {"do": "changes"}, owner)
     text = await r.text()
@@ -82,7 +82,7 @@ async def test_everyone_starts_with_replies_on_and_content_changes_off(
             "/turbine-tech-assist/profile", headers=await signed_in(client)
         )
     ).text()
-    assert page.count("Turn Off") == 1 and page.count("Turn On") == 1
+    assert page.count("Turn Off") == 1 and page.count("Turn On") == 2
     assert "<li class=under>" not in page and ">Account</span>" not in page
 
     r = await post(client, "profile", {"do": "replies"})
@@ -128,7 +128,11 @@ async def test_notifications_are_grouped_and_cleared(client, accounts):
     ).text()
 
     assert "<summary>Content Changes (1)</summary>" in admin_page
-    assert "· Kim · <a href='/turbine-tech-assist/undo/code:1:0'>" in admin_page
+    assert (
+        "· Kim · <a href='/turbine-tech-assist/undo/code:1:0' "
+        "data-ask='Undo this change?'"
+    ) in admin_page
+    assert "data-yes='Undo'>Undo</a>" in admin_page
     assert "value='admin'" in admin_page
     assert "<summary>Content Changes" not in owner_profile
     assert "<summary>Content Changes (1)</summary>" in user and "Undo" not in user
@@ -202,33 +206,16 @@ async def test_admin_rights_are_a_row_for_people_who_arent_admins(
 
     assert "Admin rights" not in owner
     assert (
-        "<a href='/turbine-tech-assist/profile/admin'><span class='grow'>"
+        "<a href='/turbine-tech-assist/profile' data-ask='Ask for admin "
+        "rights?' data-detail='Admins can add and edit fault codes, spare parts and "
+        "library pages, including photos and PDFs. Changes go live straight away; "
+        "deletes need approving first.' data-yes='Ask for Admin Rights' "
+        "data-post-do='admin'><span class='grow'>"
         "Admin rights<span class='sub'>"
     ) in user
     assert "<span class='muted'>Request</span></a>" in user
     assert "<span class='muted'>Waiting for approval</span></span>" in waiting
-    assert "profile/admin'" not in waiting
-
-    asked = await (
-        await client.get(
-            "/turbine-tech-assist/profile/admin", headers=await signed_in(client)
-        )
-    ).text()
-    site.requests["admin"].clear()
-    page = await (
-        await client.get(
-            "/turbine-tech-assist/profile/admin", headers=await signed_in(client)
-        )
-    ).text()
-    as_owner = await client.get(
-        "/turbine-tech-assist/profile/admin",
-        headers=await signed_in(client, 9999),
-        allow_redirects=False,
-    )
-
-    assert "asked already" in asked and "value='admin'" not in asked
-    assert "value='admin'" in page and "Ask for Admin Rights" in page
-    assert as_owner.status == 302
+    assert "data-post-do='admin'" not in waiting
 
 
 async def test_someone_not_approved_can_ask_for_access(client, site, sent):
@@ -263,12 +250,38 @@ async def test_settings_show_your_name_but_not_to_change(client, accounts):
     ).text()
 
     assert (
-        "<a href='/turbine-tech-assist/profile/name'><span class='grow'>Sam Smith"
+        "<a href='/turbine-tech-assist/profile/name' data-ask='Change your name' "
+        "data-detail='Once the change is approved, it shows everywhere at once.' "
+        "data-field='Full name' data-max='100' "
+        "data-placeholder='First and last name' data-value='Sam Smith' "
+        "data-yes='Ask to Change'><span class='grow'>Sam Smith"
         "<span class='sub'>Shown on your feedback and invites</span></span>"
         "<span class='muted'>Change</span></a>"
     ) in text
-    assert "href='/turbine-tech-assist/forgot'><span class='grow'>Password" in text
+    assert (
+        "href='/turbine-tech-assist/forgot' data-ask='Change your password?' "
+        "data-detail='We&#x27;ll email a link to sam@example.com to choose a new "
+        "password. It works for 1 hour.' data-yes='Send Link' data-action='profile' "
+        "data-post-do='password'><span class='grow'>Password"
+    ) in text
     assert "name='name'" not in text
+
+
+async def test_a_password_link_is_emailed_from_profile(client, accounts):
+    accounts.store[APPROVED] = {
+        "user_id": APPROVED,
+        "email": "sam@example.com",
+        "name": "Sam Smith",
+        "password_hash": "x",
+        "verified": 1,
+        "failed_logins": 0,
+    }
+
+    r = await post(client, "profile", {"do": "password"})
+
+    assert "Link sent to sam@example.com. It works for 1 hour." in await r.text()
+    assert [m[0] for m in accounts.mail] == ["sam@example.com"]
+    assert "Choose a new password" in accounts.mail[0][1]
 
 
 async def test_the_feedback_form_offers_admin_rights_to_people_who_arent_admins(
@@ -289,11 +302,11 @@ async def test_the_feedback_form_offers_admin_rights_to_people_who_arent_admins(
 
     assert (
         "Rather add things yourself? "
-        "<a href='/turbine-tech-assist/profile/admin'>Ask for admin rights</a>"
+        "<a href='/turbine-tech-assist/profile' data-ask='Ask for admin rights?'"
     ) in user
     assert "admin rights" not in owner and "admin request" not in owner
     assert "Your admin request is waiting for approval." in waiting
-    assert "profile/admin" not in waiting
+    assert "data-post-do='admin'" not in waiting
 
 
 async def test_the_owners_people_card_and_clear_all(

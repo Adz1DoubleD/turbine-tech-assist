@@ -134,12 +134,8 @@ async def test_an_admin_asks_the_owner_to_remove_a_vessel(
 
     monkeypatch.setattr(deletes, "delete_request_add", AsyncMock(return_value=12))
     monkeypatch.setattr(deletes, "email_alert", AsyncMock())
-    ask = await client.get(
-        f"{HOME}vessels/1/remove", headers=await signed_in(client, ADMIN)
-    )
     r = await post(client, "vessels/1/remove", {})
 
-    assert "Once it's approved" in await ask.text()
     assert "Sent for approval" in await r.text()
     assert db.removed == [] and site.vessels[0]["name"] == "Boat One"
     assert site.delete_requests[12]["kind"] == "vessel"

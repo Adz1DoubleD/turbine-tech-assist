@@ -32,8 +32,9 @@ from ..db import (
 )
 from ..push import push_to
 from ..store import DATA
+from . import devices
 from .account import conversation, notice_card, notices
-from .core import ACTOR, HOME, OWNER, USER, done, field, form, respond
+from .core import ACTOR, HOME, OWNER, USER, ask_button, done, field, form, respond
 from .manage import admins_only
 
 SORTS = {
@@ -57,7 +58,6 @@ async def admin(request: web.Request) -> web.Response:
     feedback here."""
     home = request.app[HOME]
     owner = request[OWNER]
-    quiet = ("<button type='submit'>", "<button type='submit' class='quiet'>")
     new_feedback = sorted(
         {
             m["thread"]: m
@@ -73,8 +73,15 @@ async def admin(request: web.Request) -> web.Response:
             f"<b>{html.escape(str(name))}</b> {wants}"
             f"<span class='muted'>{html.escape(emails.get(uid, ''))}</span>",
             form(request, f"{home}requests/{kind}/{uid}/approve", "", "Approve")
-            + form(request, f"{home}requests/{kind}/{uid}/deny", "", "Deny").replace(
-                *quiet
+            + ask_button(
+                request,
+                f"requests/{kind}/{uid}/deny",
+                "Deny",
+                f"Deny {DATA.names.get(uid) or asked}'s request?",
+                "Deny",
+                "They can ask again later.",
+                "quiet",
+                safe=True,
             ),
         )
         for kind in ("admin", "access", "name")
@@ -96,18 +103,25 @@ async def admin(request: web.Request) -> web.Response:
             f"<b>{html.escape(DATA.names.get(r['user_id'], 'Someone'))}</b> "
             f"wants to delete the {KINDS[r['kind']]}: "
             f"{html.escape(r['label'])}",
-            form(
+            ask_button(
                 request,
-                f"{home}requests/delete/{r['id']}/approve",
-                "",
+                f"requests/delete/{r['id']}/approve",
                 "Delete",
-            ).replace(
-                "<button type='submit'>",
-                "<button type='submit' class='danger'>",
+                f"Delete the {KINDS[r['kind']]}?",
+                "Yes, Delete",
+                f"{r['label']} is removed for everyone.",
             )
-            + form(
-                request, f"{home}requests/delete/{r['id']}/deny", "", "Keep"
-            ).replace(*quiet),
+            + ask_button(
+                request,
+                f"requests/delete/{r['id']}/deny",
+                "Keep",
+                f"Keep the {KINDS[r['kind']]}?",
+                "Keep",
+                f"{DATA.names.get(r['user_id'], 'Someone')}'s request to delete "
+                f"{r['label']} is turned down.",
+                "quiet",
+                safe=True,
+            ),
         )
         for r in (DATA.delete_requests.values() if owner else [])
     ]
@@ -332,13 +346,37 @@ async def person(request: web.Request) -> web.Response:
     email = (await account_emails()).get(user_id)
     name = display_name(user) or email or "No name"
     changes = (
-        "<div class='actions'>"
+        "<h2>Access</h2><div class='card'><div class='actions'>"
         + "".join(
-            f"<a class='button{' danger' if 'remove' in action else ''}' "
-            f"href='{home}users/{user_id}/{action}'>{ROLE_CHANGES[action][0]}</a>"
+            ask_button(
+                request,
+                f"users/{user_id}/{action}",
+                ROLE_CHANGES[action][0],
+                ROLE_CHANGES[action][1].format(name=name).split("? ")[0] + "?",
+                ROLE_CHANGES[action][0],
+                ROLE_CHANGES[action][1].format(name=name).partition("? ")[2],
+                "danger" if "remove" in action else "",
+                safe="remove" not in action,
+            )
             for action in role_changes(role)
         )
-        + "</div>"
+        + (
+            ask_button(
+                request,
+                f"users/{user_id}/logout",
+                "Log Out All Their Devices",
+                f"Log out all of {name}'s devices?",
+                "Log Out All",
+                "They're logged out everywhere straight away, and their "
+                "fingerprints and notifications are removed. They can log in "
+                "again with their password.",
+                "quiet",
+                safe=True,
+            )
+            if DATA.devices.get(user_id)
+            else ""
+        )
+        + "</div></div>"
         if request[OWNER]
         else ""
     )
@@ -397,41 +435,29 @@ async def person(request: web.Request) -> web.Response:
 
 
 async def person_change(request: web.Request) -> web.Response:
-    """The owner gives or removes access or admin rights, after a yes."""
+    """The owner gives or removes access or admin rights, renames someone or logs
+    them out everywhere. The buttons ask first in a popup."""
     owner_only(request)
     home = request.app[HOME]
     user_id, action = int(request.match_info["id"]), request.match_info["action"]
     user = await user_get(user_id)
-    if user is None or action not in (*ROLE_CHANGES, "name"):
+    if user is None or action not in (*ROLE_CHANGES, "name", "logout"):
         raise web.HTTPNotFound()
     name = display_name(user) or str(user_id)
+    if request.method != "POST":
+        raise web.HTTPFound(f"{home}users/{user_id}")
+    if action == "logout":
+        await devices.forget(user_id, {d["id"] for d in DATA.devices.get(user_id, [])})
+        raise done(request, f"users/{user_id}", f"✅ {name} is logged out everywhere.")
     if action == "name":
-        if request.method != "POST":
-            raise web.HTTPFound(f"{home}users/{user_id}")
         new = " ".join(str((await request.post()).get("name", "")).split())[:100]
         if not new:
             raise done(request, f"users/{user_id}", "⚠️ The name can't be blank.")
         if new != name:
             await rename_user(user_id, new)
         raise done(request, f"users/{user_id}", f"✅ Name saved: {new}")
-    if request.method == "POST":
-        status = await change_role(action, user_id, name)
-        raise done(request, f"users/{user_id}", status)
-    label, question = ROLE_CHANGES[action]
-    return respond(
-        request,
-        label,
-        f"<h1>{html.escape(label)}</h1><div class='card'>"
-        f"<p>{html.escape(question.format(name=name))}</p><div class='actions'>"
-        + form(
-            request,
-            f"{home}users/{user_id}/{action}",
-            "",
-            f"Yes, {label[0].lower()}{label[1:]}",
-        )
-        + f"<a class='button quiet' href='{home}users/{user_id}'>Cancel</a>"
-        "</div></div>",
-    )
+    status = await change_role(action, user_id, name)
+    raise done(request, f"users/{user_id}", status)
 
 
 async def request_decide(request: web.Request) -> web.Response:
@@ -453,18 +479,8 @@ async def undo(request: web.Request) -> web.Response:
     """The owner undoes an admin's change from its notification."""
     owner_only(request)
     ref = request.match_info["ref"]
-    if request.method == "POST":
-        status = await undo_change(request[ACTOR], ref)
-        raise done(request, "admin", status)
-    return respond(
-        request,
-        "Undo this change?",
-        "<h1>Undo this change?</h1><div class='card'><p>This puts back what was "
-        "there before the change in the notification. If it's been changed again "
-        "since, nothing is undone.</p>"
-        + form(request, f"{request.app[HOME]}undo/{html.escape(ref)}", "", "Undo")
-        + "</div>",
-    )
+    status = await undo_change(request[ACTOR], ref)
+    raise done(request, "admin", status)
 
 
 async def feedback(request: web.Request) -> web.Response:

@@ -114,7 +114,7 @@ async def test_settings_has_the_light_and_dark_choice_and_log_out(client):
         and "function setTheme(" in text
     )
     assert "action='/turbine-tech-assist/logout'" in text
-    assert "<button type='submit' class='quiet'>Log Out</button>" in text
+    assert "<button type='submit' class='quiet small'>Log Out</button>" in text
     assert "onclick='toggleTheme()'" in login
     assert "aria-label='Profile'" not in login
 
@@ -791,11 +791,8 @@ async def test_the_owner_undoes_a_change_from_the_email_link(client, monkeypatch
     monkeypatch.setattr(web_people, "undo_change", undo_change)
     owner = await signed_in(client, 9999)
 
-    page = await (
-        await client.get("/turbine-tech-assist/undo/code:5:0", headers=owner)
-    ).text()
-    assert "<h1>Undo this change?</h1>" in page
-    assert done == []
+    page = await client.get("/turbine-tech-assist/undo/code:5:0", headers=owner)
+    assert page.status == 404 and done == []
 
     token = await form_token(client, owner)
     r = await client.post(
@@ -805,8 +802,11 @@ async def test_the_owner_undoes_a_change_from_the_email_link(client, monkeypatch
     assert done == [(9999, "code:5:0")]
 
     admin = await signed_in(client)
-    refused = await client.get("/turbine-tech-assist/undo/code:5:0", headers=admin)
-    assert refused.status == 403
+    token = await form_token(client, admin)
+    refused = await client.post(
+        "/turbine-tech-assist/undo/code:5:0", data={"csrf": token}, headers=admin
+    )
+    assert refused.status == 403 and done == [(9999, "code:5:0")]
 
 
 async def test_the_fault_codes_page_offers_add_to_admins_only(client):
