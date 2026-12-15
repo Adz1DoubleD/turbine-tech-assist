@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.3.0...v2.0.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* the users table needs two new columns before upgrading: ALTER TABLE users ADD COLUMN devices MEDIUMTEXT NULL, ADD COLUMN passkeys TEXT NULL. New dependency: webauthn.
+
+### Features
+
+* My Devices, fingerprint login and popups everywhere ([#146](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/146)) ([e4e14c7](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/e4e14c7a6f668f32d5a756904773cb8d1d7e84f8))
+
 ## [1.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.2.0...v1.3.0) (2026-12-14)
 
 
