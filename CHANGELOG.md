@@ -5,11 +5,23 @@
 
 ### ⚠ BREAKING CHANGES
 
-* the users table needs two new columns before upgrading: ALTER TABLE users ADD COLUMN devices MEDIUMTEXT NULL, ADD COLUMN passkeys TEXT NULL. New dependency: webauthn.
+* The `users` table needs two new columns before upgrading: `ALTER TABLE users ADD COLUMN devices MEDIUMTEXT NULL, ADD COLUMN passkeys TEXT NULL`. Nobody is logged out: logins from before this version are moved over quietly on their next visit
+* New dependency: `webauthn`
 
 ### Features
 
-* My Devices, fingerprint login and popups everywhere ([#146](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/146)) ([e4e14c7](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/e4e14c7a6f668f32d5a756904773cb8d1d7e84f8))
+* **My Devices** on Profile: every login is a device, named after its phone or browser, with when it was last used. **Rename** this device, **Log Out** any other device, or **Log Out All** the others ([#146](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/146))
+* **Fingerprint login**: turn it on per device under My Devices, then use **Log In with Fingerprint** on the login page. No email or password to type, and the fingerprint never leaves the phone ([#143](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/143))
+* **Set up this device**: one popup after logging in on a new phone, offering Notifications and Fingerprint Login. It replaces the notifications banner and asks once per device
+* Every remove, clear and add asks first in a popup, with no separate "are you sure" page. Only deleting is red
+* Admins: **Deny** and **Keep** on requests ask first, and **Delete** asks in red. A person's page has role changes and **Log Out All Their Devices** in one **Access** card
+* **Change your name**, **Change your password** (emails a link straight away), **Ask for admin rights**, **Undo** and **Rename device** all open as popups instead of separate pages
+
+### Bug Fixes
+
+* Opening an address that only works from a button, like `/logout`, shows **Page not found** instead of a plain-text error
+* "Can't do that" pages are styled, with **Go to Home** and **Go Back**, instead of bare text
+* Buttons are Title Case everywhere, "phone" now says "device", and admins no longer see "owner" wording
 
 ## [1.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.2.0...v1.3.0) (2026-12-14)
 
