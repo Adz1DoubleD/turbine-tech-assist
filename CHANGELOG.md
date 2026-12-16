@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.1.0...v2.1.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* failures that were only printed now reach Sentry, and outside-service hiccups aren't reported as bugs ([#154](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/154)) ([865eba1](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/865eba14d3f182db65f5be36c71cb6fcd1351213))
+
 ## [2.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.0.0...v2.1.0) (2026-12-16)
 
 

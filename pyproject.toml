@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "turbine-tech-assist"
-version = "2.1.0"
+version = "2.1.1"
 description = "Website for wind turbine technicians: fault codes, spare parts, task lists, a turbine map with tidal access, IO boards, offshore weather and tides, and a library of guides, behind an email login."
 readme = "README.md"
 requires-python = ">=3.12"
