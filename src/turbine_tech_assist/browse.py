@@ -28,6 +28,7 @@ from .helpers import (
 )
 from .pages import PATHS, SVG, markdown
 from .settings import SETTINGS
+from .site_map import middle
 from .storage import r2
 from .store import DATA
 
@@ -111,6 +112,13 @@ async def home(request: web.Request) -> web.Response:
                     "Weather",
                     "Wind and forecast",
                     weather.is_enabled(),
+                ),
+                (
+                    "live-vessels",
+                    "ship",
+                    "Live Vessels",
+                    "Ships around the farm",
+                    middle() is not None,
                 ),
             )
             if shown
