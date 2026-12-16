@@ -46,6 +46,8 @@ await stop_turbine_tech_assist()
 
 `start_turbine_tech_assist` connects to the database, creates any missing tables and loads everything. It refuses to start, listing what's missing, without `DB_URL`, `SECRET_KEY` and `OWNER_EMAIL`.
 
+`turbine_tile(href=None)` gives a tile for the host's home page: `{"title": "Turbine Tech Assist", "sub": "Faults, parts and task lists", "href": ..., "note": "3 alerts"}`. `href` defaults to `WEBSITE_URL`, else `/turbine-tech-assist/`. `note` counts what waits for the owner, the same as their badges, and is empty when nothing does, so a host can light the tile while it isn't.
+
 ## Settings
 
 Settings are read from the environment, with an optional prefix (the first argument to `start_turbine_tech_assist`, such as `TURBINE_TECH_ASSIST_` inside a host so the names never clash with the host's own). Any keyword passed to `start_turbine_tech_assist()` overrides the environment.
