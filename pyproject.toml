@@ -55,7 +55,7 @@ where = ["src"]
 include = ["turbine_tech_assist*"]
 
 [tool.setuptools.package-data]
-turbine_tech_assist = ["py.typed", "web/static/*.png", "web/static/*.js", "web/static/*.css", "web/static/leaflet.LICENSE"]
+turbine_tech_assist = ["py.typed", "static/*.png", "static/*.js", "static/*.css", "static/leaflet.LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

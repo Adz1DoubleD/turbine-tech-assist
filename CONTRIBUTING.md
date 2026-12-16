@@ -58,11 +58,11 @@ If a test needs example data, add made-up entries to `tests/example_content.py`.
 
 ## Actions and pages
 
-Anything that changes data has its rules in `src/turbine_tech_assist/actions/`: checking what was typed, saving it, keeping the loaded data (`DATA` in `store.py`) and edit history up to date, adding the notifications, and asking the owner before a delete. The pages in `web/` call those functions and only deal with how things look. Add a new rule there first, test it, then call it from a page.
+Anything that changes data has its rules in `src/turbine_tech_assist/actions/`: checking what was typed, saving it, keeping the loaded data (`DATA` in `store.py`) and edit history up to date, adding the notifications, and asking the owner before a delete. The website's pages call those functions and only deal with how things look. Add a new rule there first, test it, then call it from a page.
 
 Everything loaded from the database at start lives in `DATA` in `src/turbine_tech_assist/store.py`, one typed field per kind of thing. Read it from there, save changes to the database first, then update `DATA` to match. Settings stay in `settings.py`.
 
-Every page that changes something uses `form()` from `web/core.py`, so it carries the anti-forgery token, and admin-only pages are wrapped in `admins_only`. Changes that remove access or delete data ask for confirmation first. Lay pages out for phones first, and check them at phone width.
+Every page that changes something uses `form()` from `core.py`, so it carries the anti-forgery token, and admin-only pages are wrapped in `admins_only`. Changes that remove access or delete data ask for confirmation first. Lay pages out for phones first, and check them at phone width.
 
 ## Rules for this repo
 

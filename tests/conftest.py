@@ -8,6 +8,8 @@ import example_content
 from turbine_tech_assist.settings import SETTINGS
 from turbine_tech_assist.store import DATA
 
+pytest_plugins = ["site_conftest"]
+
 
 class FakeCursor:
     def __init__(

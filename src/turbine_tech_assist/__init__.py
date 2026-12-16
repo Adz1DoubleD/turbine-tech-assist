@@ -7,7 +7,7 @@ from turbine_tech_assist.db import close_db, init_turbine_tech_assist_db
 
 from .helpers import is_test_mode
 from .settings import ENV_VARS, SETTINGS, setup
-from .web import add_web_routes
+from .website import add_web_routes
 
 __all__ = [
     "add_web_routes",
