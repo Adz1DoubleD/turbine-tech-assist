@@ -175,6 +175,10 @@ ul.plain li + li {{ margin-top: 10px; padding-top: 10px; border-top: 1px solid v
 .tiles svg {{ color: var(--accent-fg); }}
 .live-map {{ padding: 0; overflow: hidden; }}
 .live-map iframe {{ display: block; width: 100%; height: 70vh; min-height: 360px; border: 0; }}
+:root[data-theme=dark] .live-map iframe {{ filter: invert(.9) hue-rotate(180deg); }}
+@media (prefers-color-scheme: dark) {{
+  :root:not([data-theme=light]) .live-map iframe {{ filter: invert(.9) hue-rotate(180deg); }}
+}}
 .tiles b {{ font-size: 15px; font-weight: 600; }}
 .tiles span {{ font-size: 13px; color: var(--muted); }}
 form.search {{
