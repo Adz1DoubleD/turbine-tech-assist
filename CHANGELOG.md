@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.0.0...v2.1.0) (2026-12-16)
+
+
+### Features
+
+* Live Vessels, a live map of the ships around the farm ([#152](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/152)) ([010f9b0](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/010f9b04f92f11f0a70a9a4979741e96a71ebea1))
+* turbine_tile() gives a host a tile that shows alerts for the owner ([#149](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/149)) ([d1c8bd6](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/d1c8bd6c4b8e44361e5aa9dae9d6d08edfbad16e))
+
 ## [2.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v1.3.0...v2.0.0) (2026-12-15)
 
 
