@@ -173,6 +173,12 @@ ul.plain li + li {{ margin-top: 10px; padding-top: 10px; border-top: 1px solid v
   text-decoration: none;
 }}
 .tiles svg {{ color: var(--accent-fg); }}
+.live-map {{ padding: 0; overflow: hidden; }}
+.live-map iframe {{ display: block; width: 100%; height: 70vh; min-height: 360px; border: 0; }}
+:root[data-theme=dark] .live-map iframe {{ filter: invert(.9) hue-rotate(180deg); }}
+@media (prefers-color-scheme: dark) {{
+  :root:not([data-theme=light]) .live-map iframe {{ filter: invert(.9) hue-rotate(180deg); }}
+}}
 .tiles b {{ font-size: 15px; font-weight: 600; }}
 .tiles span {{ font-size: 13px; color: var(--muted); }}
 form.search {{
@@ -379,6 +385,7 @@ PATHS = {
     "M10.6 9a1.4 1.4 0 102.8 0 1.4 1.4 0 10-2.8 0",
     "weather": "M7 18a4 4 0 010-8 5 5 0 019.6-1.5A3.5 3.5 0 1117 18z",
     "install": "M12 3v12 M7 10l5 5 5-5 M5 21h14",
+    "ship": "M2 20c2 1 4 1 6 0s4-1 6 0 4 1 6 0 M4 16l2-5h12l2 5 M12 11V4 M12 4l5 7",
     "page": "M6 3h9l5 5v13H6z M14 3v6h6 M9 13h6 M9 17h6",
     "shield": "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
     "prev": "M15 18l-6-6 6-6",

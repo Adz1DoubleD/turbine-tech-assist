@@ -151,25 +151,32 @@ SCRIPT = r"""(function () {
 })();"""
 
 
-async def windfarms_file(request: web.Request) -> web.Response:
-    """Other offshore wind farms for the map, marking the one the site's turbines
-    are in so the map doesn't label it twice."""
+def middle() -> tuple[float, float] | None:
+    """The middle of the turbines that have a position, or None."""
     placed = [
         (i["latitude"], i["longitude"])
         for i in DATA.turbines.values()
         if i.get("latitude") is not None and i.get("longitude") is not None
     ]
-    middle = (
-        sum(p[0] for p in placed) / len(placed) if placed else 999.0,
-        sum(p[1] for p in placed) / len(placed) if placed else 999.0,
+    if not placed:
+        return None
+    return (
+        sum(p[0] for p in placed) / len(placed),
+        sum(p[1] for p in placed) / len(placed),
     )
+
+
+async def windfarms_file(request: web.Request) -> web.Response:
+    """Other offshore wind farms for the map, marking the one the site's turbines
+    are in so the map doesn't label it twice."""
+    centre = middle() or (999.0, 999.0)
     return web.json_response(
         [
             {
                 **farm,
                 "own": any(
-                    min(p[0] for p in ring) <= middle[0] <= max(p[0] for p in ring)
-                    and min(p[1] for p in ring) <= middle[1] <= max(p[1] for p in ring)
+                    min(p[0] for p in ring) <= centre[0] <= max(p[0] for p in ring)
+                    and min(p[1] for p in ring) <= centre[1] <= max(p[1] for p in ring)
                     for ring in farm["rings"]
                 ),
             }

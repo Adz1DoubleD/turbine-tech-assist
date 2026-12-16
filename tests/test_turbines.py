@@ -597,3 +597,24 @@ async def test_only_admins_edit_the_interactive_viewers(client, viewers):
     )
 
     assert page.status in (302, 403, 404)
+
+
+async def test_live_vessels_shows_marinetraffic_around_the_turbines(client):
+    DATA.turbines["WTA01"].update(latitude=51.6, longitude=1.4)
+    DATA.turbines["WTA02"] = {**TURBINE, "latitude": 51.7, "longitude": 1.5}
+    headers = await signed_in(client)
+
+    try:
+        home = await (await client.get(HOME, headers=headers)).text()
+        live = await (await client.get(f"{HOME}live-vessels", headers=headers)).text()
+    finally:
+        del DATA.turbines["WTA02"]
+        DATA.turbines["WTA01"].update(latitude=None, longitude=None)
+    hidden = await (await client.get(HOME, headers=headers)).text()
+    gone = await client.get(f"{HOME}live-vessels", headers=headers)
+
+    assert f"<a href='{HOME}live-vessels'>" in home
+    assert home.index("<b>Turbine Map</b>") < home.index("<b>Live Vessels</b>")
+    assert "centery:51.6500/centerx:1.4500/" in live
+    assert "sandbox='allow-scripts allow-same-origin allow-popups'" in live
+    assert "Live Vessels" not in hidden and gone.status == 404
