@@ -36,6 +36,16 @@ class Store:
     unseen_replies: dict[int, int] = field(default_factory=dict)
     unread_notes: dict[int, int] = field(default_factory=dict)
 
+    def owner_waiting(self, owner_id: int) -> int:
+        """What waits for the owner on the Admin badge: requests, delete requests,
+        unread feedback and their new notifications."""
+        return (
+            sum(len(r) for r in self.requests.values())
+            + len(self.delete_requests)
+            + self.feedback_unread
+            + self.unread_notes.get(owner_id, 0)
+        )
+
     def clear(self) -> None:
         """Back to empty, as before the database is loaded."""
         vars(self).update(vars(Store()))

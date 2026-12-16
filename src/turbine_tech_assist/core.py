@@ -207,10 +207,7 @@ def respond(
             token=request.get(TOKEN, ""),
             path=request.path,
             admin=bool(request.get(ADMIN)),
-            waiting=sum(len(r) for r in DATA.requests.values())
-            + len(DATA.delete_requests)
-            + DATA.feedback_unread
-            + DATA.unread_notes.get(request.get(USER) or 0, 0)
+            waiting=DATA.owner_waiting(request.get(USER) or 0)
             if request.get(OWNER)
             else 0,
             notes=(

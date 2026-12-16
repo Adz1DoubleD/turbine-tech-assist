@@ -59,6 +59,7 @@ def test_the_public_api_is_website_only():
         "add_web_routes",
         "start_turbine_tech_assist",
         "stop_turbine_tech_assist",
+        "turbine_tile",
     }
 
 
@@ -81,3 +82,29 @@ async def test_standalone_prints_missing_settings_without_a_traceback(
     await standalone.main()
 
     assert "❌ Turbine Tech Assist needs these settings: X" in capsys.readouterr().out
+
+
+def test_the_tile_shows_alerts_while_things_wait_for_the_owner(monkeypatch):
+    from turbine_tech_assist.store import DATA
+
+    monkeypatch.setattr(SETTINGS, "owner_id", 7)
+    monkeypatch.setattr(SETTINGS, "website_url", "https://turbine.example/")
+    monkeypatch.setattr(DATA, "requests", {"access": {1: "a"}, "admin": {}, "name": {}})
+    monkeypatch.setattr(DATA, "delete_requests", {3: {}})
+    monkeypatch.setattr(DATA, "feedback_unread", 2)
+    monkeypatch.setattr(DATA, "unread_notes", {7: 4, 8: 9})
+    monkeypatch.setattr(DATA, "unseen_replies", {7: 1, 8: 5})
+
+    tile = turbine_tech_assist.turbine_tile()
+    assert tile["href"] == "https://turbine.example/"
+    assert tile["note"] == "9 alerts" and DATA.owner_waiting(7) == 8
+    assert turbine_tech_assist.turbine_tile("/t/")["href"] == "/t/"
+
+    monkeypatch.setattr(SETTINGS, "website_url", None)
+    monkeypatch.setattr(DATA, "requests", {"access": {}, "admin": {}, "name": {}})
+    monkeypatch.setattr(DATA, "delete_requests", {})
+    monkeypatch.setattr(DATA, "feedback_unread", 0)
+    monkeypatch.setattr(DATA, "unread_notes", {7: 1})
+    monkeypatch.setattr(DATA, "unseen_replies", {})
+    tile = turbine_tech_assist.turbine_tile()
+    assert tile["note"] == "1 alert" and tile["href"] == "/turbine-tech-assist/"
