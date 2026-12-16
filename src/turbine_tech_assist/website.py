@@ -11,6 +11,7 @@ from . import (
     contributions,
     devices,
     forecast,
+    live_vessels,
     login,
     manage,
     passkeys,
@@ -122,6 +123,7 @@ def add_web_routes(
     site.router.add_get("/task-lists", browse.task_lists)
     site.router.add_get("/search", search.search)
     site.router.add_get("/weather", forecast.forecast)
+    site.router.add_get("/live-vessels", live_vessels.live_vessels)
     site.router.add_get("/files/{id}", browse.file)
     site.on_response_prepare.append(auth.headers)
     if domain:
