@@ -2,11 +2,13 @@
 
 import asyncio
 import os
+from importlib.metadata import version
 from pathlib import Path
 
 import sentry_sdk
 from aiohttp import web
 from dotenv import find_dotenv, load_dotenv
+from sentry_sdk.integrations.asyncio import AsyncioIntegration
 
 from turbine_tech_assist import (
     add_web_routes,
@@ -17,7 +19,11 @@ from turbine_tech_assist import (
 
 async def main() -> None:
     load_dotenv(find_dotenv(usecwd=True))
-    sentry_sdk.init(dsn=os.environ.get("SENTRY_DSN"))
+    sentry_sdk.init(
+        dsn=os.environ.get("SENTRY_DSN"),
+        release=f"turbine-tech-assist@{version('turbine-tech-assist')}",
+        integrations=[AsyncioIntegration()],
+    )
     try:
         await start_turbine_tech_assist(
             files_dir=Path(os.environ.get("FILES_DIR") or "media"),

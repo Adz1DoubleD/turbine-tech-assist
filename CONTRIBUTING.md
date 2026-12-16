@@ -68,7 +68,8 @@ Every page that changes something uses `form()` from `core.py`, so it carries th
 
 - **No site content in the repo.** Fault codes, parts, turbine positions, cable routes, IO board pin-outs, documents and photos live in the database and file storage, never in git. CI rejects documents, images, spreadsheets and data files (`.json`, `.sql`, `.txt`, `.csv`, database files). Use made-up data in tests and in `tests/example_content.py`; tests check that it stays small and uses placeholder names and documentation-only IP addresses.
 - **No imports from a host application.** The package must work on its own; a test fails if it imports `bot`, `config`, `services`, `media` or `main`.
-- **Errors go to Sentry**, never into an email or a page. Only catch an exception where there is a real fallback, and report it there with `sentry_sdk.capture_exception`.
+- **Errors go to Sentry**, never into an email or a page. Only catch an exception where there is a real fallback, and report it there with `sentry_sdk.capture_exception` (or `logging.exception("…")` when a message helps; the host's Sentry turns it into an event). Don't `print` a failure: only the server log would know.
+- **An outside service having a bad moment isn't a bug.** When email, R2, a push service or EMODnet times out, can't be reached, is rate-limited (429) or answers 5xx, catch those exception types by name and log one `logging.warning` line naming the service, keeping the same fallback; that's a breadcrumb in Sentry, not an event. Everything else (our own `KeyError`s, parsing, database errors, a refused email login, a push service saying our key is wrong) still goes to `sentry_sdk.capture_exception`. A phone whose push address has gone (404/410) is normal: it's forgotten, not reported.
 - **Settings come from `settings.py`.** A new setting gets a default in `SETTINGS`, an environment variable in `ENV_VARS`, a row in the README table and a line in `.env.example`.
 
 ## Code style

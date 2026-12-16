@@ -1,4 +1,56 @@
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+import turbine_tech_assist.storage as storage
+from turbine_tech_assist.settings import SETTINGS
 from turbine_tech_assist.storage import sign
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "outcome,reported",
+    [
+        (httpx.ReadTimeout("timed out"), False),
+        (httpx.ConnectError("refused"), False),
+        (SimpleNamespace(status_code=503), False),
+        (SimpleNamespace(status_code=403), True),
+        (KeyError("host"), True),
+    ],
+)
+async def test_an_r2_hiccup_is_a_warning_and_our_mistakes_reach_sentry(
+    monkeypatch, caplog, outcome, reported
+):
+    class Client:
+        def __init__(self, timeout):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def request(self, method, url, headers, content):
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+    captured = []
+    for name in ("r2_account_id", "r2_access_key_id", "r2_secret_access_key"):
+        monkeypatch.setattr(SETTINGS, name, "x")
+    monkeypatch.setattr(SETTINGS, "r2_bucket", "files")
+    monkeypatch.setattr(storage.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(storage.sentry_sdk, "capture_exception", captured.append)
+    monkeypatch.setattr(
+        storage.sentry_sdk, "capture_message", lambda text, **k: captured.append(text)
+    )
+
+    assert await storage.r2("GET", "photos/a.jpg") is None
+
+    warned = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(captured) == int(reported) and len(warned) == int(not reported)
 
 
 def test_signing_matches_amazons_published_example():

@@ -9,6 +9,7 @@ next try waits 10 minutes, then twice as long each time, up to 6 hours."""
 
 import asyncio
 import json
+import logging
 import time
 from typing import Any
 
@@ -37,7 +38,7 @@ async def _fetch() -> None:
     try:
         async with (
             aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as s,
-            s.get(FARMS_URL) as r,
+            s.get(FARMS_URL, raise_for_status=True) as r,
         ):
             features = (await r.json(content_type=None))["features"]
         farms = []
@@ -68,7 +69,10 @@ async def _fetch() -> None:
                     }
                 )
     except Exception as e:
-        sentry_sdk.capture_exception(e)
+        if isinstance(e, (aiohttp.ClientError, TimeoutError)):
+            logging.warning("Turbine Tech Assist EMODnet didn't answer: %r", e)
+        else:
+            sentry_sdk.capture_exception(e)
         FAILS[NAME] = FAILS.get(NAME, 0) + 1
         DATA.map_layers[NAME] = (
             time.time()

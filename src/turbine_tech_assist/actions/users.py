@@ -1,5 +1,6 @@
 """People: signing up, feedback, requests, and the owner managing who can do what."""
 
+import logging
 from collections import Counter
 from typing import Any
 
@@ -331,9 +332,8 @@ async def request_role(user: Any, kind: str) -> str:
     pending[user.id] = name
     try:
         await request_add(user.id, kind, name)
-    except Exception as e:
-        print(f"❌ [DB] Failed to save {kind} request: {e}")
-        sentry_sdk.capture_exception(e)
+    except Exception:
+        logging.exception("Turbine Tech Assist failed to save %s request", kind)
 
     await email_alert(
         f"{title} request from {name}\n\n{name} has asked for "

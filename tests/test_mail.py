@@ -1,3 +1,4 @@
+import smtplib
 from unittest.mock import AsyncMock
 
 import pytest
@@ -149,6 +150,37 @@ async def test_a_refused_login_reaches_sentry_as_the_real_error(monkeypatch):
     ((error,),) = [reported]
     assert isinstance(error, smtplib.SMTPAuthenticationError)
     assert closed == [True]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error,reported",
+    [
+        (TimeoutError("timed out"), False),
+        (ConnectionRefusedError(), False),
+        (smtplib.SMTPServerDisconnected("Connection unexpectedly closed"), False),
+        (TypeError("not a message"), True),
+    ],
+)
+async def test_an_email_server_hiccup_is_a_warning_and_our_mistakes_reach_sentry(
+    monkeypatch, caplog, error, reported
+):
+    class SMTP:
+        def __init__(self, host, port, timeout):
+            raise error
+
+    captured = []
+    monkeypatch.setattr(mail.smtplib, "SMTP", SMTP)
+    monkeypatch.setattr(mail.sentry_sdk, "capture_exception", captured.append)
+    monkeypatch.setattr(SETTINGS, "test_mode", False)
+    monkeypatch.setattr(SETTINGS, "smtp_user", "me@gmail.test")
+    monkeypatch.setattr(SETTINGS, "smtp_password", "key")
+
+    assert await mail.send_email("a@x.test", "Hi", "Hello") is False
+
+    warned = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert captured == ([error] if reported else [])
+    assert len(warned) == (0 if reported else 1)
 
 
 @pytest.mark.asyncio

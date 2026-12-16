@@ -70,7 +70,8 @@ async def test_standalone_prints_missing_settings_without_a_traceback(
     import turbine_tech_assist.__main__ as standalone
 
     monkeypatch.setattr(standalone, "load_dotenv", lambda *a, **k: None)
-    monkeypatch.setattr(standalone.sentry_sdk, "init", lambda **k: None)
+    sentry = {}
+    monkeypatch.setattr(standalone.sentry_sdk, "init", lambda **k: sentry.update(k))
     monkeypatch.setattr(
         standalone,
         "start_turbine_tech_assist",
@@ -82,6 +83,8 @@ async def test_standalone_prints_missing_settings_without_a_traceback(
     await standalone.main()
 
     assert "❌ Turbine Tech Assist needs these settings: X" in capsys.readouterr().out
+    assert sentry["release"].startswith("turbine-tech-assist@")
+    assert [type(i).__name__ for i in sentry["integrations"]] == ["AsyncioIntegration"]
 
 
 def test_the_tile_shows_alerts_while_things_wait_for_the_owner(monkeypatch):

@@ -335,13 +335,8 @@ async def test_export_only_reads_turbine_tech_assist_tables(make_cursor, patch_s
 
 @pytest.mark.asyncio
 async def test_new_database_starts_empty_without_an_error(
-    monkeypatch, make_cursor, patch_session
+    make_cursor, patch_session, caplog
 ):
-    from unittest.mock import MagicMock
-
-    reported = MagicMock()
-    monkeypatch.setattr(ts.schema.sentry_sdk, "capture_message", reported)
-    monkeypatch.setattr(ts.schema.sentry_sdk, "capture_exception", reported)
     cur = make_cursor()
     patch_session(ts, cur)
     await ts.init_turbine_tech_assist_db()
@@ -367,7 +362,35 @@ async def test_new_database_starts_empty_without_an_error(
     assert not any(s.startswith(("SHOW", "ALTER", "RENAME", "DROP")) for s in sql)
     assert DATA.content == [] and DATA.attachments == [] and DATA.content_loaded
     assert DATA.turbines == {}
-    reported.assert_not_called()
+    assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
+
+
+@pytest.mark.asyncio
+async def test_a_part_that_fails_to_load_reaches_sentry_and_the_rest_loads(
+    monkeypatch, make_cursor, patch_session, caplog
+):
+    cur = make_cursor()
+    plain = cur._execute
+
+    async def execute(*args):
+        if "FROM library" in args[0]:
+            raise RuntimeError("library table is broken")
+        await plain(*args)
+
+    async def fetchall():
+        return [{"wtg": "WT01"}] if "FROM wtgs" in cur.calls[-1][0] else []
+
+    cur.execute.side_effect = execute
+    cur.fetchall.side_effect = fetchall
+    monkeypatch.setattr(DATA, "content_loaded", False)
+    patch_session(ts, cur)
+
+    await ts.init_turbine_tech_assist_db()
+
+    (failed,) = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert failed.getMessage() == "Turbine Tech Assist content failed to load"
+    assert failed.exc_info[1].args == ("library table is broken",)
+    assert not DATA.content_loaded and "WT01" in DATA.turbines
 
 
 @pytest.mark.asyncio

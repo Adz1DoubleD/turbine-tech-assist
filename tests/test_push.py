@@ -1,6 +1,7 @@
 import json
 from types import SimpleNamespace
 
+import aiohttp
 import pytest
 from pywebpush import WebPushException
 
@@ -86,6 +87,41 @@ async def test_a_phone_that_has_gone_is_forgotten(sent, monkeypatch):
     await push.push_to("replies", [3], "Reply to your feedback: Pump\nSorted", "x")
 
     assert sent.pushes == [] and sent.dropped == [PHONE["endpoint"]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error,reported",
+    [
+        (TimeoutError(), False),
+        (aiohttp.ClientConnectionError("refused"), False),
+        (WebPushException("busy", response=SimpleNamespace(status=503)), False),
+        (WebPushException("slow down", response=SimpleNamespace(status=429)), False),
+        (WebPushException("bad key", response=SimpleNamespace(status=403)), True),
+        (KeyError("keys"), True),
+    ],
+)
+async def test_a_push_service_hiccup_is_a_warning_and_our_mistakes_reach_sentry(
+    monkeypatch, caplog, error, reported
+):
+    monkeypatch.setattr(SETTINGS, "push_key", push.new_key())
+    captured, dropped = [], []
+
+    async def webpush_async(phone, data, **kwargs):
+        raise error
+
+    async def push_drop(endpoint):
+        dropped.append(endpoint)
+
+    monkeypatch.setattr(push, "webpush_async", webpush_async)
+    monkeypatch.setattr(push, "push_drop", push_drop)
+    monkeypatch.setattr(push.sentry_sdk, "capture_exception", captured.append)
+
+    await push.send([{"push": json.dumps([PHONE])}], "Hi", "x", "t")
+
+    warned = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert captured == ([error] if reported else [])
+    assert len(warned) == (0 if reported else 1) and dropped == []
 
 
 @pytest.mark.asyncio
