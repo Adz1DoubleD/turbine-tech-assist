@@ -5,7 +5,7 @@
 [![CI](https://github.com/Adz1DoubleD/turbine-tech-assist/actions/workflows/ci.yml/badge.svg)](https://github.com/Adz1DoubleD/turbine-tech-assist/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/pypi/l/turbine-tech-assist)](LICENSE)
 
-A website for wind turbine technicians: search fault codes, spare parts, task lists and the library, look up turbines on a site map (serials, positions, lights, tidal access and links to interactive viewers), check the offshore weather and tides, and read the library of guides, documents, photos and IO board pin-outs. People sign up with their email; admins add and edit codes, parts and Library pages.
+A website for wind turbine technicians: search fault codes, spare parts, task lists and the library, look up turbines on a site map (serials, positions, lights, tidal access and links to interactive viewers), check the offshore weather and tides, see the ships around the farm, and read the library of guides, documents, photos and IO board pin-outs. People sign up with their email; admins add and edit codes, parts and Library pages.
 
 It's a Python package that a host application installs and starts, or that runs on its own. All site-specific content lives in its own database and file storage; nothing private lives in this repo.
 
@@ -242,6 +242,10 @@ With `CEFAS_BUOY` or the WindQuest settings, a **Weather** tile appears on the h
 - **Tides**: high and low waters at your WindQuest tide station, with the storm surge when it's 0.2 m or more.
 
 The weather page isn't kept on phones for no signal, so it's never out of date.
+
+## Live Vessels
+
+Once any turbine has a position, a **Live Vessels** tile appears on the home page next to Weather. Its page shows MarineTraffic's free live map of every ship around the farm, centred on the middle of the turbines; tap a ship for its name, speed and where it's heading. It needs no settings or account. The map is MarineTraffic's own page, so it can't show only your vessels or add the turbines to it. MarineTraffic can't be told the site's theme, so in dark mode the site flips the light map's colours to make it dark (picking MarineTraffic's own Dark map from the map's top button would then show light). Like the weather, it needs signal.
 
 ## Backups
 
