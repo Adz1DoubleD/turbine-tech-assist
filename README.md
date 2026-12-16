@@ -25,7 +25,7 @@ On its own (reads a `.env` in the current folder):
 python -m turbine_tech_assist
 ```
 
-It serves the website on `PORT` (default 8080) at `/turbine-tech-assist`, and `/` goes there. Standalone also uses `FILES_DIR` (default `media`) and `SENTRY_DSN` (Sentry is off when unset).
+It serves the website on `PORT` (default 8080) at `/turbine-tech-assist`, and `/` goes there. Standalone also uses `FILES_DIR` (default `media`) and `SENTRY_DSN` (Sentry is off when unset; errors are tagged with the release, `turbine-tech-assist@<version>`).
 
 Inside a host application that runs an `aiohttp` web server:
 
@@ -153,7 +153,7 @@ SMTP_FROM=alerts@example.com
 
 Once the domain is verified, `SMTP_FROM` can be any address on it, such as `noreply@example.com`, without that mailbox existing. Replies to it are lost, so use an address you read if you want them. A Gmail or mailbox login can only send from its own address (or an alias you've confirmed), so leave `SMTP_FROM` unset for those.
 
-To check it works, use **Forgot your password?** on the login page with your own email. If nothing arrives, the reason (such as a refused login) goes to Sentry.
+To check it works, use **Forgot your password?** on the login page with your own email. If nothing arrives, a refused login goes to Sentry; the email server being down or slow is only a warning line in the server log.
 
 ## Photos and PDFs
 

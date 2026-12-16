@@ -7,6 +7,7 @@ from datetime import datetime, time, timedelta
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
+import aiohttp
 import pytest
 from weather_assist import Tide, WaterLevel, WaterPoint
 
@@ -428,8 +429,8 @@ class FakeEmodnet:
     async def __aexit__(self, *exc):
         return False
 
-    def get(self, url):
-        self.url = url
+    def get(self, url, raise_for_status=False):
+        self.url, self.checked = url, raise_for_status
         return self
 
     async def json(self, content_type=None):
@@ -504,13 +505,24 @@ async def test_other_wind_farms_come_from_emodnet_and_are_kept(monkeypatch):
     assert name == "map:windfarms" and json.loads(value)["data"] == found
 
 
-async def test_an_unanswered_emodnet_is_tried_again_later_and_later(monkeypatch):
+@pytest.mark.parametrize(
+    "error,reported",
+    [
+        (TimeoutError(), False),
+        (aiohttp.ClientConnectionError("refused"), False),
+        (KeyError("features"), True),
+    ],
+)
+async def test_an_unanswered_emodnet_is_tried_again_later_and_later(
+    monkeypatch, caplog, error, reported
+):
     from turbine_tech_assist import windfarms
 
-    monkeypatch.setattr(
-        windfarms.aiohttp, "ClientSession", FakeEmodnet(ValueError("502"))
-    )
+    emodnet = FakeEmodnet(error)
+    captured = []
+    monkeypatch.setattr(windfarms.aiohttp, "ClientSession", emodnet)
     monkeypatch.setattr(windfarms, "FAILS", {})
+    monkeypatch.setattr(windfarms.sentry_sdk, "capture_exception", captured.append)
     waits = []
 
     for _ in range(7):
@@ -521,7 +533,10 @@ async def test_an_unanswered_emodnet_is_tried_again_later_and_later(monkeypatch)
         waits.append(round(when + windfarms.SAVE_FOR - windfarms.time.time()))
 
     assert waits == [600, 1200, 2400, 4800, 9600, 19200, 21600]
-    assert farms == []
+    assert farms == [] and emodnet.checked
+    warned = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert captured == ([error] * 7 if reported else [])
+    assert len(warned) == (0 if reported else 7)
 
 
 @pytest.fixture

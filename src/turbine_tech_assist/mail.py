@@ -2,6 +2,7 @@
 
 import asyncio
 import html
+import logging
 import re
 import smtplib
 from email.message import EmailMessage
@@ -102,6 +103,12 @@ async def send_email(to: str, subject: str, text: str) -> bool:
     try:
         await asyncio.to_thread(send)
         return True
+    except smtplib.SMTPAuthenticationError as e:
+        sentry_sdk.capture_exception(e)
+        return False
+    except OSError as e:
+        logging.warning("Turbine Tech Assist email didn't send: %r", e)
+        return False
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return False

@@ -7,9 +7,11 @@ as they decide what shows on the site."""
 import asyncio
 import base64
 import json
+import logging
 from functools import cache
 from typing import Any
 
+import aiohttp
 import sentry_sdk
 from cryptography.hazmat.primitives import serialization
 from py_vapid import Vapid02
@@ -57,10 +59,17 @@ async def send(people: list[dict[str, Any]], text: str, url: str, tag: str) -> N
                 timeout=10,
             )
         except WebPushException as e:
-            if e.response is not None and e.response.status in (404, 410):
+            status = e.response.status if e.response is not None else 0
+            if status in (404, 410):
                 await push_drop(phone.get("endpoint", ""))
+            elif status == 429 or status >= 500:
+                logging.warning(
+                    "Turbine Tech Assist push service failed: HTTP %s", status
+                )
             else:
                 sentry_sdk.capture_exception(e)
+        except (aiohttp.ClientError, TimeoutError) as e:
+            logging.warning("Turbine Tech Assist push service didn't answer: %r", e)
         except Exception as e:
             sentry_sdk.capture_exception(e)
 

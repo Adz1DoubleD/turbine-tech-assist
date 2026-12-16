@@ -1,9 +1,8 @@
 """Creating the tables and loading everything into memory on start."""
 
 import json
+import logging
 from typing import Any
-
-import sentry_sdk
 
 from ..settings import SETTINGS
 from ..store import DATA
@@ -273,9 +272,8 @@ async def init_turbine_tech_assist_db() -> None:
                 DATA.content = nodes
                 DATA.attachments = list(attachments)
                 DATA.content_loaded = True
-        except Exception as e:
-            print(f"❌ [DB] Turbine Tech Assist content failed to load: {e}")
-            sentry_sdk.capture_exception(e)
+        except Exception:
+            logging.exception("Turbine Tech Assist content failed to load")
 
         try:
             async with db_session() as cur:
@@ -290,9 +288,8 @@ async def init_turbine_tech_assist_db() -> None:
                     }
                     for r in await cur.fetchall()
                 }
-        except Exception as e:
-            print(f"❌ [DB] Turbine Tech Assist turbines failed to load: {e}")
-            sentry_sdk.capture_exception(e)
+        except Exception:
+            logging.exception("Turbine Tech Assist turbines failed to load")
 
         try:
             async with db_session() as cur:
@@ -300,9 +297,8 @@ async def init_turbine_tech_assist_db() -> None:
                 DATA.task_lists = {
                     int(r["number"]): r["name"] for r in await cur.fetchall()
                 }
-        except Exception as e:
-            print(f"❌ [DB] Turbine Tech Assist task lists failed to load: {e}")
-            sentry_sdk.capture_exception(e)
+        except Exception:
+            logging.exception("Turbine Tech Assist task lists failed to load")
 
         try:
             async with db_session() as cur:
@@ -332,16 +328,14 @@ async def init_turbine_tech_assist_db() -> None:
                     for name, value in saved.items()
                     if name.startswith("map:")
                 }
-        except Exception as e:
-            print(f"❌ [DB] Turbine Tech Assist vessels failed to load: {e}")
-            sentry_sdk.capture_exception(e)
+        except Exception:
+            logging.exception("Turbine Tech Assist vessels failed to load")
 
         try:
             await feedback_counts()
             await notes_count()
-        except Exception as e:
-            print(f"❌ [DB] Turbine Tech Assist notifications failed to load: {e}")
-            sentry_sdk.capture_exception(e)
+        except Exception:
+            logging.exception("Turbine Tech Assist notifications failed to load")
 
         print(
             f"✅ Turbine Tech Assist database ready: {len(codes)} codes, "
@@ -352,6 +346,5 @@ async def init_turbine_tech_assist_db() -> None:
             f"{len(admins)} admins, {len(approved)} users"
         )
 
-    except Exception as e:
-        print(f"❌ [DB] Turbine Tech Assist DB init failed: {e}")
-        sentry_sdk.capture_exception(e)
+    except Exception:
+        logging.exception("Turbine Tech Assist DB init failed")
