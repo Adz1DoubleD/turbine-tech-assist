@@ -236,12 +236,15 @@ Below the map, **Interactive Viewers** lists links to outside viewers (such as 3
 
 ## Weather
 
-With `CEFAS_BUOY` or the WindQuest settings, a **Weather** tile appears on the home page. Its page shows today or tomorrow:
+With `CEFAS_BUOY` or the WindQuest settings, a **Weather** tile appears on the home page. Its page has a button for each day this week, Today and Tomorrow then the days by name. Later days go from 06:00 every three hours, like tomorrow. The buoy forecasts about five days ahead, so the last days have WindQuest's waves only. Each day shows:
 
-- **Lightning risk** first, when WindQuest forecasts any.
-- **Sea state**: the latest wave height from the CEFAS WaveNet buoy, the forecast by the hour, the buoy's chart, and **View on Cefas**.
-- **Wind** by the hour, with gusts and direction, for `WINDQUEST_LOCATION`.
+- **Lightning, icing and poor visibility** first, when WindQuest forecasts any.
+- **Sea state**: WindQuest's wave forecast by the hour, with the buoy's forecast beside it while it reaches that far.
+- **Cefas buoy** (today only): the latest wave height from the CEFAS WaveNet buoy, its chart, and **View on Cefas**.
+- **Wind** by the hour, with gusts, hub-height wind and direction, for `WINDQUEST_LOCATION`, and the day's daylight hours.
 - **Tides**: high and low waters at your WindQuest tide station, with the storm surge when it's 0.2 m or more.
+
+The colours follow the limits set on your WindQuest account.
 
 The weather page isn't kept on phones for no signal, so it's never out of date.
 

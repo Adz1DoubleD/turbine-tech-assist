@@ -26,14 +26,14 @@ async def test_the_sites_settings_are_passed_to_weather_assist(
 ):
     seen = {}
 
-    async def get_weather(tomorrow=False):
-        seen.update(vars(wq.weather_assist.SETTINGS), tomorrow=tomorrow)
-        return Weather(tomorrow, None, None)
+    async def get_weather(day=0):
+        seen.update(vars(wq.weather_assist.SETTINGS), day=day)
+        return Weather(day == 1, None, None, day)
 
     monkeypatch.setattr(wq.weather_assist, "get_weather", get_weather)
 
-    assert await wq.get_weather(tomorrow=True) == Weather(True, None, None)
-    assert seen == {**VALUES, "tomorrow": True}
+    assert await wq.get_weather(day=3) == Weather(False, None, None, 3)
+    assert seen == {**VALUES, "day": 3}
 
 
 def test_the_cefas_link_uses_the_sites_buoy(site_settings):

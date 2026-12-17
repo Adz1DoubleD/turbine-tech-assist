@@ -28,10 +28,10 @@ def cefas_page_url() -> str | None:
     return weather_assist.cefas_page_url()
 
 
-async def get_weather(tomorrow: bool = False) -> weather_assist.Weather:
-    """Today's or tomorrow's work weather, with the wave chart."""
+async def get_weather(day: int = 0) -> weather_assist.Weather:
+    """The work weather day days from today, with the wave chart."""
     _use_settings()
-    return await weather_assist.get_weather(tomorrow=tomorrow)
+    return await weather_assist.get_weather(day=day)
 
 
 SAVED: dict[str, tuple[float, list[Any]]] = {}
