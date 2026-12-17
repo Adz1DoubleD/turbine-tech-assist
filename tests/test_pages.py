@@ -1,5 +1,5 @@
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -494,14 +494,14 @@ async def test_pages_are_not_cached_or_framed(client):
 def weather_on(monkeypatch):
     calls = []
 
-    async def get_weather(tomorrow=False):
-        calls.append((tomorrow, None))
+    async def get_weather(day=0):
+        calls.append(day)
         when = datetime(2026, 12, 10, 14, tzinfo=ZoneInfo("Europe/London"))
         return Weather(
-            tomorrow,
+            day == 1,
             Sea(
                 True,
-                None if tomorrow else SeaReading(when, 1.15, "W", "yellow"),
+                None if day else SeaReading(when, 1.15, "W", "yellow"),
                 [SeaReading(when.replace(hour=15), 1.4, None, "red")],
                 b"png",
             ),
@@ -515,6 +515,7 @@ def weather_on(monkeypatch):
                     Tide(when.replace(hour=23), "High", 4.8, "Ramsgate", 0.1),
                 ],
             ),
+            day,
         )
 
     monkeypatch.setattr(SETTINGS, "cefas_buoy", "123")
@@ -532,7 +533,7 @@ async def test_the_weather_shows_today_with_its_chart(client, weather_on):
 
     assert "<b>Weather</b>" in home
     assert "href='/turbine-tech-assist/weather'>" in home
-    assert weather_on == [(False, None)]
+    assert weather_on == [0]
     assert "<h2>Sea state</h2>" in text
     assert "<b>Now</b> <span class='level yellow'>1.15 m</span> W · " in text
     assert "buoy at 14:00" in text
@@ -561,41 +562,30 @@ async def test_the_weather_can_show_tomorrow(client, weather_on):
         "/turbine-tech-assist/weather", params={"day": "tomorrow"}, headers=headers
     )
 
-    assert weather_on == [(True, None)]
+    assert weather_on == [1]
     assert "Weather tomorrow" in await r.text()
 
 
-async def test_the_weather_can_show_the_week_ahead(client, weather_on, monkeypatch):
-    from datetime import date
-
-    import weather_assist
-
-    outlook = weather_assist.Outlook(
-        [
-            weather_assist.OutlookDay(
-                date(2026, 12, 19), 16.9, 22.8, "red", risks={"lightning": "yellow"}
-            )
-        ],
-        windquest=True,
-    )
-
-    async def get_outlook():
-        return outlook
-
-    monkeypatch.setattr(weather_module, "get_outlook", get_outlook)
+async def test_each_day_this_week_has_a_button(client, weather_on):
     headers = await signed_in(client)
+    today = datetime.now(ZoneInfo("Europe/London"))
+    names = [f"{today + timedelta(days=d):%a}" for d in range(7)]
 
-    text = await (
-        await client.get(
-            "/turbine-tech-assist/weather", params={"day": "week"}, headers=headers
-        )
-    ).text()
+    texts = [
+        await (
+            await client.get(
+                "/turbine-tech-assist/weather", params={"day": day}, headers=headers
+            )
+        ).text()
+        for day in ("3", "7", "soon")
+    ]
 
-    assert weather_on == []
-    assert "<h1>Weather this week</h1>" in text
-    assert "weather?day=week' aria-current=page>Week</a>" in text
-    assert "<b>Lightning risk</b><br>Sat 19: Yellow" in text
-    assert "<td>Sat 19</td><td><span class='level red'>16.9</span></td>" in text
+    assert weather_on == [3, 0, 0]
+    assert f"<h1>Weather on {today + timedelta(days=3):%A}</h1>" in texts[0]
+    assert f"weather?day=3' aria-current=page>{names[3]}</a>" in texts[0]
+    assert f"weather?day=2'>{names[2]}</a>" in texts[0]
+    assert f"weather?day=6'>{names[6]}</a></nav>" in texts[0]
+    assert "<h1>Weather today</h1>" in texts[1] and "<h1>Weather today</h1>" in texts[2]
 
 
 async def test_no_weather_page_without_weather_settings(client):
