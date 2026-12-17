@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.1.1...v2.2.0) (2026-12-17)
+
+
+### Features
+
+* a weather button for each day this week ([#156](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/156)) ([dbfa36a](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/dbfa36a401c98ad1152663a567cda82201213e23))
+
 ## [2.1.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.1.0...v2.1.1) (2026-12-16)
 
 
