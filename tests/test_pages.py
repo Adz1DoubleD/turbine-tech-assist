@@ -565,6 +565,39 @@ async def test_the_weather_can_show_tomorrow(client, weather_on):
     assert "Weather tomorrow" in await r.text()
 
 
+async def test_the_weather_can_show_the_week_ahead(client, weather_on, monkeypatch):
+    from datetime import date
+
+    import weather_assist
+
+    outlook = weather_assist.Outlook(
+        [
+            weather_assist.OutlookDay(
+                date(2026, 12, 19), 16.9, 22.8, "red", risks={"lightning": "yellow"}
+            )
+        ],
+        windquest=True,
+    )
+
+    async def get_outlook():
+        return outlook
+
+    monkeypatch.setattr(weather_module, "get_outlook", get_outlook)
+    headers = await signed_in(client)
+
+    text = await (
+        await client.get(
+            "/turbine-tech-assist/weather", params={"day": "week"}, headers=headers
+        )
+    ).text()
+
+    assert weather_on == []
+    assert "<h1>Weather this week</h1>" in text
+    assert "weather?day=week' aria-current=page>Week</a>" in text
+    assert "<b>Lightning risk</b><br>Sat 19: Yellow" in text
+    assert "<td>Sat 19</td><td><span class='level red'>16.9</span></td>" in text
+
+
 async def test_no_weather_page_without_weather_settings(client):
     headers = await signed_in(client)
 

@@ -34,6 +34,12 @@ async def get_weather(tomorrow: bool = False) -> weather_assist.Weather:
     return await weather_assist.get_weather(tomorrow=tomorrow)
 
 
+async def get_outlook() -> weather_assist.Outlook:
+    """The week ahead, a day at a time."""
+    _use_settings()
+    return await weather_assist.get_outlook()
+
+
 SAVED: dict[str, tuple[float, list[Any]]] = {}
 SAVE_FOR = 3600
 
