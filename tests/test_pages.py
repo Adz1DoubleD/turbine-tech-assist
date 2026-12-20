@@ -21,6 +21,17 @@ async def test_without_a_login_the_login_form_is_shown(client):
     assert "Reset" not in text
 
 
+async def test_every_page_shows_loading_and_pull_to_refresh(client):
+    headers = await signed_in(client)
+    signed = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
+    login = await (await client.get("/turbine-tech-assist/codes")).text()
+    for text in (signed, login):
+        assert "bar.className = 'loading-bar'" in text
+        assert "body.loading .loading-bar { opacity: 1; }" in text
+        assert "if (!navigator.onLine) return;" in text
+        assert "location.reload();" in text
+
+
 @pytest.mark.parametrize("tamper", ["signature", "expired", "user"])
 async def test_a_forged_or_old_session_is_refused(client, tamper):
     headers = await signed_in(client)
