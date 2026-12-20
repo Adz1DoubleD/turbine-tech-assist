@@ -6,6 +6,7 @@ import re
 from weather_assist import STYLE as WEATHER_STYLE
 
 from .confirm import CONFIRM_SCRIPT
+from .loading import LOADING
 
 MARKDOWN = re.compile(
     r"\\([_*`\[\]])"
@@ -585,7 +586,7 @@ def page(
         "function(e){if(!navigator.onLine){e.preventDefault();o.textContent="
         "'No signal, so that wasn’t sent. Try again when you have signal.';"
         "o.hidden=false}})})()</script>"
-        f"<main>{body}</main>{bar}"
+        f"<main>{body}</main>{bar}{LOADING}"
         "<script>function fieldNote(f){var w=f.closest('label')||f.closest('form'),n=w.nextElementSibling;return n&&n.classList.contains('field-error')?n:null}document.addEventListener('invalid',function(e){e.preventDefault();var f=e.target,n=fieldNote(f);if(!n){n=document.createElement('p');n.className='field-error';(f.closest('label')||f.closest('form')).after(n)}n.textContent=f.validationMessage;f.classList.add('bad');if(f.form&&f===f.form.querySelector(':invalid'))f.focus()},true);document.addEventListener('input',function(e){var f=e.target,n;if(f.classList&&f.classList.contains('bad')&&f.checkValidity()){f.classList.remove('bad');n=fieldNote(f);if(n)n.remove()}});document.addEventListener('submit',function(e){var t=e.target;if(e.defaultPrevented||t.method!=='post')return;if(t.dataset.sent){e.preventDefault();return}t.dataset.sent=1;try{sessionStorage.setItem('sent:'+location.pathname+location.search,1)}catch(x){}"
         "if(e.target.hasAttribute('data-keep-place'))try{sessionStorage.setItem("
         "'place',JSON.stringify({y:scrollY,open:[].map.call(document."
