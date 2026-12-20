@@ -40,8 +40,8 @@ dependencies = [
 dev = [
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
-    "mypy==2.4.1",
-    "ruff==0.17.6",
+    "mypy==2.5.0",
+    "ruff==0.17.7",
     "pre_commit==4.7.0",
 ]
 
