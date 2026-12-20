@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.2.0...v2.3.0) (2026-12-20)
+
+
+### Features
+
+* loading bar, a line round what you tapped, and pull to refresh on every page ([#159](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/159)) ([42c4dae](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/42c4dae129de889c2ee44fdcf56537bb1919973d))
+
 ## [2.2.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.1.1...v2.2.0) (2026-12-17)
 
 
