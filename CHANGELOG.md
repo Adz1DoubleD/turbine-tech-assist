@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.0...v3.0.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* Admin page loads after a restart while a file waits; badges and notification taps go to the right page ([#167](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/167)) ([90163bd](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/90163bd17da593d953bc529603c465364d94da19))
+
 ## [3.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.3.0...v3.0.0) (2026-12-22)
 
 
