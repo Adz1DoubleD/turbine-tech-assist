@@ -6,7 +6,8 @@ from typing import Any
 from .core import db_session
 
 USER_COLUMNS = (
-    "SELECT user_id, name, is_admin, last_login, is_approved, invited_by FROM users"
+    "SELECT user_id, name, is_admin, last_login, is_approved, invited_by, created_at "
+    "FROM users"
 )
 
 
@@ -96,6 +97,7 @@ def _user_from_row(record: Any) -> dict[str, Any]:
         "last_login": record.get("last_login"),
         "is_approved": int(record.get("is_approved") or 0),
         "invited_by": record.get("invited_by"),
+        "created_at": record.get("created_at"),
     }
 
 

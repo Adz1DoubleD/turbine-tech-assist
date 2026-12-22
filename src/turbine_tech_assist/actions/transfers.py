@@ -201,12 +201,12 @@ def import_summary(kind: str, rows: list[dict]) -> tuple[str, str]:
             for w in new.keys() & old.keys()
             if any(str(old[w].get(k) or "") != str(new[w][k] or "") for k in WTG_FIELDS)
         ]
-        headline = f"{len(rows)} turbines"
+        headline = f"{len(rows)} turbine{'s' if len(rows) != 1 else ''}"
     else:
         old = DATA.task_lists
         new = {r["number"]: r["name"] for r in rows}
         changed = [n for n in new.keys() & old.keys() if old[n] != new[n]]
-        headline = f"{len(rows)} task lists"
+        headline = f"{len(rows)} task list{'s' if len(rows) != 1 else ''}"
     removed = len(old.keys() - new.keys())
     counts = f"{len(new.keys() - old.keys())} new, {len(changed)} changed, {removed} removed."
     return headline, counts + ("\n\n⚠️ Removed ones are deleted." if removed else "")
@@ -217,10 +217,28 @@ async def save_import(kind: str, rows: list[dict]) -> str:
     if kind == "wtgs":
         await wtgs_replace(rows)
         DATA.turbines = {r["wtg"]: {k: r.get(k) for k in WTG_FIELDS} for r in rows}
-        return f"✅ Imported {len(rows)} turbines."
+        return f"✅ Imported {len(rows)} turbine{'s' if len(rows) != 1 else ''}."
+    if any(w["kind"] == "task_list" for w in DATA.waiting) or any(
+        t.get("pending") for t in DATA.task_list_info.values()
+    ):
+        return (
+            "⚠️ Some task lists are waiting for approval. Approve or decline them "
+            "first, then import."
+        )
     await task_lists_replace(rows)
     DATA.task_lists = {r["number"]: r["name"] for r in rows}
-    return f"✅ Imported {len(rows)} task lists."
+    DATA.task_list_info = {
+        r["number"]: {
+            "number": r["number"],
+            "name": r["name"],
+            "added_by": None,
+            "added_at": None,
+            "edits": [],
+            "pending": None,
+        }
+        for r in rows
+    }
+    return f"✅ Imported {len(rows)} task list{'s' if len(rows) != 1 else ''}."
 
 
 async def export_everything() -> tuple[bytes, list[str]]:

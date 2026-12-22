@@ -1,25 +1,16 @@
 """Pages for everyone: their own Profile and its notifications."""
 
 import html
-import time
 from importlib.metadata import metadata
 
 from aiohttp import web
 
 from . import devices
-from .actions.accounts import LINK_HOURS
-from .actions.users import (
-    MAX_FEEDBACK,
-    contribution_totals,
-    request_role,
-)
-from .core import ACTOR, ADMIN, HOME, OWNER, USER, done, field, form, respond
+from .actions import approvals
+from .actions.users import MAX_FEEDBACK, contribution_totals
+from .core import ADMIN, HOME, OWNER, USER, done, field, form, respond
 from .db import (
-    ALERTS,
-    CHANGES,
     account_get,
-    alert_choices,
-    alert_choices_save,
     feedback_get,
     feedback_read,
     notes_get,
@@ -31,12 +22,7 @@ from .settings import SETTINGS
 from .store import DATA
 
 PROJECT = metadata("turbine-tech-assist")
-ASK_ADMIN = (
-    " data-ask='Ask for admin rights?' data-detail='Admins can add and edit fault "
-    "codes, spare parts and library pages, including photos and PDFs. Changes go "
-    "live straight away; deletes need approving first.' "
-    "data-yes='Ask for Admin Rights' data-post-do='admin'"
-)
+GROUPS = {"account": "Account", "decision": "Contributions", "people": "People"}
 LINKS = dict(u.split(", ", 1) for u in PROJECT.get_all("Project-URL") or [])
 
 
@@ -139,21 +125,14 @@ def conversation(
 
 
 async def profile(request: web.Request) -> web.Response:
-    """Appearance, which changes to be told about, admin requests and logging
+    """Notifications, your devices, your account, appearance and logging
     out."""
     home = request.app[HOME]
-    verbs = {"added": "Added", "edited": "Edited", "deleted": "Deleted"}
-    switches = {"replies": "Feedback Replies", "changes": "Content Changes"}
-    if request[OWNER]:
-        del switches["replies"]
-    current = set((await alert_choices()).get(request[USER], ALERTS))
     if request.method == "POST":
         sent = await request.post()
         do = str(sent.get("do", ""))
         newest = str(sent.get("id", ""))
-        if do == "admin" and not request[ADMIN]:
-            status = await request_role(request[ACTOR], "admin")
-        elif do == "password":
+        if do == "password":
             account = await account_get(user_id=request[USER])
             if not account or not await email_link(request, "reset", account):
                 raise done(request, "profile", "⚠️ The link didn't send. Try again.")
@@ -165,16 +144,15 @@ async def profile(request: web.Request) -> web.Response:
             elif do == "hide":
                 await notes_hide(request[USER], int(newest))
             group = str(sent.get("group", ""))
-            mine = group == "all" and request[OWNER]
-            if do == "seen" and group in ("all", "changes") and not mine:
-                await notes_read(request[USER], int(newest), changes=True)
-            if do == "seen" and group == "all" and not mine:
-                await notes_read(request[USER], int(newest), changes=False)
-            if do == "seen" and (group in ("account", "people") or mine):
+            if do == "seen" and group == "all" and not request[OWNER]:
+                await notes_read(request[USER], int(newest))
+            if do == "seen" and group == "all" and request[OWNER]:
                 for n in await notes_get(request[USER]):
-                    if n["kind"] not in CHANGES and (n["kind"] == "joined") == (
-                        group == "people"
-                    ):
+                    if n["kind"] != "joined":
+                        await notes_hide(request[USER], n["id"])
+            if do == "seen" and group in GROUPS:
+                for n in await notes_get(request[USER]):
+                    if n["kind"] == ("joined" if group == "people" else group):
                         await notes_hide(request[USER], n["id"])
             if do == "seen" and sent.get("group") == "replies":
                 for thread_id in {
@@ -195,43 +173,18 @@ async def profile(request: web.Request) -> web.Response:
                     await feedback_read(thread_id, by_owner=True)
             page = "admin" if sent.get("from") == "admin" else "profile"
             raise web.HTTPFound(f"{home}{page}")
-        elif do in switches or do in verbs:
-            if do == "changes":
-                current = current - CHANGES if current & CHANGES else current | CHANGES
-            else:
-                current ^= {do}
-            await alert_choices_save(request[USER], current)
-            on = bool(current & CHANGES) if do == "changes" else do in current
-            status = (
-                f"ℹ️ {switches.get(do) or f'Content Changes ({do})'}: "
-                f"{'on' if on else 'off'}"
-            )
         else:
             raise web.HTTPBadRequest(text="Unknown setting.")
         raise done(request, "profile", status)
 
     account = await account_get(user_id=request[USER])
-    rows = [
-        row
-        for key, label in switches.items()
-        for row in [
-            (
-                key,
-                label,
-                bool(current & CHANGES) if key == "changes" else key in current,
-            )
-        ]
-        + (
-            [(v, name, v in current) for v, name in verbs.items()]
-            if key == "changes" and current & CHANGES
-            else []
-        )
-    ]
     new, latest = await notices(request, "profile")
     conversations = len(
         {m["thread"] for m in await feedback_get(user_id=request[USER])}
     )
-    contributed = (await contribution_totals())[request[USER]]
+    totals = contribution_totals()
+    contributed = totals["added"][request[USER]] + totals["edited"][request[USER]]
+    waiting = len(approvals.mine(request[USER]))
     return respond(
         request,
         "Profile",
@@ -258,25 +211,6 @@ async def profile(request: web.Request) -> web.Response:
             else ""
         )
         + "".join(new)
-        + "<h2>Notify me about…</h2><ul class='list'>"
-        + "".join(
-            f"<li{' class=under' if key in verbs else ''}><div class='actions'>"
-            f"<span class='grow'>{label}</span>"
-            f"<span class='muted'>{'On' if on else 'Off'}</span>"
-            + form(
-                request,
-                f"{home}profile",
-                f"<input type='hidden' name='do' value='{key}'>",
-                "Turn Off" if on else "Turn On",
-            ).replace(
-                "<button type='submit'>",
-                "<button type='submit' class='"
-                + ("quiet small'>" if on else "small'>"),
-            )
-            + "</div></li>"
-            for key, label, on in rows
-        )
-        + "</ul>"
         + await devices.section(request)
         + (
             "<h2>Account</h2><ul class='list'>"
@@ -316,51 +250,33 @@ async def profile(request: web.Request) -> web.Response:
                         "Change",
                         "Waiting for approval: " + DATA.requests["name"][request[USER]]
                         if request[USER] in DATA.requests["name"]
-                        else "Shown on your contributions"
-                        if request[ADMIN]
-                        else "Shown on your feedback and invites",
+                        else "Shown on your contributions",
                         f"users/{request[USER]}" if request[OWNER] else "profile/name",
                     ),
                     ("Password", "Change", "", "forgot"),
                     (
-                        "Invite someone",
-                        str(
-                            sum(
-                                i["by"] == request[USER]
-                                and time.time() - i["at"] < LINK_HOURS["invite"] * 3600
-                                for i in DATA.invites.values()
-                            )
-                            or ""
-                        ),
-                        "Send someone a link to join",
-                        "invite",
-                    ),
-                    ("Your feedback", str(conversations), "", "feedback")
-                    if conversations or (request[ADMIN] and not request[OWNER])
+                        "Waiting for Approval",
+                        str(waiting or ""),
+                        "What you've sent, and what's been decided",
+                        "waiting",
+                    )
+                    if not request[ADMIN]
                     else None,
-                    ("Your contributions", str(contributed), "", "contributions")
+                    ("Your Contributions", str(contributed), "", "contributions")
                     if contributed
+                    else None,
+                    (
+                        "Problems and Ideas",
+                        str(conversations or ""),
+                        "Report a problem or idea about the website itself. For a "
+                        "mistake in an entry, edit it instead.",
+                        "feedback",
+                    )
+                    if not request[OWNER]
                     else None,
                 )
                 if row
                 for label, value, sub, link in [row]
-            )
-            + (
-                ""
-                if request[ADMIN]
-                else (
-                    "<li><span class='gone'>"
-                    if request[USER] in DATA.requests["admin"]
-                    else f"<li><a href='{home}profile'{ASK_ADMIN}>"
-                )
-                + "<span class='grow'>Admin rights"
-                "<span class='sub'>Help keep everything up to date</span>"
-                "</span><span class='muted'>"
-                + (
-                    "Waiting for approval</span></span></li>"
-                    if request[USER] in DATA.requests["admin"]
-                    else "Request</span></a></li>"
-                )
             )
             + "</ul>"
             if account
@@ -406,21 +322,17 @@ async def notices(
 ) -> tuple[list[str], int]:
     """A person's notification cards, folded, each with a ✕ that clears it and
     comes back to page. On the Admin page (page "admin") the owner sees People
-    (new users) and Content Changes, with Undo; on Profile ("profile") everyone
-    sees the rest, and everyone but the owner sees Content Changes too. waiting
-    adds rows that need a decision (text, buttons) to the top of a card, which
-    turns it teal; cards just to read are grey. Also returns the newest
+    (new users and requests); on Profile ("profile") everyone sees Feedback
+    Replies, Account and Contributions (what happened to what they sent).
+    waiting adds rows that need a decision (text, buttons) to the top of a card,
+    which turns it teal; cards just to read are grey. Also returns the newest
     notification's id, for Clear All."""
     home = request.app[HOME]
-    user, owner = request[USER], request[OWNER]
+    user = request[USER]
     waiting = waiting or {}
     notes = await notes_get(user)
     latest = notes[0]["id"] if notes else 0
-    shown = (
-        ("people", "changes")
-        if page == "admin"
-        else ("replies", "account") + (() if owner else ("changes",))
-    )
+    shown = ("people",) if page == "admin" else ("replies", "account", "decision")
     groups = [
         (
             "replies",
@@ -462,36 +374,16 @@ async def notices(
                         f"<a href='{home}{n['path']}'>{html.escape(title)}</a>"
                         if n["path"]
                         else html.escape(title),
-                        body.strip() if group != "changes" else "",
-                        f"{n['sent_at']:%d %b %H:%M}"
-                        + (f" · {html.escape(n['by_name'])}" if n["by_name"] else "")
-                        + (
-                            f" · <a href='{home}undo/{html.escape(n['undo_ref'])}' "
-                            "data-ask='Undo this change?' data-detail='This puts back "
-                            "what was there before. If it&#x27;s been changed again "
-                            "since, nothing is undone.' data-yes='Undo'>Undo</a>"
-                            if n["undo_ref"] and owner
-                            else ""
-                        ),
+                        body.strip(),
+                        f"{n['sent_at']:%d %b %H:%M}",
                         f"<input type='hidden' name='id' value='{n['id']}'>",
                     )
                     for n in notes
-                    if group
-                    == (
-                        "changes"
-                        if n["kind"] in CHANGES
-                        else "people"
-                        if n["kind"] == "joined"
-                        else "account"
-                    )
+                    if n["kind"] == ("joined" if group == "people" else group)
                     for title, _, body in [n["text"].partition("\n")]
                 ],
             )
-            for group, heading in (
-                ("account", "Account"),
-                ("people", "People"),
-                ("changes", "Content Changes"),
-            )
+            for group, heading in GROUPS.items()
         ),
     ]
     new = [

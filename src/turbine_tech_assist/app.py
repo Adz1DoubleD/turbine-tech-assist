@@ -7,8 +7,9 @@ from aiohttp import web
 
 from .core import DEVICE, HOME, USER
 from .db import notes_get, notes_hide, push_drop, push_save
-from .pages import PATHS, STYLE, SVG
+from .icons import PATHS, SVG
 from .settings import SETTINGS
+from .style import STYLE
 
 STATIC = Path(__file__).parent / "static"
 ICONS = ("icon-192.png", "icon-512.png", "apple-touch-icon.png", "badge-96.png")
@@ -161,7 +162,7 @@ function dialog(inner){var d=document.createElement('dialog');d.className='confi
 document.addEventListener('click',function(e){var a=e.target.closest('a[data-ask]');if(!a||!window.HTMLDialogElement)return;e.preventDefault();
 var d=dialog('<h2></h2><p></p><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf"><div class="actions"><button type="submit"></button><button type="button" class="quiet">Cancel</button></div></form>'),f=d.querySelector('form'),p=d.querySelector('p'),b=d.querySelector('[type=submit]'),i;
 d.querySelector('h2').textContent=a.dataset.ask;p.textContent=a.dataset.detail||'';p.hidden=!a.dataset.detail;f.action=a.dataset.action?home+a.dataset.action:a.href;f.elements.csrf.value=token;for(var k in a.dataset)if(k.indexOf('post')===0&&k.length>4){var h=document.createElement('input');h.type='hidden';h.name=k.slice(4).toLowerCase();h.value=a.dataset[k];f.appendChild(h)}b.textContent=a.dataset.yes;if(a.hasAttribute('data-danger'))b.className='danger';
-if(a.dataset.field){var l=document.createElement('label');l.textContent=a.dataset.field;i=document.createElement('input');i.name='name';i.required=true;i.maxLength=+a.dataset.max||100;i.value=a.dataset.value||'';i.placeholder=a.dataset.placeholder||'';l.appendChild(i);f.insertBefore(l,f.querySelector('.actions'))}
+if(a.dataset.field){var l=document.createElement('label');l.textContent=a.dataset.field;i=document.createElement('input');i.name=a.dataset.name||'name';i.required=true;i.maxLength=+a.dataset.max||100;i.value=a.dataset.value||'';i.placeholder=a.dataset.placeholder||'';l.appendChild(i);f.insertBefore(l,f.querySelector('.actions'))}
 d.querySelector('.quiet').onclick=function(){d.close()};d.showModal();if(i)i.select()});
 var canFinger=!!(window.PublicKeyCredential&&PublicKeyCredential.parseCreationOptionsFromJSON);
 function addFinger(){return fetch(home+'passkey/register/options',{method:'POST',body:(function(){var f=new FormData();f.append('csrf',token);return f})(),credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(o){return navigator.credentials.create({publicKey:PublicKeyCredential.parseCreationOptionsFromJSON(o)})}).then(function(c){return post('passkey/register',{credential:JSON.stringify(c.toJSON())})}).then(function(r){if(!r.ok)throw 0})}

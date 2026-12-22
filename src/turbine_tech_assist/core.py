@@ -5,11 +5,12 @@ import hmac
 import html
 from types import SimpleNamespace
 from typing import Any
-from urllib.parse import quote, unquote, urlencode
+from urllib.parse import quote, unquote
 
 from aiohttp import web
 
-from .pages import PATHS, SVG, page
+from .icons import PATHS, SVG
+from .pages import page
 from .push import public_key
 from .settings import SETTINGS
 from .store import DATA
@@ -95,16 +96,12 @@ def ask_button(
 def remove_button(
     request: web.Request, path: str, what: str, style: str = "danger"
 ) -> str:
-    """A Remove button that asks first in a popup."""
-    owner = request[OWNER]
+    """A Remove button that asks first in a popup, for admins only (nothing
+    for anyone else)."""
+    if not request[ADMIN]:
+        return ""
     return ask_button(
-        request,
-        path,
-        "Remove",
-        f"{'Remove' if owner else 'Ask to remove'} {what}?",
-        "Yes, Remove" if owner else "Yes, Ask",
-        "" if owner else "Once it's approved, it's removed everywhere.",
-        style,
+        request, path, "Remove", f"Remove {what}?", "Yes, Remove", style=style
     )
 
 
@@ -123,19 +120,6 @@ def field(
         else f"<input type='{kind}' name='{name}' value='{html.escape(value)}'{extra}>"
     )
     return f"<label>{html.escape(label)}{box}</label>"
-
-
-def let_us_know(
-    request: web.Request, question: str, title: str, came_from: str = ""
-) -> str:
-    """The line people who can't add things see instead of an Add button: a
-    question and a Let us know link to Send Feedback, with its title filled in
-    and its back link to came_from."""
-    return (
-        f"<p class='muted'>{question} <a href='{request.app[HOME]}feedback?new&amp;"
-        + html.escape(urlencode({"title": title, "from": came_from}))
-        + "'>Let us know</a></p>"
-    )
 
 
 def show_all(href: str, found: int, shown: int, label: str) -> str:
@@ -207,14 +191,10 @@ def respond(
             token=request.get(TOKEN, ""),
             path=request.path,
             admin=bool(request.get(ADMIN)),
-            waiting=DATA.owner_waiting(request.get(USER) or 0)
-            if request.get(OWNER)
+            waiting=DATA.admin_waiting(bool(request.get(OWNER)))
+            if request.get(ADMIN)
             else 0,
-            notes=(
-                0
-                if request.get(OWNER)
-                else DATA.unread_notes.get(request.get(USER) or 0, 0)
-            )
+            notes=DATA.unread_notes.get(request.get(USER) or 0, 0)
             + DATA.unseen_replies.get(request.get(USER) or 0, 0),
             push=public_key(SETTINGS.push_key),
             finger=any(

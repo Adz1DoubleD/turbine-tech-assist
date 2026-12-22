@@ -1,30 +1,40 @@
-"""Admin pages for the content: add, edit and delete pages and folders, and files."""
+"""Pages to add, edit, move and remove Library pages and folders, and a page's
+file. Admins' changes go live straight away; anyone else's wait for an admin.
+A user can keep building inside their own waiting folder."""
 
 import difflib
 import html
+from typing import Any
 from urllib.parse import urlencode
 
 from aiohttp import web
 
+from .actions import approvals
 from .actions.content import (
     MAX_BODY,
     MAX_TITLE,
     add_item,
     change_item,
     file_problem,
-    find_node,
     folder_places,
     has_file,
-    move_item,
     remove_file,
     remove_item,
     set_file,
     title_problem,
-    where,
+    waiting_file,
 )
-from .core import ACTOR, HOME, OWNER, ask_button, done, field, form, respond
+from .core import ACTOR, ADMIN, HOME, USER, ask_button, done, field, form, respond
 from .helpers import page_path
-from .manage import admins_only
+from .manage import (
+    WAITING_PAGE,
+    after,
+    editable,
+    going_live,
+    save_label,
+    waiting_note,
+    withdraw_own,
+)
 from .settings import SETTINGS
 from .store import DATA
 
@@ -66,7 +76,14 @@ async def upload(sent: object) -> tuple[dict | None, str | None]:
     return (None, problem) if problem else ({"type": kind, "data": data}, None)
 
 
-@admins_only
+def back_to(node: dict[str, Any]) -> tuple[str, str]:
+    """The page above an item's edit pages: the item, or Waiting for Approval while
+    it's waiting."""
+    if node.get("kind"):
+        return WAITING_PAGE, "Waiting for Approval"
+    return page_path("library", node), node["title"]
+
+
 async def item_new(request: web.Request) -> web.Response:
     """Add a page or folder in three steps: where it goes; its title, stopped if
     that folder already has it and shown similar ones from anywhere first; then
@@ -74,21 +91,21 @@ async def item_new(request: web.Request) -> web.Response:
     home = request.app[HOME]
     sent = await request.post() if request.method == "POST" else request.query
     raw_parent = str(sent.get("parent") or request.query.get("parent", ""))
-    parent = find_node(raw_parent) if raw_parent not in ("", "0") else None
-    if raw_parent not in ("", "0") and (parent is None or parent["type"] != "folder"):
+    parent = (
+        editable(request, "library", raw_parent)
+        if raw_parent not in ("", "0")
+        else None
+    )
+    if parent is not None and (
+        parent["type"] != "folder" or (parent.get("kind") and request[ADMIN])
+    ):
         raise web.HTTPNotFound()
     parent_id = parent["id"] if parent else None
+    where = approvals.place(parent_id, request[USER]) if parent_id else "Homepage"
     title = " ".join(str(sent.get("title", "")).split())
-    back = (
-        (page_path("library", parent), parent["title"])
-        if parent
-        else ("#library", "Library")
-    )
+    back = back_to(parent) if parent else ("#library", "Library")
     step = f"{home}library/new?parent={parent_id or 0}"
-    place = (
-        f"<p>In: <b>{html.escape(where(parent_id) if parent_id else 'Homepage')}</b> · "
-        f"<a href='{step}'>Change</a></p>"
-    )
+    place = f"<p>In: <b>{html.escape(where)}</b> · <a href='{step}'>Change</a></p>"
     if not title:
         return respond(
             request,
@@ -100,7 +117,10 @@ async def item_new(request: web.Request) -> web.Response:
                 f"<option value='{pid}'"
                 + (" selected" if pid == (parent_id or 0) else "")
                 + f">{html.escape(label)}</option>"
-                for pid, label in [(0, "Homepage"), *folder_places()]
+                for pid, label in [
+                    (0, "Homepage"),
+                    *folder_places(None, None if request[ADMIN] else request[USER]),
+                ]
             )
             + "</select></label>"
             + field(
@@ -115,7 +135,7 @@ async def item_new(request: web.Request) -> web.Response:
         return respond(
             request,
             "Add to Library",
-            f"<h1>Add to {html.escape(where(parent_id))}</h1>"
+            f"<h1>Add to {html.escape(where)}</h1>"
             f"<div class='card note'>{html.escape(problem)}</div><div class='actions'>"
             + (
                 f"<a class='button' href='{home}{wanted}'>Open It</a>"
@@ -142,14 +162,14 @@ async def item_new(request: web.Request) -> web.Response:
         return respond(
             request,
             "Add to Library",
-            f"<h1>Add to {html.escape(where(parent_id))}</h1>"
+            f"<h1>Add to {html.escape(where)}</h1>"
             "<div class='card note'>The library already has something like "
             f"<b>{html.escape(title)}</b>. Is yours different?</div><ul class='list'>"
             + "".join(
                 f"<li><a href='{home}{page_path('library', n)}'><span>"
                 f"{html.escape(n['title'])}<span class='sub'>"
                 + (
-                    f"In {html.escape(where(n['parent_id']))}"
+                    f"In {html.escape(approvals.place(n['parent_id']))}"
                     if n["parent_id"]
                     else "On the homepage"
                 )
@@ -177,7 +197,11 @@ async def item_new(request: web.Request) -> web.Response:
                 file if values["kind"] == "page" else None,
             )
             if node:
-                raise done(request, page_path("library", node), status)
+                raise done(
+                    request,
+                    page_path("library", node) if request[ADMIN] else WAITING_PAGE,
+                    status,
+                )
             problem = status
     kinds = "".join(
         f"<label><input type='radio' name='kind' value='{k}'"
@@ -187,10 +211,13 @@ async def item_new(request: web.Request) -> web.Response:
             ("folder", "Folder: a list of more pages"),
         )
     )
+    detail, yes = going_live(request)
+    if parent and parent.get("kind"):
+        detail, yes = "It goes in with your folder, for an admin to check.", "Yes, Add"
     return respond(
         request,
         "Add to Library",
-        f"<h1>Add to {html.escape(where(parent_id))}</h1>"
+        f"<h1>Add to {html.escape(where)}</h1>"
         + (f"<div class='card note'>{html.escape(problem)}</div>" if problem else "")
         + "<div class='card'>"
         + place
@@ -199,11 +226,9 @@ async def item_new(request: web.Request) -> web.Response:
             request,
             f"library/new?parent={parent_id or 0}",
             "Add",
-            f'Add "{title}" to '
-            + (where(parent_id) if parent_id else "the homepage")
-            + "?",
-            "Yes, Add",
-            "It goes live for everyone straight away.",
+            f'Add "{title}" to ' + (where if parent_id else "the homepage") + "?",
+            yes,
+            detail,
             "",
             safe=True,
             fields=f"<input type='hidden' name='title' value='{html.escape(title)}'>"
@@ -227,111 +252,127 @@ async def item_new(request: web.Request) -> web.Response:
     )
 
 
-@admins_only
 async def item_edit(request: web.Request) -> web.Response:
-    """Change a content item's title, or a page's text and file."""
+    """Change an item's title, or a page's text and file."""
     home = request.app[HOME]
-    node = find_node(request.match_info["id"])
-    if node is None:
-        raise web.HTTPNotFound()
+    node = editable(request, "library", request.match_info["id"])
     is_page = node["type"] == "page"
     attached = has_file(node["id"])
+    pending_file = waiting_file(node["id"])
     typed = {"title": node["title"], "body": node.get("body") or ""}
-    problem = None
+    problem: str | None = None
     if request.method == "POST":
         sent = await request.post()
         typed = {k: str(sent.get(k, "")) for k in typed}
-        new_title = " ".join(typed["title"].split())
-        if new_title != node["title"]:
-            problem = title_problem(node["parent_id"], new_title, node["id"])
-    if request.method == "POST" and not problem:
         statuses = []
-        for name in ("title", "body") if is_page else ("title",):
-            saved, status = await change_item(
-                request[ACTOR], node, name, str(sent.get(name, ""))
-            )
-            if saved or not status.startswith("ℹ️"):
-                statuses.append(status)
-        file, problem = await upload(sent) if is_page else (None, None)
-        if problem:
-            statuses.append(f"⚠️ {problem}")
+        saved, status = await change_item(
+            request[ACTOR],
+            node,
+            {
+                "title": " ".join(typed["title"].split()),
+                **({"body": typed["body"]} if is_page else {}),
+            },
+        )
+        if status.startswith("⚠️"):
+            problem = status
+        elif saved or not status.startswith("ℹ️"):
+            statuses.append(status)
+        file, bad_file = await upload(sent) if is_page else (None, None)
+        if bad_file:
+            statuses.append(f"⚠️ {bad_file}")
         elif file:
             statuses.append(await set_file(request[ACTOR], node, file))
         elif sent.get("remove_file") and attached:
             statuses.append(await remove_file(request[ACTOR], node))
-        raise done(
-            request, page_path("library", node), " ".join(statuses) or "ℹ️ No change."
-        )
-    owner = request[OWNER]
-    file_fields = ""
-    if is_page and SETTINGS.files_dir:
-        if not attached:
-            file_fields = FILE_FIELD
-        elif owner:
-            file_fields = (
-                FILE_FIELD.replace(
-                    "(optional", "to replace the one there now (optional"
-                )
-                + "<label><input type='checkbox' name='remove_file' value='1'>"
-                "Remove the file that's there now</label>"
+        message = " ".join(statuses) or "ℹ️ No change."
+        if not problem:
+            raise done(
+                request,
+                WAITING_PAGE
+                if node.get("kind") or "⏳" in message
+                else page_path("library", node),
+                message,
             )
+    file_fields = ""
+    if is_page and (SETTINGS.files_dir):
+        if pending_file and pending_file["added_by"] != request[USER]:
+            file_fields = (
+                "<p class='muted'>A file for this page is waiting for approval.</p>"
+            )
+        elif not attached:
+            file_fields = FILE_FIELD
         else:
-            file_fields = "<p class='muted'>You can't replace or remove the file.</p>"
+            file_fields = FILE_FIELD.replace(
+                "(optional", "to replace the one there now (optional"
+            ) + (
+                "<label><input type='checkbox' name='remove_file' value='1'>"
+                "Remove the file that's there now</label>"
+                if request[ADMIN]
+                else ""
+            )
     return respond(
         request,
         f"Edit {node['title']}",
-        f"<h1>Edit {html.escape(where(node['id']))}</h1>"
+        f"<h1>Edit {html.escape(approvals.place(node['id'], request[USER]))}</h1>"
         + (f"<div class='card note'>{html.escape(problem)}</div>" if problem else "")
+        + waiting_note(request, node)
         + "<div class='card'>"
-        + form(
-            request,
-            f"{home}library/{node['id']}/edit",
-            field("Title", "title", typed["title"], required=True, maxlength=MAX_TITLE)
-            + (
+        + (
+            ""
+            if node.get("pending") and not request[ADMIN]
+            else form(
+                request,
+                f"{home}library/{node['id']}/edit",
                 field(
-                    "Text",
-                    "body",
-                    typed["body"],
-                    "textarea",
-                    maxlength=MAX_BODY,
-                    rows=12,
-                    placeholder=EXAMPLE,
+                    "Title", "title", typed["title"], required=True, maxlength=MAX_TITLE
                 )
-                + FORMATTING
-                if is_page
-                else ""
+                + (
+                    field(
+                        "Text",
+                        "body",
+                        typed["body"],
+                        "textarea",
+                        maxlength=MAX_BODY,
+                        rows=12,
+                        placeholder=EXAMPLE,
+                    )
+                    + FORMATTING
+                    if is_page
+                    else ""
+                )
+                + file_fields,
+                save_label(request, node),
             )
-            + file_fields,
-            "Save",
         )
         + "<div class='actions'>"
-        f"<a class='button quiet' href='{home}{page_path('library', node)}'>"
-        "Cancel</a></div></div>",
-        back=(page_path("library", node), node["title"]),
+        f"<a class='button quiet' href='{home}{back_to(node)[0]}'>Cancel</a></div></div>",
+        back=back_to(node),
     )
 
 
-@admins_only
 async def item_move(request: web.Request) -> web.Response:
-    """Pick the folder a page or folder goes in, or the homepage."""
+    """Pick the folder a live page or folder goes in, or the homepage. A user's
+    move waits for an admin."""
     home = request.app[HOME]
-    node = find_node(request.match_info["id"])
-    if node is None:
+    node = editable(request, "library", request.match_info["id"])
+    if node.get("kind"):
         raise web.HTTPNotFound()
     problem = ""
     if request.method == "POST":
         sent = await request.post()
-        moved, status = await move_item(
-            request[ACTOR], node, int(str(sent.get("parent") or 0)) or None
+        moved, status = await change_item(
+            request[ACTOR],
+            node,
+            {"parent_id": int(str(sent.get("parent") or 0)) or None},
         )
         if moved or status.startswith("ℹ️"):
-            raise done(request, page_path("library", node), status)
+            raise done(request, after(node, status, page_path("library", node)), status)
         problem = f"<div class='card note'>{html.escape(status)}</div>"
     inside, more = set(), {node["id"]}
     while more:
         inside |= more
         more = {n["id"] for n in DATA.content if n["parent_id"] in more}
-    places = [(0, "Homepage")] * (node["parent_id"] is not None) + folder_places(
+    choices = [(0, "Homepage")] * (node["parent_id"] is not None) + folder_places(
         inside | {node["parent_id"]}
     )
     return respond(
@@ -339,9 +380,12 @@ async def item_move(request: web.Request) -> web.Response:
         f"Move {node['title']}",
         f"<h1>Move {html.escape(node['title'])}</h1>"
         f"<p class='muted'>Now in: "
-        f"{html.escape(where(node['parent_id']) if node['parent_id'] else 'Homepage')}"
-        "</p>"
+        + html.escape(
+            approvals.place(node["parent_id"]) if node["parent_id"] else "Homepage"
+        )
+        + "</p>"
         + problem
+        + waiting_note(request, node)
         + (
             "<div class='card'>"
             + form(
@@ -350,32 +394,32 @@ async def item_move(request: web.Request) -> web.Response:
                 "<label>Move to<select name='parent'>"
                 + "".join(
                     f"<option value='{pid}'>{html.escape(label)}</option>"
-                    for pid, label in places
+                    for pid, label in choices
                 )
                 + "</select></label>",
-                "Move",
+                "Move" if request[ADMIN] else "Send for Approval",
             )
             + "</div>"
-            if places
+            if choices and not (node.get("pending") and not request[ADMIN])
+            else ""
+            if node.get("pending") and not request[ADMIN]
             else "<div class='card'>There's nowhere else to move it.</div>"
         ),
         back=(page_path("library", node), node["title"]),
     )
 
 
-@admins_only
 async def item_remove(request: web.Request) -> web.Response:
-    """Delete a content item, or ask the owner to."""
-    node = find_node(request.match_info["id"])
-    if node is None:
-        raise web.HTTPNotFound()
+    """Delete an item (admins only); your own waiting item is taken back,
+    with everything in it."""
+    node = editable(request, "library", request.match_info["id"])
+    if node.get("kind"):
+        if approvals.top(node) is node:
+            await withdraw_own(request, "library", node)
+        await approvals.throw_away({"rows": approvals.inside(node)})
+        raise done(request, WAITING_PAGE, "✅ Removed from your folder.")
     status = await remove_item(request[ACTOR], node)
     if not status.startswith("✅"):
-        raise done(request, page_path("library", node), status)
-    raise done(
-        request,
-        page_path("library", parent)
-        if (parent := find_node(str(node["parent_id"])))
-        else "",
-        status,
-    )
+        raise done(request, after(node, status, page_path("library", node)), status)
+    parent = next((n for n in DATA.content if n["id"] == node["parent_id"]), None)
+    raise done(request, page_path("library", parent) if parent else "", status)

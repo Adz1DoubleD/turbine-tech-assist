@@ -1,4 +1,5 @@
-"""Admin pages for people: the user list, each user, and the owner's requests."""
+"""The Admin page, People (everyone, with what they've added and edited), each
+person, and the owner's access and name requests."""
 
 import html
 from collections import Counter
@@ -8,11 +9,10 @@ from urllib.parse import quote
 from aiohttp import web
 
 from . import devices
-from .account import conversation, notice_card, notices
-from .actions.deletes import KINDS, decide_delete
+from .account import notice_card, notices
+from .actions import approvals
 from .actions.undo import undo_change
 from .actions.users import (
-    MAX_FEEDBACK,
     ROLE_CHANGES,
     ROLE_LABELS,
     change_role,
@@ -23,24 +23,33 @@ from .actions.users import (
     role_changes,
     user_role,
 )
-from .core import ACTOR, HOME, OWNER, USER, ask_button, done, field, form, respond
+from .approving import queue_cards
+from .core import (
+    ACTOR,
+    ADMIN,
+    HOME,
+    OWNER,
+    USER,
+    ask_button,
+    done,
+    field,
+    form,
+    respond,
+)
 from .db import (
     account_emails,
-    feedback_add,
     feedback_get,
-    feedback_read,
     notes_get,
     user_get,
     users_get,
 )
 from .manage import admins_only
-from .push import push_to
 from .store import DATA
 
 SORTS = {
-    "role": "Role",
-    "name": "Name",
     "contributions": "Contributions",
+    "name": "Name",
+    "role": "Role",
     "invites": "Invites",
     "login": "Last seen",
 }
@@ -54,8 +63,8 @@ def owner_only(request: web.Request) -> None:
 
 @admins_only
 async def admin(request: web.Request) -> web.Response:
-    """Everything for admins. The owner also answers waiting requests and new
-    feedback here."""
+    """Everything for admins: submissions waiting for approval first. The owner
+    also answers access and name requests and new feedback here."""
     home = request.app[HOME]
     owner = request[OWNER]
     new_feedback = sorted(
@@ -84,7 +93,7 @@ async def admin(request: web.Request) -> web.Response:
                 safe=True,
             ),
         )
-        for kind in ("admin", "access", "name")
+        for kind in ("access", "name")
         for uid, asked in (DATA.requests[kind].items() if owner else [])
         for name, wants in [
             (
@@ -92,38 +101,8 @@ async def admin(request: web.Request) -> web.Response:
                 f"wants to be called <b>{html.escape(asked)}</b>",
             )
             if kind == "name"
-            else (
-                asked,
-                "wants admin rights" if kind == "admin" else "wants their access back",
-            )
+            else (asked, "wants their access back")
         ]
-    ]
-    delete_rows = [
-        (
-            f"<b>{html.escape(DATA.names.get(r['user_id'], 'Someone'))}</b> "
-            f"wants to delete the {KINDS[r['kind']]}: "
-            f"{html.escape(r['label'])}",
-            ask_button(
-                request,
-                f"requests/delete/{r['id']}/approve",
-                "Delete",
-                f"Delete the {KINDS[r['kind']]}?",
-                "Yes, Delete",
-                f"{r['label']} is removed for everyone.",
-            )
-            + ask_button(
-                request,
-                f"requests/delete/{r['id']}/deny",
-                "Keep",
-                f"Keep the {KINDS[r['kind']]}?",
-                "Keep",
-                f"{DATA.names.get(r['user_id'], 'Someone')}'s request to delete "
-                f"{r['label']} is turned down.",
-                "quiet",
-                safe=True,
-            ),
-        )
-        for r in (DATA.delete_requests.values() if owner else [])
     ]
     feedback_rows = [
         (
@@ -150,13 +129,7 @@ async def admin(request: web.Request) -> web.Response:
         for f in new_feedback
     ]
     waiting = (
-        (
-            await notices(
-                request, "admin", {"people": people_rows, "changes": delete_rows}
-            )
-        )[0]
-        if owner
-        else []
+        (await notices(request, "admin", {"people": people_rows}))[0] if owner else []
     ) + (
         [
             notice_card(
@@ -178,9 +151,8 @@ async def admin(request: web.Request) -> web.Response:
     )
     groups = [
         (
-            "Entries",
+            "Settings",
             [
-                ("add", "Add Entry", True),
                 ("vessels", f"Vessels ({len(DATA.vessels)})", True),
                 (
                     "tidal",
@@ -197,9 +169,8 @@ async def admin(request: web.Request) -> web.Response:
             ],
         ),
         (
-            "People",
+            "Feedback",
             [
-                ("users", f"Users ({len(await users_get())})", True),
                 (
                     "admin/feedback",
                     "Feedback ("
@@ -231,6 +202,7 @@ async def admin(request: web.Request) -> web.Response:
             if request[OWNER]
             else ""
         )
+        + queue_cards(request)
         + ("<h2>Notifications</h2>" if waiting else "")
         + "".join(waiting)
         + "".join(
@@ -248,18 +220,39 @@ async def admin(request: web.Request) -> web.Response:
     )
 
 
-@admins_only
+def when(moment: datetime | None) -> str:
+    """A date in a list: "12 Mar", with the year when it isn't this year."""
+    if not moment:
+        return "never"
+    return moment.strftime(
+        "%d %b" if moment.year == datetime.now().year else "%d %b %Y"
+    )
+
+
 async def users(request: web.Request) -> web.Response:
-    """Everyone who has used the website, with their role."""
+    """People: everyone with access, with how much they've added and edited
+    and how many they've invited, most contributions first. Admins also see
+    emails and when people were last seen; the owner also sees no-access
+    accounts."""
     home = request.app[HOME]
+    admin, owner = request[ADMIN], request[OWNER]
     search = request.query.get("q", "").strip().lower()
-    sort_by = request.query.get("sort", "role")
-    everyone = await users_get()
-    counts = {
-        "contributions": await contribution_totals(),
-        "invites": Counter(u["invited_by"] for u in everyone if u.get("invited_by")),
+    sorts = {k: v for k, v in SORTS.items() if k != "login" or admin}
+    sort_by = request.query.get("sort", "contributions")
+    sort_by = sort_by if sort_by in sorts else "contributions"
+    everyone = [
+        u for u in await users_get() if owner or user_role(u["user_id"]) != "locked"
+    ]
+    totals = contribution_totals()
+    columns = {
+        "added": ("Added", totals["added"]),
+        "edited": ("Edited", totals["edited"]),
+        "invites": (
+            "Invites",
+            Counter(u["invited_by"] for u in everyone if u.get("invited_by")),
+        ),
     }
-    emails = await account_emails()
+    emails = await account_emails() if admin else {}
     inviter = request.query.get("invited_by", "")
     people = [
         u
@@ -271,8 +264,16 @@ async def users(request: web.Request) -> web.Response:
         )
         and (not inviter.isdigit() or u.get("invited_by") == int(inviter))
     ]
-    if sort_by in counts:
-        people.sort(key=lambda u: counts[sort_by].get(u["user_id"], 0), reverse=True)
+    done_by = Counter(
+        {
+            u["user_id"]: totals["added"][u["user_id"]] + totals["edited"][u["user_id"]]
+            for u in people
+        }
+    )
+    if sort_by == "contributions":
+        people.sort(key=lambda u: (-done_by[u["user_id"]], (u["name"] or "").lower()))
+    elif sort_by == "invites":
+        people.sort(key=lambda u: -columns["invites"][1].get(u["user_id"], 0))
     elif sort_by == "login":
         people.sort(key=lambda u: u.get("last_login") or datetime.min, reverse=True)
     elif sort_by == "name":
@@ -286,35 +287,52 @@ async def users(request: web.Request) -> web.Response:
         )
 
     rows = "".join(
-        f"<tr><td><a href='{home}users/{u['user_id']}'>"
-        f"{html.escape(display_name(u) or emails.get(u['user_id']) or 'No name')}"
-        "</a><br>"
-        f"<span class='muted'>{ROLE_LABELS[user_role(u['user_id'])]}</span>"
-        "</td>"
-        + "".join(
-            f"<td><a href='{home}{link}'>{n}</a></td>" if n else "<td>0</td>"
-            for key, c in counts.items()
-            for n in [c.get(u["user_id"], 0)]
-            for link in [
-                f"users/{u['user_id']}/contributions"
-                if key == "contributions"
-                else f"users?invited_by={u['user_id']}"
-            ]
+        (
+            f"<li><a href='{home}users/{u['user_id']}'>"
+            if admin
+            else "<li><span class='gone'>"
         )
-        + f"<td>{u['last_login'].strftime('%d %b' if u['last_login'].year == datetime.now().year else '%d %b %Y') if u.get('last_login') else 'never'}"
-        "</td></tr>"
+        + "<span class='grow'>"
+        f"{html.escape(display_name(u) or emails.get(u['user_id']) or 'No name')}"
+        + (
+            "<span class='sub'>"
+            + " · ".join(
+                html.escape(part)
+                for part in (
+                    ROLE_LABELS[role] if role != "approved" else "",
+                    emails.get(u["user_id"], ""),
+                )
+                if part
+            )
+            + "</span>"
+            if role != "approved" or u["user_id"] in emails
+            else ""
+        )
+        + "<span class='sub'>"
+        + " · ".join(
+            f"{label} {c.get(u['user_id'], 0)}" for label, c in columns.values()
+        )
+        + "</span>"
+        + (
+            f"<span class='sub'>Joined {when(u.get('created_at'))} · "
+            f"Last seen {when(u.get('last_login'))}</span></span></a></li>"
+            if admin
+            else "</span></span></li>"
+        )
         for u in people
+        for role in [user_role(u["user_id"])]
     )
-    sorts = " · ".join(
+    links = " · ".join(
         f"<b>{label}</b>"
         if key == sort_by
         else f"<a href='{home}users?sort={key}&q={quote(search)}'>{label}</a>"
-        for key, label in SORTS.items()
+        for key, label in sorts.items()
     )
     return respond(
         request,
-        "Users",
-        f"<h1>Users ({len(people)})</h1>"
+        "People",
+        f"<div class='heading'><h1>People ({len(people)})</h1>"
+        f"<a class='button small' href='{home}invite'>Invite Someone</a></div>"
         + (
             "<p class='muted'>Invited by "
             + html.escape(DATA.names.get(int(inviter)) or inviter)
@@ -325,25 +343,28 @@ async def users(request: web.Request) -> web.Response:
         + f"<form class='search' action='{home}users'>"
         f"<input type='hidden' name='sort' value='{html.escape(sort_by)}'>"
         f"<input type='search' name='q' value='{html.escape(search)}' "
-        "placeholder='Search by name or email'><button type='submit'>Search</button>"
-        f"</form><p class='muted'>Sort: {sorts}</p><div class='card table'><table>"
-        "<tr><th>Name</th><th>Contributions</th><th>Invites</th>"
-        "<th>Last seen</th></tr>"
-        f"{rows}</table></div>",
-        back=("admin", "Admin"),
+        + (
+            "placeholder='Search by name or email'"
+            if admin
+            else "placeholder='Search by name'"
+        )
+        + "><button type='submit'>Search</button>"
+        f"</form><p class='muted'>Sort: {links}</p><ul class='list'>{rows}</ul>",
+        back=("", "Home"),
     )
 
 
-@admins_only
 async def person(request: web.Request) -> web.Response:
-    """One user: their role, what they've done and, for the owner, what to change."""
+    """One person: their role and what they've added and edited. Admins also
+    see their email and when they were last seen; the owner what to change."""
     home = request.app[HOME]
     user_id = int(request.match_info["id"])
     user = await user_get(user_id)
-    if user is None:
+    role = user_role(user_id) if user else "locked"
+    if user is None or (role == "locked" and not request[OWNER]):
         raise web.HTTPNotFound()
-    role = user_role(user_id)
-    email = (await account_emails()).get(user_id)
+    admin = request[ADMIN]
+    email = (await account_emails()).get(user_id) if admin else None
     name = display_name(user) or email or "No name"
     changes = (
         "<h2>Access</h2><div class='card'><div class='actions'>"
@@ -380,10 +401,15 @@ async def person(request: web.Request) -> web.Response:
         if request[OWNER]
         else ""
     )
-    seen = f"{user['last_login']:%d %b %Y}" if user.get("last_login") else "never"
+    owner = request[OWNER]
     invited_by = user.get("invited_by")
-    invites = sum(u.get("invited_by") == user_id for u in await users_get())
-    contributed = (await contribution_totals())[user_id]
+    invites = sum(
+        u.get("invited_by") == user_id
+        and (owner or user_role(u["user_id"]) != "locked")
+        for u in await users_get()
+    )
+    totals = contribution_totals()
+    work = f"users/{user_id}/contributions"
     return respond(
         request,
         name,
@@ -393,29 +419,33 @@ async def person(request: web.Request) -> web.Response:
             + f"<span class='grow'>{label}</span>"
             f"<span class='muted'>{html.escape(value)}</span>"
             + ("</a></li>" if link else "</span></li>")
-            for label, value, link in (
-                ("Role", ROLE_LABELS[role], ""),
-                ("Email", email or "No website login", ""),
-                ("Last seen", seen, ""),
+            for label, value, link, shown in (
+                ("Role", ROLE_LABELS[role], "", role != "approved" or admin),
+                ("Joined", when(user.get("created_at")), "", True),
+                ("Added", str(totals["added"][user_id]), work, True),
+                ("Edited", str(totals["edited"][user_id]), work, True),
+                ("Email", email or "No website login", "", admin),
+                ("Last seen", when(user.get("last_login")), "", admin),
                 (
                     "Invited by",
-                    DATA.names.get(invited_by) or str(invited_by),
+                    DATA.names.get(invited_by or 0) or str(invited_by),
                     f"users/{invited_by}",
-                )
-                if invited_by
-                else ("", "", ""),
-                (
-                    "Contributions",
-                    str(contributed),
-                    f"users/{user_id}/contributions" if contributed else "",
+                    owner and bool(invited_by),
                 ),
                 (
                     "Invites",
                     str(invites),
                     f"users?invited_by={user_id}" if invites else "",
+                    True,
+                ),
+                (
+                    "Waiting for Approval",
+                    str(len(approvals.mine(user_id)) or ""),
+                    "waiting",
+                    user_id == request[USER] and not admin,
                 ),
             )
-            if label
+            if shown
         )
         + f"</ul>{changes}"
         + (
@@ -430,7 +460,7 @@ async def person(request: web.Request) -> web.Response:
             if request[OWNER]
             else ""
         ),
-        back=("users", "Users"),
+        back=("users", "People"),
     )
 
 
@@ -461,118 +491,24 @@ async def person_change(request: web.Request) -> web.Response:
 
 
 async def request_decide(request: web.Request) -> web.Response:
-    """The owner approves or denies one request."""
+    """The owner approves or denies one access or name request."""
     owner_only(request)
     kind, target = request.match_info["kind"], int(request.match_info["id"])
-    approve = request.match_info["verdict"] == "approve"
-    if kind == "delete":
-        status = await decide_delete(target, approve)
-    elif kind in DATA.requests:
-        message, name = await decide_request(kind, approve, target)
-        status = message.format(name=name)
-    else:
+    if kind not in DATA.requests:
         raise web.HTTPNotFound()
-    raise done(request, "admin", status)
+    message, name = await decide_request(
+        kind, request.match_info["verdict"] == "approve", target
+    )
+    raise done(request, "admin", message.format(name=name))
 
 
 async def undo(request: web.Request) -> web.Response:
-    """The owner undoes an admin's change from its notification."""
-    owner_only(request)
-    ref = request.match_info["ref"]
-    status = await undo_change(request[ACTOR], ref)
-    raise done(request, "admin", status)
-
-
-async def feedback(request: web.Request) -> web.Response:
-    """The owner's feedback conversations: new ones open at the top to answer,
-    the rest in a table to open again."""
-    owner_only(request)
-    home = request.app[HOME]
-    if request.method == "POST":
-        sent = await request.post()
-        number = str(sent.get("thread", ""))
-        messages = await feedback_get(thread_id=int(number)) if number.isdigit() else []
-        if messages and sent.get("do") == "read":
-            await feedback_read(messages[0]["thread"], by_owner=True)
-            if sent.get("from"):
-                raise web.HTTPFound(f"{home}admin")
-            raise done(request, "admin/feedback", "✅ Marked as read.")
-        reply = str(sent.get("message", "")).strip()[:MAX_FEEDBACK]
-        if not (reply and messages):
-            raise done(request, "admin/feedback", "⚠️ Nothing was sent. Type a reply.")
-        first = messages[0]
-        await feedback_add(first["user_id"], reply, first["thread"], from_owner=True)
-        await push_to(
-            "replies",
-            [first["user_id"]],
-            f"Reply to your feedback: {first['title'] or 'Feedback'}\n{reply}",
-            f"feedback#t{first['thread']}",
-        )
-        raise done(
-            request,
-            "admin/feedback",
-            f"✅ Reply sent. {first['name'] or 'They'} will see it on their "
-            "Profile page.",
-        )
-    threads: dict[int, list] = {}
-    for m in await feedback_get():
-        threads.setdefault(m["thread"], []).append(m)
-    newest = sorted(threads.values(), key=lambda t: t[-1]["id"], reverse=True)
-    opening = request.query.get("open", "")
-    current = [
-        t
-        for t in newest
-        if str(t[0]["thread"]) == opening
-        or any(not m["from_owner"] and not m["read_at"] for m in t)
-    ]
-    old = [t for t in newest if t not in current]
-    more = request.query.get("show", "")
-    shown = int(more) if more.isdigit() else 20
-    return respond(
-        request,
-        "Feedback",
-        "<h1>Feedback</h1>"
-        + "".join(
-            conversation(request, t, "admin/feedback", by_owner=True) for t in current
-        )
-        + (
-            ""
-            if current
-            else f"<div class='card'>No {'new ' if old else ''}feedback.</div>"
-        )
-        + (
-            f"<details class='card' id='read'{' open' if more else ''}>"
-            f"<summary>Read ({len(old)})</summary>"
-            "<div class='table'><table><tr><th>Last</th><th>From</th>"
-            "<th>Title</th><th>Messages</th></tr>"
-            + "".join(
-                f"<tr><td>{t[-1]['sent_at']:%d %b %Y}</td>"
-                f"<td>{html.escape(t[0]['name'] or t[0]['email'] or 'Unknown')}"
-                + (
-                    f"<br><span class='muted'>{html.escape(t[0]['email'])}</span>"
-                    if t[0]["name"] and t[0]["email"]
-                    else ""
-                )
-                + "</td><td>"
-                + html.escape(
-                    t[0]["title"]
-                    or t[0]["message"][:120]
-                    + ("…" if len(t[0]["message"]) > 120 else "")
-                )
-                + f"</td><td><a href='{home}admin/feedback?open={t[0]['thread']}"
-                f"#t{t[0]['thread']}'>{len(t)} · Open</a></td></tr>"
-                for t in old[:shown]
-            )
-            + "</table></div>"
-            + (
-                f"<a href='{home}admin/feedback?show={shown + 20}#read'>"
-                "Show 20 more</a>"
-                if len(old) > shown
-                else ""
-            )
-            + "</details>"
-            if old
-            else ""
-        ),
-        back=("admin", "Admin"),
+    """An admin undoes one edit from an entry's history, then goes back to the
+    entry (next)."""
+    if not request[ADMIN]:
+        raise web.HTTPForbidden(text="Only admins can do that.")
+    status = await undo_change(request[ACTOR], request.match_info["ref"])
+    back = str((await request.post()).get("next", ""))
+    raise done(
+        request, back if back and "//" not in back and ":" not in back else "", status
     )

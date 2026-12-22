@@ -543,12 +543,6 @@ async def test_the_invite_page_lists_waiting_and_accepted_invites(
         "verified": 1,
         "failed_logins": 0,
     }
-    user = await signed_in(client)
-    profile = await (await client.get(f"{HOME}profile", headers=user)).text()
     await sign_up(client, email="sam.new@example.com")
 
-    assert (
-        "Invite someone<span class='sub'>Send someone a link to join</span></span>"
-        "<span class='muted'>1</span>"
-    ) in profile
     assert "sam.new@example.com" not in DATA.invites

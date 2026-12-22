@@ -1,5 +1,5 @@
-"""Everything one person has added, edited and deleted, by type: their own from
-their Profile, and anyone's for admins from the Users page."""
+"""Everything one person has added and edited, by type: their own from their
+Profile, and anyone's from People."""
 
 import html
 from datetime import datetime
@@ -8,20 +8,16 @@ from urllib.parse import quote
 from aiohttp import web
 
 from .actions.users import contributions as users_contributions
-from .core import ADMIN, HOME, USER, respond
-from .db import deletes_get
+from .core import HOME, USER, respond
 from .helpers import page_path
 from .store import DATA
 
 
 async def contributions(request: web.Request) -> web.Response:
-    """The codes, parts, Library pages and vessels the person added or edited,
-    the most recent first, each linking to it, and what they deleted. Admins can
-    see anyone's, from the Users page."""
+    """The codes, parts, task lists and Library items the person added or
+    edited, the most recent first, each linking to it."""
     home = request.app[HOME]
     who = int(request.match_info.get("id") or request[USER])
-    if who != request[USER] and not request[ADMIN]:
-        raise web.HTTPForbidden(text="Only admins can see that.")
     name = DATA.names.get(who) or str(who)
     rows = [
         (
@@ -68,31 +64,23 @@ async def contributions(request: web.Request) -> web.Response:
                 f"parts?q={quote(str(i.get('part_no')))}",
             )
             if c["kind"] == "Spare part"
+            else (
+                f"{i.get('number')} {i.get('name')}",
+                f"task-lists?q={i.get('number')}",
+            )
+            if c["kind"] == "Task list"
             else (str(i.get("title")), page_path("library", i))
-            if c["kind"] == "Library"
-            else (str(i.get("name")), page_path("vessels", i))
         ]
-    ] + [
-        (
-            "Deleted",
-            f"{d['sent_at']:%Y-%m-%d %H:%M}",
-            "<li><span class='gone'><span>"
-            + html.escape(str(d["text"]).split("\n")[0].replace(" deleted: ", " "))
-            + f"<span class='sub'>Deleted {d['sent_at']:%d %b %Y}</span>"
-            "</span></span></li>",
-        )
-        for d in await deletes_get(who)
     ]
     rows.sort(key=lambda r: r[1], reverse=True)
-    title = "Your contributions" if who == request[USER] else f"{name}'s contributions"
+    title = "Your Contributions" if who == request[USER] else f"{name}'s Contributions"
     sections = [
         (heading, heading.lower().replace(" ", "-"), group)
         for kind, heading in (
-            ("Fault code", "Fault codes"),
-            ("Spare part", "Spare parts"),
+            ("Fault code", "Fault Codes"),
+            ("Spare part", "Spare Parts"),
+            ("Task list", "Task Lists"),
             ("Library", "Library"),
-            ("Vessel", "Vessels"),
-            ("Deleted", "Deleted"),
         )
         for group in [[row for k, _, row in rows if k == kind]]
         if group
@@ -117,10 +105,6 @@ async def contributions(request: web.Request) -> web.Response:
             + "</ul>"
             for heading, key, group in sections
         )
-        + (
-            ""
-            if rows
-            else "<div class='card'>Nothing added, edited or deleted yet.</div>"
-        ),
+        + ("" if rows else "<div class='card'>Nothing added or edited yet.</div>"),
         back=("profile", "Profile") if who == request[USER] else (f"users/{who}", name),
     )

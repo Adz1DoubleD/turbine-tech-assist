@@ -8,7 +8,12 @@ from .core import db_session
 
 
 async def content_add(
-    parent_id: int | None, kind: str, title: str | None, body: str | None, user_id: int
+    parent_id: int | None,
+    kind: str,
+    title: str | None,
+    body: str | None,
+    user_id: int,
+    status: str = "live",
 ) -> dict[str, Any]:
     async with db_session() as cur:
         await cur.execute(
@@ -19,8 +24,8 @@ async def content_add(
         order = (await cur.fetchone())["n"]
         await cur.execute(
             "INSERT INTO library (parent_id, type, title, body, sort_order, "
-            "added_by) VALUES (%s, %s, %s, %s, %s, %s)",
-            (parent_id, kind, title, body, order, user_id),
+            "added_by, status) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (parent_id, kind, title, body, order, user_id, status),
         )
         return {
             "id": cur.lastrowid,
@@ -75,24 +80,29 @@ async def content_delete(node_id: int) -> bool:
 
 
 async def attachment_add(
-    node_id: int, kind: str, path: str, user_id: int
+    node_id: int, kind: str, path: str, user_id: int, status: str = "saved"
 ) -> dict[str, Any]:
     async with db_session() as cur:
         await cur.execute(
             "INSERT INTO attachments (node_id, type, path, status, sort_order, "
-            "added_by) VALUES (%s, %s, %s, 'saved', 1, %s)",
-            (node_id, kind, path, user_id),
+            "added_by) VALUES (%s, %s, %s, %s, 1, %s)",
+            (node_id, kind, path, status, user_id),
         )
         return {
             "id": cur.lastrowid,
             "node_id": node_id,
             "type": kind,
             "path": path,
-            "status": "saved",
+            "status": status,
+            "added_by": user_id,
         }
 
 
 async def attachments_remove(node_id: int) -> int:
+    """Take a page's live file off it. A waiting file stays."""
     async with db_session() as cur:
-        await cur.execute("DELETE FROM attachments WHERE node_id = %s", (node_id,))
+        await cur.execute(
+            "DELETE FROM attachments WHERE node_id = %s AND status <> 'waiting'",
+            (node_id,),
+        )
         return cur.rowcount

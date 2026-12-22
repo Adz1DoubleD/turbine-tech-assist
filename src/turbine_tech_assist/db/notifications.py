@@ -1,13 +1,11 @@
-"""Notifications on the website, one row each: a change (kind added, edited or
-deleted), or news about one person's own account (account, with user_id). Who
-sees a change is worked out when it's read, from each person's switches
-(users.alerts, ALERTS when they haven't chosen): its kind has to be switched on,
-and nobody sees their own change (by_id). Account news always shows. Each person
-has two marks, the newest change they've cleared (changes_seen) and the newest
-other notification (notes_seen), plus the ones above those marks they've cleared
-one at a time (notes_hidden); only ones
-from after they joined count. Requests and feedback aren't kept here; they show
-from their own tables while they wait."""
+"""Notifications on the website, one row each, always for one person (user_id):
+news about their account, a submission waiting for an admin (waiting, one row
+per admin, its ref in undo_ref so all of them clear once it's decided; these
+only go to phones, as the Admin page lists the submissions themselves), or what
+happened to their own submission (decision). Each person has a mark, the
+newest notification they've cleared (notes_seen), plus the ones above it
+they've cleared one at a time (notes_hidden). Requests and feedback
+aren't kept here; they show from their own tables while they wait."""
 
 from typing import Any
 
@@ -15,15 +13,9 @@ from ..settings import SETTINGS
 from ..store import DATA
 from .core import db_session
 
-CHANGES = frozenset({"added", "edited", "deleted"})
-ALERTS = frozenset({"replies"})
-FOR_THEM = (
-    "n.sent_at >= u.created_at AND (n.user_id = u.user_id OR (n.user_id IS NULL "
-    "AND NOT n.by_id <=> u.user_id AND FIND_IN_SET(n.kind, COALESCE(u.alerts, %s))))"
-)
+FOR_THEM = "n.user_id = u.user_id"
 NEW = (
-    "n.id > IF(n.kind IN ('added', 'edited', 'deleted'), "
-    "COALESCE(u.changes_seen, 0), COALESCE(u.notes_seen, 0)) "
+    "n.id > COALESCE(u.notes_seen, 0) AND n.kind <> 'waiting' "
     "AND NOT FIND_IN_SET(n.id, COALESCE(u.notes_hidden, ''))"
 )
 
@@ -37,7 +29,7 @@ async def notes_count() -> None:
             f"ON {NEW} AND {FOR_THEM} "
             "WHERE u.is_approved = 1 OR u.is_admin = 1 OR u.user_id = %s "
             "GROUP BY u.user_id",
-            (",".join(sorted(ALERTS)), owner),
+            (owner,),
         )
         DATA.unread_notes = {
             int(r["user_id"]): int(r["n"]) for r in await cur.fetchall()
@@ -53,7 +45,7 @@ async def notes_add(
     by_id: int | None = None,
 ) -> int:
     """Add a notification. The first line of text is its title; path is the
-    page it opens, under home; undo_ref is the owner's undo reference. Returns
+    page it opens, under home; undo_ref is the submission it's about. Returns
     its id."""
     async with db_session() as cur:
         await cur.execute(
@@ -66,39 +58,47 @@ async def notes_add(
     return note_id
 
 
+async def notes_drop(ref: str) -> None:
+    """Take away every admin's notification about a submission once it's been
+    decided or withdrawn."""
+    async with db_session() as cur:
+        await cur.execute(
+            "DELETE FROM notifications WHERE kind = 'waiting' AND undo_ref = %s",
+            (ref,),
+        )
+    await notes_count()
+
+
 async def push_targets(note_id: int) -> list[dict[str, Any]]:
-    """Everyone with a phone set up who will see this notification on the
-    site, with their phones (push) and the notification's text and path."""
-    owner = int(SETTINGS.owner_id or 0)
+    """The person a notification is for, with their phones (push) and the
+    notification's text and path, if they have a phone set up."""
     async with db_session() as cur:
         await cur.execute(
             "SELECT u.user_id, u.push, n.text, n.path FROM notifications n "
             f"JOIN users u ON n.id = %s AND {FOR_THEM} "
-            "WHERE u.push IS NOT NULL "
-            "AND (u.is_approved = 1 OR u.is_admin = 1 OR u.user_id = %s)",
-            (note_id, ",".join(sorted(ALERTS)), owner),
+            "WHERE u.push IS NOT NULL",
+            (note_id,),
         )
         return list(await cur.fetchall())
 
 
-async def push_people(key: str | None, user_ids: list[int]) -> list[dict[str, Any]]:
-    """Which of these people have a phone set up and, unless key is None (for
-    things that always notify, like requests), that switch on."""
+async def push_people(user_ids: list[int]) -> list[dict[str, Any]]:
+    """Which of these people have a device set up for notifications."""
     if not user_ids:
         return []
     async with db_session() as cur:
         await cur.execute(
             "SELECT user_id, push FROM users WHERE push IS NOT NULL AND user_id IN ("
             + ",".join(["%s"] * len(user_ids))
-            + ") AND (%s IS NULL OR FIND_IN_SET(%s, COALESCE(alerts, %s)))",
-            (*user_ids, key, key, ",".join(sorted(ALERTS))),
+            + ")",
+            user_ids,
         )
         return list(await cur.fetchall())
 
 
 async def notes_get(user_id: int, limit: int = 50) -> list[dict[str, Any]]:
-    """One person's notifications they haven't dismissed, newest first, with
-    who made each change."""
+    """One person's notifications they haven't cleared, newest first, with who
+    each is from."""
     async with db_session() as cur:
         await cur.execute(
             "SELECT n.id, n.kind, n.text, n.path, n.undo_ref, n.sent_at, "
@@ -106,52 +106,37 @@ async def notes_get(user_id: int, limit: int = 50) -> list[dict[str, Any]]:
             f"JOIN notifications n ON {NEW} AND {FOR_THEM} "
             "LEFT JOIN users b ON b.user_id = n.by_id "
             "WHERE u.user_id = %s ORDER BY n.id DESC LIMIT %s",
-            (",".join(sorted(ALERTS)), user_id, limit),
+            (user_id, limit),
         )
         return list(await cur.fetchall())
 
 
-async def notes_read(user_id: int, newest: int, changes: bool) -> None:
-    """Dismiss a person's changes, or their other notifications, up to the
-    newest one they were shown."""
-    column = "changes_seen" if changes else "notes_seen"
+async def notes_read(user_id: int, newest: int) -> None:
+    """Clear a person's notifications up to the newest one they were shown."""
     async with db_session() as cur:
         await cur.execute(
-            f"UPDATE users SET {column} = GREATEST(COALESCE({column}, 0), %s) "
+            "UPDATE users SET notes_seen = GREATEST(COALESCE(notes_seen, 0), %s) "
             "WHERE user_id = %s",
             (newest, user_id),
         )
         await cur.execute(
             "UPDATE users u SET u.notes_hidden = (SELECT GROUP_CONCAT(n.id) "
             "FROM notifications n WHERE FIND_IN_SET(n.id, u.notes_hidden) AND "
-            "n.id > IF(n.kind IN ('added', 'edited', 'deleted'), "
-            "COALESCE(u.changes_seen, 0), COALESCE(u.notes_seen, 0))) "
+            "n.id > COALESCE(u.notes_seen, 0)) "
             "WHERE u.user_id = %s AND u.notes_hidden IS NOT NULL",
             (user_id,),
         )
     await notes_count()
 
 
-async def deletes_count() -> dict[int, int]:
-    """How many things each person has deleted, or asked the owner to delete
-    and had deleted. Deleted rows are gone, so their notifications are the only
-    record of it: keep the deleted ones if old notifications are ever cleared
-    out."""
+async def decisions_get(user_id: int, limit: int = 30) -> list[dict[str, Any]]:
+    """What happened to one person's submissions lately, newest first, cleared
+    from their notifications or not."""
     async with db_session() as cur:
         await cur.execute(
-            "SELECT by_id, COUNT(*) AS n FROM notifications "
-            "WHERE kind = 'deleted' AND by_id IS NOT NULL GROUP BY by_id"
-        )
-        return {int(r["by_id"]): int(r["n"]) for r in await cur.fetchall()}
-
-
-async def deletes_get(user_id: int) -> list[dict[str, Any]]:
-    """What one person has deleted, from the notifications it left behind."""
-    async with db_session() as cur:
-        await cur.execute(
-            "SELECT text, sent_at FROM notifications "
-            "WHERE kind = 'deleted' AND by_id = %s ORDER BY id",
-            (user_id,),
+            "SELECT text, sent_at FROM notifications WHERE kind = 'decision' "
+            "AND user_id = %s ORDER BY id DESC LIMIT %s",
+            (user_id, limit),
         )
         return list(await cur.fetchall())
 

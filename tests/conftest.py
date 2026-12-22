@@ -128,11 +128,9 @@ def turbine_tech_assist_settings(monkeypatch):
 def no_real_email(monkeypatch):
     import turbine_tech_assist.actions.users as user_actions
     import turbine_tech_assist.mail as mail
-    import turbine_tech_assist.notify as notify
 
     async def no_account(email=None, user_id=None):
         return None
 
     monkeypatch.setattr(mail, "account_get", no_account)
-    monkeypatch.setattr(notify, "notes_add", AsyncMock())
     monkeypatch.setattr(user_actions, "notes_add", AsyncMock())

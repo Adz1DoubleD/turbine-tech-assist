@@ -143,19 +143,23 @@ async def test_a_missing_page_shows_the_site_not_found_page(client):
 
     assert signed.status == 404 and "<h1 data-gone>Page not found</h1>" in text
     assert "href='/turbine-tech-assist/'>Go to Home</a>" in text
-    assert "title=Page+not+found%3A+no-such-page&amp;from='>Let us know</a>" in text
+    assert (
+        "href='/turbine-tech-assist/feedback?new'>Report a Problem or Idea</a>" in text
+    )
     assert stranger.status in (200, 404)
 
 
-async def test_admins_dont_get_let_us_know_on_the_not_found_page(client, site):
-    site.admins[4444] = "admin"
-    headers = await signed_in(client, 4444)
+async def test_the_owner_doesnt_get_report_a_problem_on_the_not_found_page(
+    client, site
+):
+    headers = await signed_in(client, 9999)
 
     text = await (
         await client.get("/turbine-tech-assist/codes/no-such-code", headers=headers)
     ).text()
 
-    assert "<h1 data-gone>Page not found</h1>" in text and "Let us know" not in text
+    assert "<h1 data-gone>Page not found</h1>" in text
+    assert "Report a Problem" not in text
 
 
 @pytest.mark.parametrize(

@@ -18,11 +18,13 @@ async def fault_code_add(**kwargs: Any) -> int | None:
         "changes": json.dumps(kwargs["changes"], ensure_ascii=False)
         if kwargs.get("changes")
         else None,
+        "status": kwargs.get("status") or "live",
     }
     query = """
-    INSERT INTO codes (code, advice, parts, added_by, added_at)
+    INSERT INTO codes (code, advice, parts, added_by, added_at, status)
     VALUES (
-        %(code)s, %(advice)s, %(parts)s, %(added_by)s, COALESCE(%(added_at)s, NOW())
+        %(code)s, %(advice)s, %(parts)s, %(added_by)s, COALESCE(%(added_at)s, NOW()),
+        %(status)s
     ) AS new
     ON DUPLICATE KEY UPDATE
         advice = new.advice,

@@ -6,7 +6,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 import turbine_tech_assist.account as web_account
-import turbine_tech_assist.actions.users as user_actions
+import turbine_tech_assist.actions.approvals as approvals
+import turbine_tech_assist.actions.publish as publish
 import turbine_tech_assist.asking as web_asking
 import turbine_tech_assist.auth as web_auth
 import turbine_tech_assist.browse as web_browse
@@ -16,7 +17,6 @@ import turbine_tech_assist.people as web_people
 import turbine_tech_assist.search as web_search
 from site_setup import APPROVED, TOKEN
 from turbine_tech_assist import add_web_routes, windfarms
-from turbine_tech_assist.db import CHANGES
 from turbine_tech_assist.settings import SETTINGS
 from turbine_tech_assist.store import DATA
 
@@ -34,7 +34,19 @@ def site(monkeypatch, tmp_path):
     monkeypatch.setattr(
         web_people, "users_get", AsyncMock(return_value=[{"user_id": APPROVED}])
     )
-    monkeypatch.setattr(user_actions, "deletes_count", AsyncMock(return_value={}))
+    for module in (approvals, publish):
+        for name in (
+            "notes_add",
+            "notes_drop",
+            "pending_set",
+            "status_set",
+            "waiting_delete",
+        ):
+            if hasattr(module, name):
+                monkeypatch.setattr(module, name, AsyncMock(return_value=1))
+    monkeypatch.setattr(approvals, "push_note", AsyncMock())
+    DATA.waiting = []
+    DATA.task_list_info = {}
     for module in (web_people, web_account, web_asking):
         monkeypatch.setattr(module, "feedback_get", AsyncMock(return_value=[]))
     for module in (web_browse, web_search):
@@ -145,21 +157,14 @@ def accounts(monkeypatch):
         mail.append((to, subject, text))
         return True
 
-    choices: dict[int, set[str]] = {}
     notes: list[dict] = []
-
-    async def alert_choices():
-        return {k: set(v) for k, v in choices.items()}
-
-    async def alert_choices_save(user_id, kinds):
-        choices[user_id] = set(kinds)
 
     async def notes_get(user_id, limit=50):
         return [dict(n) for n in notes if n["new"] and n.get("for") in (None, user_id)]
 
-    async def notes_read(user_id, newest, changes):
+    async def notes_read(user_id, newest):
         for n in notes:
-            if n["id"] <= newest and (n["kind"] in CHANGES) == changes:
+            if n["id"] <= newest:
                 n["new"] = 0
 
     async def notes_hide(user_id, note_id):
@@ -167,14 +172,12 @@ def accounts(monkeypatch):
             if n["id"] == note_id:
                 n["new"] = 0
 
-    for module in (web_auth, web_account, web_login, web_people):
+    for module in (web_auth, web_account, web_login, web_people, approvals):
         for name, fake in (
             ("account_get", account_get),
             ("account_add", account_add),
             ("account_update", account_update),
             ("account_failed", account_failed),
-            ("alert_choices", alert_choices),
-            ("alert_choices_save", alert_choices_save),
             ("notes_get", notes_get),
             ("notes_read", notes_read),
             ("notes_hide", notes_hide),
@@ -198,7 +201,6 @@ def accounts(monkeypatch):
     return SimpleNamespace(
         store=store,
         mail=mail,
-        choices=choices,
         notes=notes,
     )
 

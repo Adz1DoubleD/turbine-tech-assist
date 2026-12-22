@@ -69,9 +69,9 @@ async def get_neighbours(
             f"""
             SELECT
                 (SELECT id FROM `{table}` WHERE `{order_by}` < c.`{order_by}`
-                 ORDER BY `{order_by}` DESC LIMIT 1) AS prev_id,
+                 AND status = 'live' ORDER BY `{order_by}` DESC LIMIT 1) AS prev_id,
                 (SELECT id FROM `{table}` WHERE `{order_by}` > c.`{order_by}`
-                 ORDER BY `{order_by}` ASC LIMIT 1) AS next_id
+                 AND status = 'live' ORDER BY `{order_by}` ASC LIMIT 1) AS next_id
             FROM `{table}` c
             WHERE c.id = %s
         """,

@@ -125,21 +125,11 @@ async def test_an_admin_changes_a_vessels_draft(client, site, db):
     assert site.vessels[0]["draft"] == 2.0
 
 
-async def test_an_admin_asks_the_owner_to_remove_a_vessel(
-    client, site, db, monkeypatch
-):
-    from unittest.mock import AsyncMock
-
-    from turbine_tech_assist.actions import deletes
-
-    monkeypatch.setattr(deletes, "delete_request_add", AsyncMock(return_value=12))
-    monkeypatch.setattr(deletes, "email_alert", AsyncMock())
+async def test_an_admin_removes_a_vessel_straight_away(client, site, db):
     r = await post(client, "vessels/1/remove", {})
 
-    assert "Sent for approval" in await r.text()
-    assert db.removed == [] and site.vessels[0]["name"] == "Boat One"
-    assert site.delete_requests[12]["kind"] == "vessel"
-    assert "delete the vessel: Boat One" in deletes.email_alert.await_args.args[0]
+    assert "Removed Boat One." in await r.text()
+    assert db.removed == [1] and site.vessels == []
 
 
 async def test_the_owner_removes_a_vessel_straight_away(client, site, db):
@@ -147,32 +137,6 @@ async def test_the_owner_removes_a_vessel_straight_away(client, site, db):
 
     assert "Removed Boat One." in await r.text()
     assert db.removed == [1] and site.vessels == []
-
-
-async def test_approving_a_vessel_delete_request_removes_it(site, db, monkeypatch):
-    from unittest.mock import AsyncMock
-
-    from turbine_tech_assist.actions import deletes
-
-    monkeypatch.setattr(deletes, "delete_request_remove", AsyncMock())
-    monkeypatch.setattr(deletes, "vessel_remove", AsyncMock(return_value=True))
-    monkeypatch.setattr(deletes, "tell_user", AsyncMock())
-    site.delete_requests = {
-        12: {
-            "id": 12,
-            "kind": "vessel",
-            "target": "1",
-            "label": "Boat One",
-            "user_id": ADMIN,
-            "name": "Ann",
-        }
-    }
-
-    status = await deletes.decide_delete(12, approve=True)
-
-    assert status == "✅ Deleted the vessel: Boat One"
-    deletes.vessel_remove.assert_awaited_once_with(1)
-    assert site.vessels == []
 
 
 async def test_an_unknown_vessel_is_not_found(client, db):

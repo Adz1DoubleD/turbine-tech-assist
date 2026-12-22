@@ -19,7 +19,9 @@ TABLES = (
         parts TEXT,
         added_by BIGINT NULL,
         added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
-        edits JSON NULL
+        edits JSON NULL,
+        status VARCHAR(8) NOT NULL DEFAULT 'live',
+        pending JSON NULL
     )""",
     """CREATE TABLE IF NOT EXISTS users (
         user_id BIGINT PRIMARY KEY,
@@ -33,9 +35,7 @@ TABLES = (
         is_admin TINYINT NOT NULL DEFAULT 0,
         is_approved TINYINT NOT NULL DEFAULT 0,
         last_login DATETIME NULL,
-        alerts VARCHAR(100) NULL,
         notes_seen INT NULL,
-        changes_seen INT NULL,
         notes_hidden TEXT NULL,
         request VARCHAR(10) NULL,
         invited_by BIGINT NULL,
@@ -53,17 +53,10 @@ TABLES = (
         added_by BIGINT NULL,
         added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
         edits JSON NULL,
+        status VARCHAR(8) NOT NULL DEFAULT 'live',
+        pending JSON NULL,
         UNIQUE KEY part_no (part_no)
     )""",
-    """CREATE TABLE IF NOT EXISTS delete_requests (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        kind VARCHAR(10) NOT NULL,
-        target VARCHAR(64) NOT NULL,
-        label VARCHAR(255) NOT NULL,
-        user_id BIGINT NOT NULL,
-        requested_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE KEY kind_target (kind, target)
-    ) DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS library (
         id INT AUTO_INCREMENT PRIMARY KEY,
         parent_id INT NULL,
@@ -75,6 +68,8 @@ TABLES = (
         added_by BIGINT NULL,
         added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
         edits JSON NULL,
+        status VARCHAR(8) NOT NULL DEFAULT 'live',
+        pending JSON NULL,
         KEY parent_order (parent_id, sort_order),
         FOREIGN KEY (parent_id) REFERENCES library (id)
     ) DEFAULT CHARSET=utf8mb4""",
@@ -106,7 +101,12 @@ TABLES = (
     ) DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS task_lists (
         number INT PRIMARY KEY,
-        name VARCHAR(160) NOT NULL
+        name VARCHAR(160) NOT NULL,
+        added_by BIGINT NULL,
+        added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+        edits JSON NULL,
+        status VARCHAR(8) NOT NULL DEFAULT 'live',
+        pending JSON NULL
     ) DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS vessels (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -153,13 +153,18 @@ TABLES = (
 )
 
 
+def loaded(value: Any) -> Any:
+    """A JSON column as Python, or None when it's empty."""
+    return json.loads(value) if value else None
+
+
 async def init_turbine_tech_assist_db() -> None:
     codes = {}
     admins = {}
     names = {}
     parts = []
-    requests: dict[str, dict[Any, Any]] = {"access": {}, "admin": {}, "name": {}}
-    delete_requests = {}
+    requests: dict[str, dict[Any, Any]] = {"access": {}, "name": {}}
+    waiting: list[dict[str, Any]] = []
     devices: dict[int, list[dict[str, Any]]] = {}
     passkeys: dict[int, list[dict[str, Any]]] = {}
 
@@ -171,10 +176,11 @@ async def init_turbine_tech_assist_db() -> None:
                 await cur.execute(table)
 
             await cur.execute(
-                "SELECT id, code, advice, parts, added_by, added_at, edits FROM codes"
+                "SELECT id, code, advice, parts, added_by, added_at, edits, status, "
+                "pending FROM codes"
             )
             for record in await cur.fetchall():
-                codes[str(record["code"]).strip()] = {
+                row = {
                     "id": record["id"],
                     "code": record["code"],
                     "advice": record["advice"],
@@ -182,7 +188,12 @@ async def init_turbine_tech_assist_db() -> None:
                     "added_by": record.get("added_by"),
                     "added_at": record.get("added_at"),
                     "edits": json.loads(record["edits"]) if record.get("edits") else [],
+                    "pending": loaded(record.get("pending")),
                 }
+                if record.get("status") == "waiting":
+                    waiting.append({**row, "kind": "code"})
+                else:
+                    codes[str(record["code"]).strip()] = row
 
             await cur.execute(
                 "SELECT user_id, name, email, is_admin, devices, passkeys FROM users"
@@ -206,10 +217,10 @@ async def init_turbine_tech_assist_db() -> None:
 
             await cur.execute(
                 "SELECT id, part_no, stock_no, location, description, added_by, "
-                "added_at, edits FROM parts"
+                "added_at, edits, status, pending FROM parts"
             )
-            parts = [
-                {
+            for r in await cur.fetchall():
+                row = {
                     "id": r["id"],
                     "part_no": r["part_no"],
                     "stock_no": r.get("stock_no") or "",
@@ -218,9 +229,12 @@ async def init_turbine_tech_assist_db() -> None:
                     "added_by": r.get("added_by"),
                     "added_at": r.get("added_at"),
                     "edits": json.loads(r["edits"]) if r.get("edits") else [],
+                    "pending": loaded(r.get("pending")),
                 }
-                for r in await cur.fetchall()
-            ]
+                if r.get("status") == "waiting":
+                    waiting.append({**row, "kind": "part"})
+                else:
+                    parts.append(row)
 
             await cur.execute(
                 "SELECT user_id, request, name FROM users WHERE request IS NOT NULL"
@@ -236,13 +250,6 @@ async def init_turbine_tech_assist_db() -> None:
             for r in await cur.fetchall():
                 requests["name"][int(r["user_id"])] = r["new_name"]
 
-            await cur.execute(
-                "SELECT id, kind, target, label, user_id "
-                "FROM delete_requests ORDER BY id"
-            )
-            for r in await cur.fetchall():
-                delete_requests[int(r["id"])] = r
-
         DATA.codes = codes
         DATA.names = names
         DATA.devices = devices
@@ -251,26 +258,39 @@ async def init_turbine_tech_assist_db() -> None:
         DATA.approved = approved
         DATA.parts = parts
         DATA.requests = requests
-        DATA.delete_requests = delete_requests
+        DATA.waiting = waiting
 
         try:
             async with db_session() as cur:
                 await cur.execute(
                     "SELECT id, parent_id, type, title, body, sort_order, "
-                    "added_by, added_at, edits FROM library ORDER BY sort_order, id"
+                    "added_by, added_at, edits, status, pending FROM library "
+                    "ORDER BY sort_order, id"
                 )
-                nodes = [
-                    {**n, "edits": json.loads(n["edits"]) if n.get("edits") else []}
-                    for n in await cur.fetchall()
-                ]
+                nodes = []
+                for n in await cur.fetchall():
+                    row = {
+                        **{k: v for k, v in n.items() if k != "status"},
+                        "edits": json.loads(n["edits"]) if n.get("edits") else [],
+                        "pending": loaded(n.get("pending")),
+                    }
+                    if n.get("status") == "waiting":
+                        DATA.waiting.append({**row, "kind": "library"})
+                    else:
+                        nodes.append(row)
                 await cur.execute(
-                    "SELECT id, node_id, type, path, status FROM attachments "
+                    "SELECT id, node_id, type, path, status, added_by FROM attachments "
                     "WHERE node_id IS NOT NULL "
                     "ORDER BY sort_order, id"
                 )
-                attachments = await cur.fetchall()
+                attachments = []
+                for a in await cur.fetchall():
+                    if a["status"] == "waiting":
+                        DATA.waiting.append({**a, "kind": "file"})
+                    else:
+                        attachments.append(a)
                 DATA.content = nodes
-                DATA.attachments = list(attachments)
+                DATA.attachments = attachments
                 DATA.content_loaded = True
         except Exception:
             logging.exception("Turbine Tech Assist content failed to load")
@@ -293,10 +313,24 @@ async def init_turbine_tech_assist_db() -> None:
 
         try:
             async with db_session() as cur:
-                await cur.execute("SELECT number, name FROM task_lists ORDER BY number")
-                DATA.task_lists = {
-                    int(r["number"]): r["name"] for r in await cur.fetchall()
-                }
+                await cur.execute(
+                    "SELECT number, name, added_by, added_at, edits, status, pending "
+                    "FROM task_lists ORDER BY number"
+                )
+                for r in await cur.fetchall():
+                    row = {
+                        "number": int(r["number"]),
+                        "name": r["name"],
+                        "added_by": r.get("added_by"),
+                        "added_at": r.get("added_at"),
+                        "edits": json.loads(r["edits"]) if r.get("edits") else [],
+                        "pending": loaded(r.get("pending")),
+                    }
+                    if r.get("status") == "waiting":
+                        DATA.waiting.append({**row, "kind": "task_list"})
+                    else:
+                        DATA.task_lists[row["number"]] = row["name"]
+                        DATA.task_list_info[row["number"]] = row
         except Exception:
             logging.exception("Turbine Tech Assist task lists failed to load")
 

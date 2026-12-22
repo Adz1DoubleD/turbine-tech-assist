@@ -29,21 +29,42 @@ class Store:
     passkeys: dict[int, list[Row]] = field(default_factory=dict)
     approved: set[int] = field(default_factory=set)
     requests: dict[str, dict[int, str]] = field(
-        default_factory=lambda: {"access": {}, "admin": {}, "name": {}}
+        default_factory=lambda: {"access": {}, "name": {}}
     )
-    delete_requests: dict[int, Row] = field(default_factory=dict)
+    task_list_info: dict[int, Row] = field(default_factory=dict)
+    waiting: list[Row] = field(default_factory=list)
     feedback_unread: int = 0
     unseen_replies: dict[int, int] = field(default_factory=dict)
     unread_notes: dict[int, int] = field(default_factory=dict)
 
-    def owner_waiting(self, owner_id: int) -> int:
-        """What waits for the owner on the Admin badge: requests, delete requests,
-        unread feedback and their new notifications."""
-        return (
-            sum(len(r) for r in self.requests.values())
-            + len(self.delete_requests)
-            + self.feedback_unread
-            + self.unread_notes.get(owner_id, 0)
+    def submissions(self) -> int:
+        """How many submissions wait for an admin: new items, and waiting edits
+        on live ones. A new folder or page and everything in it is
+        one; a file added to a live page is one of its own."""
+        new_nodes = {w["id"] for w in self.waiting if w["kind"] == "library"}
+        return sum(
+            1
+            for w in self.waiting
+            if w.get("node_id" if w["kind"] == "file" else "parent_id") not in new_nodes
+        ) + sum(
+            1
+            for rows in (
+                self.codes.values(),
+                self.parts,
+                self.content,
+                self.task_list_info.values(),
+            )
+            for r in rows
+            if r.get("pending")
+        )
+
+    def admin_waiting(self, owner: bool) -> int:
+        """What waits for an admin on the Admin badge: submissions, and for the
+        owner also access and name requests and unread feedback."""
+        return self.submissions() + (
+            sum(len(r) for r in self.requests.values()) + self.feedback_unread
+            if owner
+            else 0
         )
 
     def clear(self) -> None:

@@ -1,12 +1,16 @@
-"""Admin pages for fault codes, spare parts and task lists: add, edit and remove."""
+"""Pages to add, edit and remove fault codes, spare parts and task lists.
+Admins' changes go live straight away; anyone else's wait for an admin, and
+they can keep changing a waiting one of their own."""
 
 import html
 from collections.abc import Awaitable, Callable
 from functools import wraps
+from typing import Any
 from urllib.parse import quote, urlencode
 
 from aiohttp import web
 
+from .actions import approvals
 from .actions.codes import add_code, change_code, remove_code
 from .actions.parts import (
     OPTIONAL_FIELDS,
@@ -14,15 +18,20 @@ from .actions.parts import (
     add_part,
     change_part,
     clean_part_value,
-    find_part,
     part_label,
     remove_part,
 )
-from .actions.task_lists import add_task_list, check_task_list, remove_task_list
+from .actions.task_lists import (
+    add_task_list,
+    change_task_list,
+    check_task_list,
+    remove_task_list,
+)
 from .core import (
     ACTOR,
     ADMIN,
     HOME,
+    USER,
     ask_button,
     done,
     field,
@@ -31,11 +40,12 @@ from .core import (
     respond,
 )
 from .helpers import page_path
-from .pages import PATHS, SVG
+from .icons import PATHS, SVG
 from .settings import SETTINGS
 from .store import DATA
 
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
+WAITING_PAGE = "waiting"
 
 
 def admins_only(handler: Handler) -> Handler:
@@ -50,22 +60,60 @@ def admins_only(handler: Handler) -> Handler:
     return check
 
 
-def find_code(request: web.Request) -> dict:
-    """The code named by the address, or a Not Found page."""
-    code = next(
-        (
-            c
-            for c in DATA.codes.values()
-            if str(c.get("id")) == request.match_info["id"]
-        ),
-        None,
-    )
-    if code is None:
+def editable(request: web.Request, kind: str, key: Any) -> dict[str, Any]:
+    """The live entry the address names, or the person's own waiting one, or a
+    Not Found page."""
+    row = approvals.editable(kind, key, request[USER])
+    if row is None:
         raise web.HTTPNotFound()
-    return code
+    return row
 
 
-@admins_only
+def going_live(request: web.Request) -> tuple[str, str]:
+    """What the confirm popup on an Add form says will happen, and its yes."""
+    if request[ADMIN]:
+        return "It goes live for everyone straight away.", "Yes, Add"
+    return "An admin checks it before it goes live.", "Send for Approval"
+
+
+def save_label(request: web.Request, row: dict[str, Any]) -> str:
+    """The Save button: Send for Approval when a user edits something live."""
+    return "Send for Approval" if not request[ADMIN] and not row.get("kind") else "Save"
+
+
+def waiting_note(request: web.Request, row: dict[str, Any]) -> str:
+    """The line on an edit page while a change to it waits for approval."""
+    if row.get("kind"):
+        return (
+            "<div class='card note'>⏳ Waiting for approval. Only you can see it.</div>"
+        )
+    if row.get("pending") and request[ADMIN]:
+        return (
+            "<div class='card note'>⏳ A change to this is waiting for approval. "
+            "Saving or removing it here declines that change.</div>"
+        )
+    if row.get("pending"):
+        return (
+            "<div class='card note'>⏳ A change to this is waiting for approval. "
+            "No other change can be sent until it's decided.</div>"
+        )
+    return ""
+
+
+def after(row: dict[str, Any], status: str, path: str) -> str:
+    """Where to go after saving: Waiting for Approval for anything sent for
+    approval or still waiting, else the entry."""
+    return WAITING_PAGE if status.startswith("⏳") or row.get("kind") else path
+
+
+async def withdraw_own(request: web.Request, kind: str, row: dict[str, Any]) -> None:
+    """Removing your own waiting entry takes it back."""
+    message = await approvals.withdraw(
+        request[ACTOR], f"new:{kind}:{approvals.key_of(kind, row)}"
+    )
+    raise done(request, WAITING_PAGE, message)
+
+
 async def code_new(request: web.Request) -> web.Response:
     """Add a fault code: first just the code, so one that's already there is found
     before anything else is typed, then its advice and parts."""
@@ -108,8 +156,9 @@ async def code_new(request: web.Request) -> web.Response:
     if request.method == "POST":
         entry, status = await add_code(request[ACTOR], code, advice, parts)
         if entry:
-            raise done(request, page_path("codes", entry), status)
+            raise done(request, after(entry, status, page_path("codes", entry)), status)
         problem = f"<div class='card note'>{html.escape(status)}</div>"
+    detail, yes = going_live(request)
     return respond(
         request,
         "Add Fault Code",
@@ -121,8 +170,8 @@ async def code_new(request: web.Request) -> web.Response:
             "codes/new",
             "Add Fault Code",
             "Add fault code {code}?",
-            "Yes, Add",
-            "It goes live for everyone straight away.",
+            yes,
+            detail,
             "",
             safe=True,
             fields=f"<input type='hidden' name='code' value='{html.escape(code)}'>"
@@ -134,46 +183,67 @@ async def code_new(request: web.Request) -> web.Response:
     )
 
 
-@admins_only
 async def code_edit(request: web.Request) -> web.Response:
     """Change a code's advice and parts."""
     home = request.app[HOME]
-    code = find_code(request)
+    code = editable(request, "code", request.match_info["id"])
     if request.method == "POST":
         sent = await request.post()
         _, status = await change_code(
             request[ACTOR],
-            code["code"],
+            code,
             str(sent.get("advice", "")),
             str(sent.get("parts", "")),
         )
-        raise done(
-            request, page_path("codes", DATA.codes.get(code["code"], code)), status
-        )
+        raise done(request, after(code, status, page_path("codes", code)), status)
+    back = (
+        (WAITING_PAGE, "Waiting for Approval")
+        if code.get("kind")
+        else (page_path("codes", code), f"Fault code {code['code']}")
+    )
     return respond(
         request,
         f"Edit {code['code']}",
         f"<h1>Edit fault code <code>{html.escape(str(code['code']))}</code></h1>"
-        "<div class='card'>"
-        + form(
-            request,
-            f"{home}codes/{code['id']}/edit",
-            field("Advice", "advice", code.get("advice") or "", "textarea")
-            + field("Parts", "parts", code.get("parts") or "", "textarea"),
-            "Save",
+        + waiting_note(request, code)
+        + "<div class='card'>"
+        + (
+            ""
+            if code.get("pending") and not request[ADMIN]
+            else form(
+                request,
+                f"{home}codes/{code['id']}/edit",
+                field("Advice", "advice", code.get("advice") or "", "textarea")
+                + field("Parts", "parts", code.get("parts") or "", "textarea"),
+                save_label(request, code),
+            )
         )
-        + f"<a class='button quiet' href='{home}{page_path('codes', code)}'>Cancel</a>"
-        "</div>",
-        back=(page_path("codes", code), f"Fault code {code['code']}"),
+        + "<div class='actions'>"
+        f"<a class='button quiet' href='{home}{back[0]}'>Cancel</a>"
+        + (
+            ask_button(
+                request,
+                f"codes/{code['id']}/remove",
+                "Withdraw",
+                "Withdraw it?",
+                "Withdraw",
+                style="quiet",
+            )
+            if code.get("kind")
+            else ""
+        )
+        + "</div></div>",
+        back=back,
     )
 
 
-@admins_only
 async def code_remove(request: web.Request) -> web.Response:
-    """Remove a code, or ask the owner to."""
-    code = find_code(request)
-    status = await remove_code(request[ACTOR], code["code"])
-    raise done(request, "", status)
+    """Remove a code (admins only); your own waiting code is taken back."""
+    code = editable(request, "code", request.match_info["id"])
+    if code.get("kind"):
+        await withdraw_own(request, "code", code)
+    status = await remove_code(request[ACTOR], code)
+    raise done(request, after(code, status, ""), status)
 
 
 def part_fields(values: dict, names: tuple[str, ...] = tuple(PART_FIELDS)) -> str:
@@ -191,7 +261,6 @@ def part_fields(values: dict, names: tuple[str, ...] = tuple(PART_FIELDS)) -> st
     )
 
 
-@admins_only
 async def part_new(request: web.Request) -> web.Response:
     """Add a spare part: first its two numbers, so a part that's already there is
     found before anything else is typed, then its description and location."""
@@ -251,8 +320,13 @@ async def part_new(request: web.Request) -> web.Response:
     if request.method == "POST":
         part, status = await add_part(request[ACTOR], **values)
         if part:
-            raise done(request, f"parts?q={quote(part['part_no'])}", status)
+            raise done(
+                request,
+                after(part, status, f"parts?q={quote(part['part_no'])}"),
+                status,
+            )
         problem = f"<div class='card note'>{html.escape(status)}</div>"
+    detail, yes = going_live(request)
     return respond(
         request,
         "Add Spare Part",
@@ -269,8 +343,8 @@ async def part_new(request: web.Request) -> web.Response:
             "parts/new",
             "Add Part",
             "Add part {part_no}?",
-            "Yes, Add",
-            "{description} goes live for everyone straight away.",
+            yes,
+            detail,
             "",
             safe=True,
             fields=f"<input type='hidden' name='part_no' value='{html.escape(part_no)}'>"
@@ -282,56 +356,85 @@ async def part_new(request: web.Request) -> web.Response:
     )
 
 
-@admins_only
 async def part_edit(request: web.Request) -> web.Response:
     """Change a part's numbers, location or description."""
     home = request.app[HOME]
-    part = find_part(request.match_info["id"])
-    if part is None:
-        raise web.HTTPNotFound()
+    part = editable(request, "part", request.match_info["id"])
     problem, values = "", dict(part)
     if request.method == "POST":
         sent = await request.post()
         values = {name: str(sent.get(name, "")) for name in PART_FIELDS}
         saved, status = await change_part(request[ACTOR], part, values)
         if saved or status.startswith("ℹ️"):
-            raise done(request, f"parts/{part['id']}/edit", status)
+            raise done(request, after(part, status, f"parts/{part['id']}/edit"), status)
         problem = f"<div class='card note'>{html.escape(status)}</div>"
+    back = (
+        (WAITING_PAGE, "Waiting for Approval")
+        if part.get("kind")
+        else ("parts", "Spare Parts")
+    )
     return respond(
         request,
         f"Edit {part['part_no']}",
         f"<h1>Edit part <code>{html.escape(part['part_no'])}</code></h1>{problem}"
-        "<div class='card'>"
-        + form(request, f"{home}parts/{part['id']}/edit", part_fields(values), "Save")
+        + waiting_note(request, part)
+        + "<div class='card'>"
+        + (
+            ""
+            if part.get("pending") and not request[ADMIN]
+            else form(
+                request,
+                f"{home}parts/{part['id']}/edit",
+                part_fields(values),
+                save_label(request, part),
+            )
+        )
         + "<div class='actions'>"
-        f"<a class='button quiet' href='{home}parts?q={quote(part['part_no'])}'>"
-        "Back to the part</a>"
-        + remove_button(
-            request, f"parts/{part['id']}/remove", f"part {part['part_no']}"
+        f"<a class='button quiet' href='{home}{back[0]}'>Cancel</a>"
+        + (
+            ask_button(
+                request,
+                f"parts/{part['id']}/remove",
+                "Withdraw",
+                "Withdraw it?",
+                "Withdraw",
+                style="quiet",
+            )
+            if part.get("kind")
+            else ""
+            if part.get("pending") and not request[ADMIN]
+            else remove_button(
+                request, f"parts/{part['id']}/remove", f"part {part['part_no']}"
+            )
         )
         + "</div></div>",
-        back=("parts", "Spare Parts"),
+        back=back,
     )
 
 
-@admins_only
 async def part_remove(request: web.Request) -> web.Response:
-    """Remove a part, or ask the owner to."""
-    part = find_part(request.match_info["id"])
-    if part is None:
-        raise web.HTTPNotFound()
+    """Remove a part (admins only); your own waiting part is taken back."""
+    part = editable(request, "part", request.match_info["id"])
+    if part.get("kind"):
+        await withdraw_own(request, "part", part)
     status = await remove_part(request[ACTOR], part)
-    raise done(request, "", status)
+    raise done(request, after(part, status, "parts"), status)
 
 
-@admins_only
 async def add_entry(request: web.Request) -> web.Response:
+    """Choose what to add. Everyone can; a user's waits for an admin."""
     home = request.app[HOME]
     return respond(
         request,
         "Add Entry",
         "<h1>Add Entry</h1>"
-        "<p class='muted'>What are you adding?</p><div class='tiles'>"
+        + (
+            "<p class='muted'>What are you adding?</p>"
+            if request[ADMIN]
+            else "<p class='muted'>What are you adding? An admin checks it before "
+            "it goes live.</p>"
+        )
+        + "<div class='tiles'>"
         + "".join(
             f"<a href='{home}{href}'>"
             + SVG.format(size=24, width=1.8, extra="", d=PATHS[kind])
@@ -349,11 +452,9 @@ async def add_entry(request: web.Request) -> web.Response:
             )
         )
         + "</div>",
-        back=("admin", "Admin"),
     )
 
 
-@admins_only
 async def task_list_new(request: web.Request) -> web.Response:
     """Add a task list, asking first. A number that's already used is refused."""
     sent = await request.post() if request.method == "POST" else request.query
@@ -368,8 +469,9 @@ async def task_list_new(request: web.Request) -> web.Response:
         if checked is not None:
             added, status = await add_task_list(request[ACTOR], number, name)
             if added:
-                raise done(request, "task-lists", status)
+                raise done(request, after({}, status, "task-lists"), status)
         problem = f"<div class='card note'>{html.escape(status)}</div>"
+    detail, yes = going_live(request)
     return respond(
         request,
         "Add Task List",
@@ -379,8 +481,8 @@ async def task_list_new(request: web.Request) -> web.Response:
             "task-lists/new",
             "Add Task List",
             "Add task list {number}?",
-            "Yes, Add",
-            "{name} goes live for everyone straight away.",
+            yes,
+            detail,
             "",
             safe=True,
             fields=fields,
@@ -390,12 +492,68 @@ async def task_list_new(request: web.Request) -> web.Response:
     )
 
 
-@admins_only
+async def task_list_edit(request: web.Request) -> web.Response:
+    """Rename a task list."""
+    home = request.app[HOME]
+    row = editable(request, "task_list", int(request.match_info["number"]))
+    problem = ""
+    if request.method == "POST":
+        name = str((await request.post()).get("name", ""))
+        saved, status = await change_task_list(request[ACTOR], row, name)
+        if saved or status.startswith("ℹ️"):
+            raise done(request, after(row, status, "task-lists"), status)
+        problem = f"<div class='card note'>{html.escape(status)}</div>"
+    back = (
+        (WAITING_PAGE, "Waiting for Approval")
+        if row.get("kind")
+        else ("task-lists", "Task Lists")
+    )
+    return respond(
+        request,
+        f"Edit task list {row['number']}",
+        f"<h1>Edit task list {row['number']}</h1>{problem}"
+        + waiting_note(request, row)
+        + "<div class='card'>"
+        + (
+            ""
+            if row.get("pending") and not request[ADMIN]
+            else form(
+                request,
+                f"{home}task-lists/{row['number']}/edit",
+                field("Name", "name", row["name"], maxlength=160, required=True),
+                save_label(request, row),
+            )
+        )
+        + "<div class='actions'>"
+        f"<a class='button quiet' href='{home}{back[0]}'>Cancel</a>"
+        + (
+            ask_button(
+                request,
+                f"task-lists/{row['number']}/remove",
+                "Withdraw",
+                "Withdraw it?",
+                "Withdraw",
+                style="quiet",
+            )
+            if row.get("kind")
+            else ""
+            if row.get("pending") and not request[ADMIN]
+            else remove_button(
+                request,
+                f"task-lists/{row['number']}/remove",
+                f"task list {row['number']}",
+            )
+        )
+        + "</div></div>",
+        back=back,
+    )
+
+
 async def task_list_remove(request: web.Request) -> web.Response:
-    """Remove a task list, or ask the owner to."""
-    number = int(request.match_info["number"])
-    name = DATA.task_lists.get(number)
-    if name is None:
-        raise web.HTTPNotFound()
-    status = await remove_task_list(request[ACTOR], number)
-    raise done(request, "task-lists", status)
+    """Remove a task list (admins only); your own waiting one is taken
+    back."""
+    row = editable(request, "task_list", int(request.match_info["number"]))
+    if row.get("kind"):
+        await withdraw_own(request, "task_list", row)
+    status = await remove_task_list(request[ACTOR], row)
+    raise done(request, after(row, status, "task-lists"), status)

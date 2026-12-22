@@ -6,9 +6,7 @@ import pytest
 
 from site_setup import APPROVED, form_token, signed_in
 from turbine_tech_assist import people
-from turbine_tech_assist.actions import deletes
 from turbine_tech_assist.actions import users as user_actions
-from turbine_tech_assist.browse import history
 
 OWNER = 9999
 ADMIN = 4444
@@ -60,10 +58,6 @@ def db(monkeypatch, site):
         monkeypatch.setattr(user_actions, name, record(name))
     monkeypatch.setattr(user_actions, "notes_add", AsyncMock())
     monkeypatch.setattr(user_actions, "tell_user", tell)
-    monkeypatch.setattr(deletes, "tell_user", tell)
-    monkeypatch.setattr(deletes, "delete_request_remove", AsyncMock())
-    monkeypatch.setattr(deletes, "delete_entry", record("delete_entry"))
-    monkeypatch.setattr(deletes, "send_notification_turbine_tech_assist", AsyncMock())
     return m
 
 
@@ -82,36 +76,46 @@ async def post(client, path, user_id=OWNER, data=None):
     )
 
 
-async def test_admins_see_everyone_with_their_role(client, db):
-    text = await (await get(client, "users", ADMIN)).text()
+async def test_the_owner_sees_everyone_with_their_role(client, db):
+    text = await (await get(client, "users")).text()
 
-    assert "Users (4)" in text
+    assert "People (4)" in text
     for user_id, name, role in (
         (9999, "boss", "Owner"),
         (4444, "ann", "Admin"),
-        (1111, "Sam Smith", "User"),
         (5555, "new_bie", "No access"),
     ):
         assert (
-            f"<a href='/turbine-tech-assist/users/{user_id}'>{name}</a><br>"
-            f"<span class='muted'>{role}</span>"
+            f"<a href='/turbine-tech-assist/users/{user_id}'><span class='grow'>{name}"
+            f"<span class='sub'>{role}"
         ) in text
-    assert "Approved user" not in text
-    assert "<td>01 Nov" in text
+    assert (
+        "<a href='/turbine-tech-assist/users/1111'><span class='grow'>Sam Smith<span class='sub'>"
+        in text
+    )
+    assert "Last seen 01 Nov" in text
+
+
+async def test_admins_see_people_with_access_and_their_emails(client, db):
+    text = await (await get(client, "users", ADMIN)).text()
+
+    assert "People (3)" in text and "new_bie" not in text
+    assert "ann@example.com</span>" in text
+    assert " · Last seen " in text and "Removed " not in text
 
 
 async def test_the_user_list_can_be_searched(client, db):
     text = await (await get(client, "users?q=ann")).text()
 
-    assert "users/4444'>ann</a>" in text
-    assert "users/9999'>boss</a>" not in text
+    assert "users/4444'><span class='grow'>ann<" in text
+    assert "users/9999'><span class='grow'>boss<" not in text
 
 
 async def test_the_user_list_can_be_searched_by_email(client, db):
     text = await (await get(client, "users?q=ANN@example")).text()
 
-    assert "users/4444'>ann</a>" in text
-    assert "users/9999'>boss</a>" not in text
+    assert "users/4444'><span class='grow'>ann<" in text
+    assert "users/9999'><span class='grow'>boss<" not in text
     assert "Search by name or email" in text
 
 
@@ -127,10 +131,18 @@ async def test_a_user_shows_their_email_and_not_their_id(client, db):
     assert "No website login" in without
 
 
-async def test_people_who_are_not_admins_cannot_see_users(client, db):
+async def test_everyone_sees_people_without_emails_or_last_seen(client, db):
     r = await get(client, "users", APPROVED)
+    one = await (await get(client, f"users/{ADMIN}", APPROVED)).text()
 
-    assert r.status == 403
+    text = await r.text()
+    assert r.status == 200 and "People (3)" in text
+    assert "example.com" not in text and "Last seen" not in text
+    assert "placeholder='Search by name'" in text
+    assert "<span class='sub'>Added " in text and " · Invites " in text
+    assert "Joined " not in text and "href='/turbine-tech-assist/users/" not in text
+    assert "example.com" not in one and "Last seen" not in one
+    assert "access_add" not in one and "/name'" not in one
 
 
 @pytest.mark.parametrize(
@@ -173,7 +185,8 @@ async def test_role_changes_ask_in_a_popup_and_only_removes_are_red(client, site
 
     assert (
         "data-confirm='Make Sam Smith an admin?' data-yes='Make Admin' "
-        "data-detail='They&#x27;ll be able to add, edit and delete codes and parts.' "
+        "data-detail='They&#x27;ll be able to add, edit and remove anything "
+        "straight away, and approve what users send in.' "
         "data-safe "
     ) in card
     assert (
@@ -216,24 +229,15 @@ async def test_a_change_that_does_not_fit_the_role_does_nothing(client, db):
 
 async def test_the_owner_sees_and_decides_requests(client, site, db):
     site.requests["access"] = {NEWBIE: "@new_bie"}
-    site.delete_requests = {
-        3: {
-            "id": 3,
-            "kind": "code",
-            "target": "E100",
-            "label": "E100",
-            "user_id": ADMIN,
-        }
-    }
 
     home = page = await (await get(client, "admin")).text()
     access = await post(client, f"requests/access/{NEWBIE}/approve")
     delete = await post(client, "requests/delete/3/deny")
 
     assert "<summary>People (1)</summary>" in home
-    assert "<summary>Content Changes (1)</summary>" in home
+    assert "Content Changes" not in home
     assert "<b>@new_bie</b> wants their access back" in page
-    assert "wants to delete the code: E100" in page
+    assert delete.status == 404
     assert "</svg>Gave new_bie access." in await access.text()
     assert access.url.path.endswith("/admin") and access.url.query_string == ""
     again = await (await get(client, "admin")).text()
@@ -242,9 +246,6 @@ async def test_the_owner_sees_and_decides_requests(client, site, db):
     twice = await post(client, f"requests/access/{NEWBIE}/deny")
     assert "That request has already been dealt with." in await twice.text()
     assert NEWBIE in site.approved
-    assert "</svg>Kept the code: E100" in await delete.text()
-    assert "E100" in site.codes
-    assert (ADMIN, "The code you asked to delete was kept: E100") in db.told
 
 
 async def test_only_the_owner_sees_requests(client, site, db):
@@ -280,47 +281,54 @@ async def test_only_the_owner_renames_someone(client, site, db, monkeypatch):
     assert renamed == [(ADMIN, "Ann Lee")]
     assert site.admins[ADMIN] == "Ann Lee" and site.names[ADMIN] == "Ann Lee"
     assert site.parts[0]["added_by"] == ADMIN
-    assert history(site.parts[0]) == (
-        "<p class='muted history'>Added by Ann Lee<br>"
-        "Edited by Ann Lee (2026-12-01 09:00), boss (2026-12-02 09:00)</p>"
-    )
+    part = await (await get(client, "parts?q=PN123", APPROVED)).text()
+    assert (
+        f"<p class='muted history'>Added by <a href='/turbine-tech-assist/users/"
+        f"{ADMIN}'>Ann Lee</a><br>Edited by <a href='/turbine-tech-assist/users/"
+        f"{ADMIN}'>Ann Lee</a> (2026-12-01 09:00), <a href='/turbine-tech-assist/"
+        f"users/{OWNER}'>boss</a> (2026-12-02 09:00)</p>"
+    ) in part
 
 
-async def test_inviting_is_on_profile_not_the_users_page(client, db):
-    owner = await (await get(client, "users")).text()
+async def test_inviting_is_on_the_people_page_not_profile(client, db):
+    for who in (OWNER, ADMIN, APPROVED):
+        people = await (await get(client, "users", who)).text()
+        profile = await (await get(client, "profile", who)).text()
 
-    assert "Invite Someone" not in owner
+        assert (
+            "<div class='heading'><h1>People" in people
+            and "href='/turbine-tech-assist/invite'>Invite Someone</a></div>" in people
+        )
+        assert "Invite Someone" not in profile
 
 
 async def test_contributions_add_up_and_can_be_sorted(client, db, monkeypatch):
-    monkeypatch.setattr(
-        user_actions, "deletes_count", AsyncMock(return_value={ADMIN: 4})
-    )
     monkeypatch.setattr(
         user_actions,
         "contributions",
         lambda: {
             ADMIN: [{"added": 1, "edits": [{}, {}]}],
-            OWNER: [{"added": 2, "edits": []}],
+            OWNER: [{"added": 1, "edits": []}, {"added": 0, "edits": []}],
         },
     )
 
-    text = await (await get(client, "users?sort=contributions")).text()
+    text = await (await get(client, "users")).text()
     one = await (await get(client, f"users/{ADMIN}")).text()
 
-    assert "<th>Contributions</th>" in text and "<th>Deletes</th>" not in text
-    assert "<b>Contributions</b>" in text
-    assert text.index(">ann</a>") < text.index(">boss</a>")
-    assert f"<a href='/turbine-tech-assist/users/{ADMIN}/contributions'>7</a>" in text
-    assert f"<a href='/turbine-tech-assist/users/{OWNER}/contributions'>2</a>" in text
-    assert (
-        f"href='/turbine-tech-assist/users/{ADMIN}/contributions'><span class='grow'>Contributions</span><span class='muted'>7</span>"
-        in one
+    assert "Added 1 · Edited 2 · Invites 0" in text
+    assert "Sort: <b>Contributions</b>" in text
+    assert text.index("<span class='grow'>ann<") < text.index(
+        "<span class='grow'>boss<"
     )
-    assert "Added:" not in one
+    assert (
+        f"href='/turbine-tech-assist/users/{ADMIN}/contributions'><span class='grow'>"
+        "Edited</span><span class='muted'>2</span>"
+    ) in one
+    assert "Approved" not in text and "Approved" not in one
+    assert "Removed" not in text and "Removed" not in one
 
 
-async def test_admins_see_anyones_contributions_with_what_they_deleted(
+async def test_anyone_sees_contributions_and_the_owner_what_was_removed(
     client, db, monkeypatch
 ):
     from turbine_tech_assist import contributions
@@ -355,30 +363,22 @@ async def test_admins_see_anyones_contributions_with_what_they_deleted(
             ]
         },
     )
-    gone = [
-        {"text": "Fault code deleted: 9\n\nBy: ann", "sent_at": datetime(2026, 12, 11)}
-    ]
-    monkeypatch.setattr(contributions, "deletes_get", AsyncMock(return_value=gone))
-
     theirs = await (await get(client, f"users/{ADMIN}/contributions")).text()
-    refused = await get(client, f"users/{ADMIN}/contributions", APPROVED)
+    seen = await (await get(client, f"users/{ADMIN}/contributions", APPROVED)).text()
 
-    assert "<h1>ann&#x27;s contributions</h1>" in theirs
-    assert "<h2 id='fault-codes'>Fault codes (1)</h2>" in theirs
-    assert "<h2 id='deleted'>Deleted (1)</h2>" in theirs
+    assert "<h1>ann&#x27;s Contributions</h1>" in theirs
+    assert "<h2 id='fault-codes'>Fault Codes (1)</h2>" in theirs
     assert "href='/turbine-tech-assist/library/gearbox/oil-change'" in theirs
     assert "href='/turbine-tech-assist/parts?q=PN123'" in theirs
     assert "Vessels" not in theirs
-    assert "<a class='chip' href='#fault-codes'>Fault codes (1)</a>" in theirs
-    assert "<a class='chip' href='#deleted'>Deleted (1)</a>" in theirs
+    assert "<a class='chip' href='#fault-codes'>Fault Codes (1)</a>" in theirs
     assert "href='/turbine-tech-assist/codes/E100'><span>E100" in theirs
     assert "Added 01 Dec 2026 · Edited 1 time, last 05 Dec 2026" in theirs
-    assert "<span>Fault code 9<span class='sub'>Deleted 11 Dec 2026" in theirs
-    assert "By: ann" not in theirs
+    assert "Removed" not in theirs
     assert theirs.index("id='fault-codes'") < theirs.index("E100")
-    assert theirs.index("E100") < theirs.index("id='deleted'")
     assert f"href='/turbine-tech-assist/users/{ADMIN}'" in theirs
-    assert refused.status == 403
+    assert "href='/turbine-tech-assist/codes/E100'><span>E100" in seen
+    assert "Deleted" not in seen
 
 
 async def test_your_contributions_shows_for_anyone_who_has_some(
@@ -398,24 +398,16 @@ async def test_your_contributions_shows_for_anyone_who_has_some(
     monkeypatch.setattr(
         user_actions,
         "contributions",
-        lambda: {APPROVED: [{"kind": "Vessel", "added": 1, "edits": [{}, {}]}]},
-    )
-    monkeypatch.setattr(
-        user_actions, "deletes_count", AsyncMock(return_value={APPROVED: 1})
+        lambda: {APPROVED: [{"kind": "Fault code", "added": 1, "edits": [{}, {}]}]},
     )
     after = await (await get(client, "profile", APPROVED)).text()
 
-    assert "Your contributions" not in before and "<h2>History</h2>" not in before
+    assert "Your Contributions" not in before and "<h2>History</h2>" not in before
     assert "<h2>Invite</h2>" not in before
-    assert after.index(">Password<") < after.index(">Invite someone<")
-    assert after.index(">Invite someone<") < after.index(">Your contributions<")
-    assert (
-        "href='/turbine-tech-assist/invite'><span class='grow'>Invite someone"
-        "<span class='sub'>Send someone a link to join</span>"
-    ) in before
+    assert after.index(">Password<") < after.index(">Your Contributions<")
     assert (
         "<a href='/turbine-tech-assist/contributions'><span class='grow'>"
-        "Your contributions</span><span class='muted'>4</span></a>"
+        "Your Contributions</span><span class='muted'>3</span></a>"
     ) in after
 
 
@@ -440,12 +432,16 @@ async def test_accepted_invites_are_counted_and_show_who_invited(
     inviter = await (await get(client, f"users/{ADMIN}")).text()
     guest = await (await get(client, f"users/{NEWBIE}")).text()
 
-    assert "<th>Invites</th>" in text and "<b>Invites</b>" in text
-    assert text.index(">ann</a>") < text.index(">boss</a>")
-    assert f"<a href='/turbine-tech-assist/users?invited_by={ADMIN}'>2</a>" in text
-    assert "Users (2)" in theirs and "Invited by ann" in theirs
-    assert ">Sam Smith</a>" in theirs and ">new_bie</a>" in theirs
-    assert ">boss</a>" not in theirs
+    assert " · Invites " in text and "<b>Invites</b>" in text
+    assert text.index("<span class='grow'>ann<") < text.index(
+        "<span class='grow'>boss<"
+    )
+    assert "People (2)" in theirs and "Invited by ann" in theirs
+    assert (
+        "<span class='grow'>Sam Smith<" in theirs
+        and "<span class='grow'>new_bie<" in theirs
+    )
+    assert "<span class='grow'>boss<" not in theirs
     assert (
         f"href='/turbine-tech-assist/users?invited_by={ADMIN}'><span class='grow'>Invites</span><span class='muted'>2</span>"
         in inviter
@@ -461,45 +457,33 @@ async def test_accepted_invites_are_counted_and_show_who_invited(
     )
 
 
-async def test_users_are_listed_by_role_first_then_by_name_on_request(client, db):
-    by_role = await (await get(client, "users")).text()
+async def test_people_can_be_listed_by_role_or_by_name(client, db):
+    by_role = await (await get(client, "users?sort=role")).text()
     by_name = await (await get(client, "users?sort=name")).text()
 
     def order(text):
         names = ("boss", "ann", "Sam Smith", "new_bie")
-        return sorted(names, key=lambda n: text.index(f">{n}</a>"))
+        return sorted(names, key=lambda n: text.index(f"<span class='grow'>{n}<"))
 
     assert order(by_role) == ["boss", "ann", "Sam Smith", "new_bie"]
     assert order(by_name) == ["ann", "boss", "new_bie", "Sam Smith"]
-    assert "Sort: <b>Role</b>" in by_role
+    assert "<b>Role</b>" in by_role and "Sort: <a" in by_role
 
 
 async def test_waiting_requests_show_on_admin_with_a_badge_for_the_owner(
     client, site, db
 ):
-    site.requests["admin"] = {APPROVED: "Sam Smith"}
-    site.delete_requests = {
-        3: {
-            "id": 3,
-            "kind": "part",
-            "target": "1",
-            "label": "PN123 - YAW MOTOR",
-            "user_id": ADMIN,
-        }
-    }
+    site.requests["access"] = {NEWBIE: "new_bie"}
 
     admin_page = await (await get(client, "admin")).text()
     home = await (await get(client, "")).text()
     for_admin = await (await get(client, "", ADMIN)).text()
 
     assert "<h2>Notifications</h2>" in admin_page
-    assert "<div class='card notice ' id='n-changes'>" in admin_page
     assert "<div class='card notice ' id='n-people'>" in admin_page
-    assert "<b>Sam Smith</b> wants admin rights" in admin_page
-    assert "<b>ann</b> wants to delete the part: PN123 - YAW MOTOR" in admin_page
-    assert f"/requests/admin/{APPROVED}/approve'" in admin_page
-    assert "/requests/delete/3/deny'" in admin_page
-    assert "<span class='badge' aria-label='2 waiting'>2</span>" in home
+    assert "<b>new_bie</b> wants their access back" in admin_page
+    assert f"/requests/access/{NEWBIE}/approve'" in admin_page
+    assert "<span class='badge' aria-label='1 waiting'>1</span>" in home
     assert "class='badge'" not in for_admin
 
 

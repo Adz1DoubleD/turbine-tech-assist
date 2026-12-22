@@ -74,13 +74,16 @@ async def db_tables(table: str | None) -> list[dict[str, Any]] | None:
             return await cur.fetchall() or None
 
         if table == "task_lists":
-            await cur.execute("SELECT number, name FROM task_lists ORDER BY number")
+            await cur.execute(
+                "SELECT number, name FROM task_lists WHERE status = 'live' "
+                "ORDER BY number"
+            )
             return await cur.fetchall() or None
 
         if table == "users":
             await cur.execute(
                 "SELECT user_id, name, email, is_admin, is_approved, verified, "
-                "created_at, last_login, alerts FROM users ORDER BY name"
+                "created_at, last_login FROM users ORDER BY name"
             )
             return await cur.fetchall() or None
 
@@ -98,13 +101,14 @@ async def db_tables(table: str | None) -> list[dict[str, Any]] | None:
         if table == "library":
             await cur.execute(
                 "SELECT id, parent_id, type, title, body, sort_order "
-                "FROM library ORDER BY sort_order, id"
+                "FROM library WHERE status = 'live' ORDER BY sort_order, id"
             )
             children: dict[Any, Any] = {}
             for n in await cur.fetchall():
                 children.setdefault(n["parent_id"], []).append(n)
             await cur.execute(
-                "SELECT node_id, path FROM attachments ORDER BY sort_order, id"
+                "SELECT node_id, path FROM attachments WHERE status <> 'waiting' "
+                "ORDER BY sort_order, id"
             )
             files: dict[Any, Any] = {}
             for a in await cur.fetchall():
@@ -133,5 +137,8 @@ async def db_tables(table: str | None) -> list[dict[str, Any]] | None:
                 ]
             return rows or None
 
-        await cur.execute(f"SELECT * FROM `{table}`")
-        return await cur.fetchall()
+        await cur.execute(f"SELECT * FROM `{table}` WHERE status = 'live'")
+        return [
+            {k: v for k, v in row.items() if k not in ("status", "pending")}
+            for row in await cur.fetchall()
+        ]

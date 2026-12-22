@@ -79,7 +79,7 @@ async def test_a_notification_goes_to_every_phone_of_everyone_who_sees_it(
 async def test_a_phone_that_has_gone_is_forgotten(sent, monkeypatch):
     sent.gone.add(PHONE["endpoint"])
 
-    async def push_people(key, user_ids):
+    async def push_people(user_ids):
         return [{"user_id": 3, "push": json.dumps([PHONE])}]
 
     monkeypatch.setattr(push, "push_people", push_people)
@@ -145,7 +145,7 @@ async def test_account_news_is_pushed_once_it_is_saved(monkeypatch):
 
     pushed = []
 
-    async def notes_add(kind, text, user_id=None):
+    async def notes_add(kind, text, path="", user_id=None):
         return 41
 
     async def push_note(note_id):
@@ -154,6 +154,6 @@ async def test_account_news_is_pushed_once_it_is_saved(monkeypatch):
     monkeypatch.setattr(user_actions, "notes_add", notes_add)
     monkeypatch.setattr(user_actions, "push_note", push_note)
 
-    await user_actions.tell_user(4, "Your admin request was approved.")
+    await user_actions.tell_user(4, "Your access request was approved.")
 
     assert pushed == [41]

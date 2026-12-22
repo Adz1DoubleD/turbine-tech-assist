@@ -266,7 +266,7 @@ async def test_search_shows_the_part_of_a_code_that_matched(client):
     )
 
 
-async def test_admins_get_an_add_entry_button_when_no_code_matches(client):
+async def test_everyone_gets_an_add_entry_button_when_no_code_matches(client):
     async def text(path, user=None):
         headers = await signed_in(client, user) if user else await signed_in(client)
         return await (await client.get(path, headers=headers)).text()
@@ -279,12 +279,11 @@ async def test_admins_get_an_add_entry_button_when_no_code_matches(client):
     link = "href='/turbine-tech-assist/add'>Add Entry</a>"
     assert link in owner_new and link in owner_partial
     assert "Add Entry" not in owner_known
-    assert "Add Entry" not in user_new
+    assert link in user_new
     assert "as a new code" not in owner_new
-    assert "Let us know" not in owner_new
 
 
-async def test_others_can_say_something_is_missing(client):
+async def test_users_can_add_what_is_missing(client):
     headers = await signed_in(client)
 
     async def text(q):
@@ -296,6 +295,6 @@ async def test_others_can_say_something_is_missing(client):
 
     found, nothing, code = await text("pump"), await text("zzzzqqq"), await text("E100")
 
-    assert "Something missing? <a href=" in found and ">Let us know</a>" in found
-    assert "Can't find it? <a href=" in nothing
-    assert "Let us know" not in code
+    link = "href='/turbine-tech-assist/add'>Add Entry</a>"
+    assert link in found and link in nothing
+    assert "Add Entry" not in code

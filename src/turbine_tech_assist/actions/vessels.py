@@ -5,10 +5,8 @@ import re
 from typing import Any
 
 from ..db import setting_save, vessel_add, vessel_remove, vessel_update
-from ..helpers import is_owner
 from ..store import DATA
 from . import local_now
-from .deletes import request_delete
 
 MAX_NAME = 60
 DRAFTS = (0.1, 10.0)
@@ -109,9 +107,8 @@ async def change_vessel(
 
 
 async def remove_vessel(user: Any, vessel: dict[str, Any]) -> str:
-    """Remove a vessel if the owner asks, or ask the owner for anyone else."""
-    if not is_owner(user.id):
-        return await request_delete(user, "vessel", vessel["id"], vessel["name"])
+    """Remove a vessel. Vessels are admins' to look after, so it goes straight
+    away."""
     await vessel_remove(vessel["id"])
     DATA.vessels = [v for v in DATA.vessels if v is not vessel]
     return f"✅ Removed {vessel['name']}."
