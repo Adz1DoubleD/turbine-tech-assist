@@ -5,7 +5,7 @@
 
 ### ⚠ BREAKING CHANGES
 
-* run the 3.0 migration before starting 3.0.0 (drops delete_requests, users.alerts, users.changes_seen; adds status/pending columns); /submissions is now /waiting.
+* users' new entries and edits now wait for an admin's approval, only admins can remove things, and the per-kind notification switches are gone (one Notifications switch per device). Old /submissions links no longer work; the page is now Waiting for Approval.
 
 ### Features
 

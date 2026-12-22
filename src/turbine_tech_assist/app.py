@@ -6,7 +6,7 @@ from pathlib import Path
 from aiohttp import web
 
 from .core import DEVICE, HOME, USER
-from .db import notes_get, notes_hide, push_drop, push_save
+from .db import notes_hide, push_drop, push_save, push_targets
 from .icons import PATHS, SVG
 from .settings import SETTINGS
 from .style import STYLE
@@ -234,7 +234,10 @@ async def push_phone(request: web.Request) -> web.Response:
 async def open_note(request: web.Request) -> web.Response:
     """A tapped phone notification: mark it seen on the site and open its page."""
     note_id = int(request.match_info["id"])
-    note = next((n for n in await notes_get(request[USER]) if n["id"] == note_id), None)
+    note = next(
+        (n for n in await push_targets(note_id) if n["user_id"] == request[USER]),
+        None,
+    )
     await notes_hide(request[USER], note_id)
     raise web.HTTPFound(
         request.app[HOME] + (note["path"] if note and note["path"] else "profile")

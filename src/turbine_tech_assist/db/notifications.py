@@ -21,19 +21,23 @@ NEW = (
 
 
 async def notes_count() -> None:
-    """Count each person's new notifications."""
+    """Count each person's new notifications for their Profile badge, and the
+    owner's new joined ones, which are on the Admin page, for its badge."""
     owner = int(SETTINGS.owner_id or 0)
     async with db_session() as cur:
         await cur.execute(
-            "SELECT u.user_id, COUNT(*) AS n FROM users u JOIN notifications n "
+            "SELECT u.user_id, SUM(n.kind <> 'joined') AS n, "
+            "SUM(n.kind = 'joined') AS joined FROM users u JOIN notifications n "
             f"ON {NEW} AND {FOR_THEM} "
             "WHERE u.is_approved = 1 OR u.is_admin = 1 OR u.user_id = %s "
             "GROUP BY u.user_id",
             (owner,),
         )
-        DATA.unread_notes = {
-            int(r["user_id"]): int(r["n"]) for r in await cur.fetchall()
-        }
+        rows = await cur.fetchall()
+        DATA.unread_notes = {int(r["user_id"]): int(r["n"]) for r in rows if r["n"]}
+        DATA.people_unread = sum(
+            int(r["joined"]) for r in rows if int(r["user_id"]) == owner
+        )
 
 
 async def notes_add(
@@ -71,13 +75,15 @@ async def notes_drop(ref: str) -> None:
 
 async def push_targets(note_id: int) -> list[dict[str, Any]]:
     """The person a notification is for, with their phones (push) and the
-    notification's text and path, if they have a phone set up."""
+    notification's text and path, if they have a phone set up and still have
+    access."""
     async with db_session() as cur:
         await cur.execute(
             "SELECT u.user_id, u.push, n.text, n.path FROM notifications n "
             f"JOIN users u ON n.id = %s AND {FOR_THEM} "
-            "WHERE u.push IS NOT NULL",
-            (note_id,),
+            "WHERE u.push IS NOT NULL "
+            "AND (u.is_approved = 1 OR u.is_admin = 1 OR u.user_id = %s)",
+            (note_id, int(SETTINGS.owner_id or 0)),
         )
         return list(await cur.fetchall())
 

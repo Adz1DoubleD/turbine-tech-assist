@@ -279,7 +279,8 @@ async def init_turbine_tech_assist_db() -> None:
                     else:
                         nodes.append(row)
                 await cur.execute(
-                    "SELECT id, node_id, type, path, status, added_by FROM attachments "
+                    "SELECT id, node_id, type, path, status, added_by, added_at "
+                    "FROM attachments "
                     "WHERE node_id IS NOT NULL "
                     "ORDER BY sort_order, id"
                 )
