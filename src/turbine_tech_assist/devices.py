@@ -262,7 +262,7 @@ async def section(request: web.Request) -> str:
         f"Fingerprint Login</span><span class='muted'>{'On' if finger else 'Off'}"
         f"</span><button type='button' class='{'quiet small' if finger else 'small'}'>"
         f"{'Turn Off' if finger else 'Turn On'}</button></div></li>"
-        + "<li><div class='actions'><span class='grow'>Log out on this device</span>"
+        + "<li><div class='actions'><span class='grow'>Log Out on This Device</span>"
         + form(request, f"{home}logout", "", "Log Out").replace(
             "<button type='submit'>", "<button type='submit' class='quiet small'>"
         )

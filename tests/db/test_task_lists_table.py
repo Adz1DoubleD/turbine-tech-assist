@@ -32,13 +32,16 @@ async def test_start_loads_the_tasks(make_cursor, patch_session):
 
 
 @pytest.mark.asyncio
-async def test_tasks_replace_swaps_the_whole_list(make_cursor, patch_session):
+async def test_tasks_replace_swaps_every_live_one(make_cursor, patch_session):
     cur = patch_session(ts, make_cursor())
 
     await ts.task_lists_replace(ROWS)
 
     sql = [c[0] for c in cur.calls]
-    assert sql[:2] == ["START TRANSACTION", "DELETE FROM task_lists"]
+    assert sql[:2] == [
+        "START TRANSACTION",
+        "DELETE FROM task_lists WHERE status = 'live'",
+    ]
     assert [c[1] for c in cur.calls if c[0].startswith("INSERT")] == [
         (3, "Pump Retrofit"),
         (7, "Pump Seals"),
@@ -53,6 +56,7 @@ async def test_export_reads_the_table(make_cursor, patch_session):
     )
 
     assert await ts.db_tables("task_lists") == ROWS
-    assert "SELECT number, name FROM task_lists ORDER BY number" in [
-        c[0] for c in cur.calls
-    ]
+    assert (
+        "SELECT number, name FROM task_lists WHERE status = 'live' ORDER BY number"
+        in [c[0] for c in cur.calls]
+    )

@@ -1,8 +1,8 @@
 """Phone notifications: the site's own notifications, also pushed to the phones
 people have allowed them on. They're web push messages signed with the PUSH_KEY
 setting (a VAPID private key); without it nothing is pushed and the site
-doesn't offer it. Each person's switches decide what reaches their phone, just
-as they decide what shows on the site."""
+doesn't offer it. Each device's own Notifications switch, on Profile, decides
+whether it gets them."""
 
 import asyncio
 import base64
@@ -101,11 +101,11 @@ def new_key() -> str:
 
 
 async def push_to(key: str | None, user_ids: list[int], text: str, url: str) -> None:
-    """Push to these people's phones: feedback replies when their replies
-    switch (key) is on, or the owner's requests (key None, always)."""
+    """Push to these people's devices, such as feedback replies or the
+    owner's requests; key names the kind, so repeats replace each other."""
     if not SETTINGS.push_key:
         return
     try:
-        await send(await push_people(key, user_ids), text, url, f"{key}:{url}")
+        await send(await push_people(user_ids), text, url, f"{key}:{url}")
     except Exception as e:
         sentry_sdk.capture_exception(e)

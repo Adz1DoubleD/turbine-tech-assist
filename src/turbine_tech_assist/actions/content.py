@@ -1,4 +1,7 @@
-"""Content pages and folders, and the photos and PDFs attached to pages."""
+"""Library pages and folders, and the photo or PDF attached to a page. Admins
+change them straight away; a user's change waits for an admin (approvals). A
+user can keep building inside their own waiting folder, and it all stays one
+submission."""
 
 import asyncio
 import re
@@ -13,14 +16,13 @@ from ..db import (
     content_add,
     content_delete,
     content_update,
+    waiting_update,
 )
-from ..helpers import is_owner, library_order, page_path
-from ..notify import send_notification_turbine_tech_assist
+from ..helpers import library_order, page_path
 from ..settings import SETTINGS
 from ..storage import r2
 from ..store import DATA
-from . import local_now
-from .deletes import request_delete
+from . import approvals, local_now
 
 MAX_TITLE = 60
 MAX_BODY = 5000
@@ -71,7 +73,7 @@ def tidy_text(body: str) -> str:
 
 
 def where(node_id: int | None) -> str:
-    """A content item's place, such as "Service › Oils", or "Library"."""
+    """A live content item's place, such as "Service › Oils", or "Library"."""
     nodes = {n["id"]: n for n in DATA.content}
     names: list[str] = []
     while node_id in nodes:
@@ -80,13 +82,17 @@ def where(node_id: int | None) -> str:
     return " › ".join(names) or "Library"
 
 
-def folder_places(skip: set[int] | None = None) -> list[tuple[int, str]]:
+def folder_places(
+    skip: set[int] | None = None, user_id: Any = None
+) -> list[tuple[int, str]]:
     """Every folder something can go in, as its id and place such as
-    "Service › Oils", in library order, leaving out the ids in skip."""
+    "Service › Oils", in library order, leaving out the ids in skip. With
+    user_id, that person's own waiting folders are in it too."""
+    every = approvals.nodes(user_id) if user_id is not None else approvals.nodes(0)
     return sorted(
         (
-            (n["id"], where(n["id"]))
-            for n in DATA.content
+            (n["id"], approvals.place(n["id"], user_id))
+            for n in every.values()
             if n["type"] == "folder" and n["id"] not in (skip or set())
         ),
         key=lambda p: [library_order(s) for s in p[1].split(" › ")],
@@ -94,7 +100,7 @@ def folder_places(skip: set[int] | None = None) -> list[tuple[int, str]]:
 
 
 def find_node(node_id: int | str | None) -> dict[str, Any] | None:
-    """The content item with this id, if there is one."""
+    """The live content item with this id, if there is one."""
     return next(
         (n for n in DATA.content if str(n["id"]) == str(node_id)),
         None,
@@ -102,8 +108,16 @@ def find_node(node_id: int | str | None) -> dict[str, Any] | None:
 
 
 def has_file(node_id: int) -> bool:
-    """Whether a page has a photo or PDF attached."""
+    """Whether a live page has a photo or PDF attached."""
     return any(a["node_id"] == node_id for a in DATA.attachments)
+
+
+def waiting_file(node_id: int) -> dict[str, Any] | None:
+    """A file waiting for approval on this page, if there is one."""
+    return next(
+        (w for w in DATA.waiting if w["kind"] == "file" and w["node_id"] == node_id),
+        None,
+    )
 
 
 def title_problem(
@@ -111,20 +125,30 @@ def title_problem(
 ) -> str | None:
     """Why a title can't be used in a folder, or None if it can. A page's
     address ends with its title in words, so no two in the same folder can
-    share those words, and the site's own words (new, edit, remove) are kept."""
+    share those words, waiting ones included, and the site's own words (new,
+    edit, remove) are kept."""
     wanted = page_path("library", {"title": title, "parent_id": parent})
+    words = wanted.rsplit("/", 1)[1]
     clash = next(
         (
             n
-            for n in DATA.content
-            if n["id"] != node_id and page_path("library", n) == wanted
+            for n in [
+                *DATA.content,
+                *(w for w in DATA.waiting if w["kind"] == "library"),
+            ]
+            if n["id"] != node_id
+            and n["parent_id"] == parent
+            and page_path("library", {"title": n["title"], "parent_id": parent})
+            == wanted
         ),
         None,
     )
     if not 0 < len(title) <= MAX_TITLE:
         return f"Keep the title between 1 and {MAX_TITLE} characters."
-    if wanted.rsplit("/", 1)[1] in ("", "new", "edit", "remove"):
+    if words in ("", "new", "edit", "remove"):
         return "Choose a title with other words in it."
+    if clash and clash.get("kind"):
+        return f"A page called {clash['title']} is waiting for approval in this folder."
     if clash:
         return f"A library page called {clash['title']} is already in this folder."
     return None
@@ -147,136 +171,154 @@ async def add_item(
     body: str | None = None,
     file: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any] | None, str]:
-    """Add a page or folder, with a file if given. Returns the new item, or None
-    and why it wasn't added."""
+    """Add a page or folder, with a file if given: live for an admin, waiting
+    for anyone else. Returns the new item, or None and why it wasn't added."""
     if not DATA.content_loaded:
         return None, "⚠️ The content didn't load, so it can't be changed."
     title = title.strip()
     body = tidy_text(body or "")
+    admin = approvals.is_admin(user.id)
+    live = find_node(parent)
+    waiting = approvals.new("library", parent)
     async with SAVING:
-        problem = title_problem(parent, title)
+        problem = (
+            None
+            if parent is None
+            or (live and live["type"] == "folder")
+            or (
+                not live
+                and waiting
+                and waiting["type"] == "folder"
+                and waiting["added_by"] == user.id
+                and not admin
+            )
+            else "⚠️ Pick a folder."
+        ) or title_problem(parent, title)
         if not problem and kind == "page" and len(body or "") > MAX_BODY:
             problem = f"Keep the text to {MAX_BODY} characters. It's {len(body or '')}."
+        if not problem and not admin and not approvals.new("library", parent):
+            problem = approvals.full(user.id)
         if problem:
-            return None, f"⚠️ {problem}"
+            return None, problem if problem.startswith("⚠️") else f"⚠️ {problem}"
         node = await content_add(
-            parent, kind, title, body if kind == "page" else None, user.id
+            parent,
+            kind,
+            title,
+            body if kind == "page" else None,
+            user.id,
+            "live" if admin else "waiting",
         )
-        DATA.content.append(node)
+        node["pending"] = None
+        if admin:
+            DATA.content.append(node)
+    if not admin:
+        message = await approvals.submitted(user, "library", node)
+        if file:
+            await attach(user, node, file, waiting=True)
+        return node, message
     if file:
         await attach(user, node, file)
-    await send_notification_turbine_tech_assist(
-        user, "content_added", where(node["id"]), path=page_path("library", node)
-    )
     return node, f"✅ Added · {where(node['id'])}"
 
 
 async def change_item(
-    user: Any, node: dict[str, Any], field: str, value: str
+    user: Any, node: dict[str, Any], typed: dict[str, Any], approved: bool = False
 ) -> tuple[bool, str]:
-    """Change a content item's title or a page's text, as one edit with one alert."""
-    value = value.strip() if field == "title" else tidy_text(value)
+    """Change an item's title, a page's text, or move it (parent_id, None for
+    the homepage), as one edit per field. A sender changes their own waiting
+    item in place; a user's edit of a live one waits for an admin as one
+    submission, unless it's being approved now."""
+    values = {
+        f: (v.strip() if f == "title" else tidy_text(v) if f == "body" else v)
+        for f, v in typed.items()
+        if f in ("title", "body", "parent_id")
+    }
+    values = {f: v for f, v in values.items() if (node.get(f) or "") != (v or "")}
+    if not values:
+        return False, "ℹ️ No change."
+    nodes = {n["id"]: n for n in DATA.content}
+    parent = values.get("parent_id", node["parent_id"])
+    above = parent if "parent_id" in values else None
+    while above in nodes and above != node["id"]:
+        above = nodes[above]["parent_id"]
     async with SAVING:
-        if field == "title":
-            problem = title_problem(node["parent_id"], value, node["id"])
-        else:
-            problem = (
-                f"Keep the text to {MAX_BODY} characters. It's {len(value)}."
-                if len(value) > MAX_BODY
-                else None
+        if "parent_id" in values and parent is not None:
+            if (nodes.get(parent) or {}).get("type") != "folder":
+                return False, "⚠️ Pick a folder to move it to."
+            if above == node["id"]:
+                return False, "⚠️ A folder can't go inside itself."
+        if "body" in values and len(values["body"]) > MAX_BODY:
+            return (
+                False,
+                f"⚠️ Keep the text to {MAX_BODY} characters. "
+                f"It's {len(values['body'])}.",
             )
+        problem = (
+            title_problem(parent, values.get("title", node["title"]), node["id"])
+            if "title" in values or "parent_id" in values
+            else None
+        )
         if problem:
             return False, f"⚠️ {problem}"
-        old = node[field]
-        if (old or "") == value:
-            return False, "ℹ️ No change."
-        editor = user.id
+        if node.get("kind") == "library":
+            await waiting_update("library", node["id"], values)
+            node.update(values)
+            return True, "✅ Saved. It's still waiting for approval."
+        if not approved and not approvals.is_admin(user.id):
+            message = await approvals.propose(user, "library", node, values)
+            return message.startswith("⏳"), message
         edited_at = local_now().strftime("%Y-%m-%d %H:%M")
-        await content_update(node["id"], field, value, editor, edited_at, old)
-        node[field] = value
-        node["edits"] = (node.get("edits") or []) + [
-            {"by": editor, "at": edited_at, "changes": {field: [old, value]}}
-        ]
-    await send_notification_turbine_tech_assist(
-        user,
-        "content_edited",
-        where(node["id"]),
-        message=f"Title: {old} → {value}" if field == "title" else "Text changed",
-        undo=None
-        if is_owner(user.id)
-        else f"turbine:undo:content:{node['id']}:{len(node['edits']) - 1}",
-        was=old,
-        path=page_path("library", node),
-    )
+        for field, value in values.items():
+            old = node[field]
+            await content_update(node["id"], field, value, user.id, edited_at, old)
+            node[field] = value
+            node["edits"] = (node.get("edits") or []) + [
+                {"by": user.id, "at": edited_at, "changes": {field: [old, value]}}
+            ]
+    if not approved:
+        await approvals.drop_change(
+            "library", node, "The entry changed since you edited it."
+        )
     return True, f"✅ Saved · {where(node['id'])}"
 
 
-async def move_item(
-    user: Any, node: dict[str, Any], parent: int | None
-) -> tuple[bool, str]:
-    """Move a page or folder into another folder, or onto the homepage when
-    parent is None, as one edit with one alert. A folder can't go inside itself,
-    and the title has to be free in the folder it goes to."""
-    nodes = {n["id"]: n for n in DATA.content}
-    if parent is not None and (nodes.get(parent) or {}).get("type") != "folder":
-        return False, "⚠️ Pick a folder to move it to."
-    above = parent
-    while above in nodes:
-        if above == node["id"]:
-            return False, "⚠️ A folder can't go inside itself."
-        above = nodes[above]["parent_id"]
-    async with SAVING:
-        old = node["parent_id"]
-        if old == parent:
-            return False, "ℹ️ No change."
-        problem = title_problem(parent, node["title"], node["id"])
-        if problem:
-            return False, f"⚠️ {problem}"
-        editor = user.id
-        edited_at = local_now().strftime("%Y-%m-%d %H:%M")
-        await content_update(node["id"], "parent_id", parent, editor, edited_at, old)
-        node["parent_id"] = parent
-        node["edits"] = (node.get("edits") or []) + [
-            {"by": editor, "at": edited_at, "changes": {"parent_id": [old, parent]}}
-        ]
-    await send_notification_turbine_tech_assist(
-        user,
-        "content_edited",
-        where(node["id"]),
-        message=f"Moved from {where(old) if old else 'Homepage'}",
-        undo=None
-        if is_owner(user.id)
-        else f"turbine:undo:content:{node['id']}:{len(node['edits']) - 1}",
-        path=page_path("library", node),
-    )
-    return True, f"✅ Moved · {where(node['id'])}"
-
-
 async def remove_item(user: Any, node: dict[str, Any]) -> str:
-    """Delete a content item if the owner asks, or ask the owner for anyone else.
-    A folder has to be empty first."""
-    nodes = DATA.content
-    if any(n["parent_id"] == node["id"] for n in nodes):
-        return "⚠️ That folder has pages in it. Delete them first."
+    """Delete a live item. Only admins can. A folder has to be empty of live
+    items first; anything waiting inside it is declined, and its sender told."""
+    if not approvals.is_admin(user.id):
+        return "⚠️ Only admins can remove things."
+    if any(n["parent_id"] == node["id"] for n in DATA.content):
+        return "⚠️ That folder has pages in it. Remove them first."
     label = where(node["id"])
-    if not is_owner(user.id):
-        return await request_delete(user, "content", node["id"], label)
+    for inside in [
+        s
+        for s in approvals.queue()
+        if s["what"] == "new"
+        and s["row"].get("parent_id", s["row"].get("node_id")) == node["id"]
+    ]:
+        what = approvals.label(inside["kind"], inside["row"], inside["by"])
+        await approvals.throw_away(inside)
+        await approvals.tell_sender(
+            inside["by"], f"Declined: {what}\n\nWhy: {label} was removed."
+        )
+    await approvals.drop_change("library", node, "The page was removed.")
     await content_delete(node["id"])
-    nodes.remove(node)
+    DATA.content.remove(node)
     DATA.attachments[:] = [a for a in DATA.attachments if a["node_id"] != node["id"]]
-    await send_notification_turbine_tech_assist(user, "content_deleted", label)
-    return f"✅ Deleted · {label}"
+    return f"✅ Removed · {label}"
 
 
 async def attach(
-    user: Any, node: dict[str, Any], file: dict[str, Any]
+    user: Any, node: dict[str, Any], file: dict[str, Any], waiting: bool = False
 ) -> dict[str, Any] | None:
     """Attach a file to a page: into R2 storage, or the files folder without R2.
-    file has "type" ("photo" or "document") and its "data". None if it couldn't
-    be saved anywhere."""
+    file has "type" ("photo" or "document") and its "data". A waiting file is
+    kept for approval. None if it couldn't be saved anywhere."""
     folder, ext = FOLDERS[file["type"]]
     base = re.sub(r"\W+", "_", node["title"].lower()).strip("_") or "file"
-    taken = {a["path"] for a in DATA.attachments}
+    taken = {a["path"] for a in DATA.attachments} | {
+        w["path"] for w in DATA.waiting if w["kind"] == "file"
+    }
     path, n = f"{folder}/{base}.{ext}", 2
     while path in taken or (
         SETTINGS.files_dir and (Path(SETTINGS.files_dir) / path).exists()
@@ -298,46 +340,53 @@ async def attach(
     if not stored:
         return None
 
-    attachment = await attachment_add(node["id"], file["type"], path, user.id)
-    DATA.attachments.append(attachment)
+    attachment = await attachment_add(
+        node["id"], file["type"], path, user.id, "waiting" if waiting else "saved"
+    )
+    if waiting:
+        await approvals.submitted(user, "file", attachment)
+    else:
+        DATA.attachments.append(attachment)
     return attachment
 
 
 async def set_file(user: Any, node: dict[str, Any], file: dict[str, Any]) -> str:
-    """Add a file to a page, or replace its file if the owner does it."""
-    replaced = 0
+    """Add or replace a page's file: an admin straight away; anyone else's
+    waits for approval, as part of their own waiting page or on its own."""
+    admin = approvals.is_admin(user.id)
+    earlier = waiting_file(node["id"])
+    if node.get("kind") == "library" or not admin:
+        if node.get("pending"):
+            return "⏳ A change to this is already waiting for approval."
+        if earlier and earlier["added_by"] != user.id:
+            return "⏳ A file for this page is already waiting for approval."
+        if earlier:
+            await approvals.throw_away({"rows": [earlier]})
+        elif node.get("kind") != "library" and (problem := approvals.full(user.id)):
+            return problem
+        added = await attach(user, node, file, waiting=True)
+        if added is None:
+            return "⚠️ Couldn't save the file. Try again later."
+        return (
+            "✅ Saved. It's still waiting for approval."
+            if node.get("kind") == "library"
+            else "⏳ Sent for approval. Only you can see the file until an admin "
+            "approves it."
+        )
     if has_file(node["id"]):
-        if not is_owner(user.id):
-            return "⚠️ Only the owner can replace or remove a file."
-        replaced = await attachments_remove(node["id"])
+        await attachments_remove(node["id"])
         DATA.attachments[:] = [
             a for a in DATA.attachments if a["node_id"] != node["id"]
         ]
-    added = await attach(user, node, file)
-    if added is None:
+    if await attach(user, node, file) is None:
         return "⚠️ Couldn't save the file. Try again later."
-    await send_notification_turbine_tech_assist(
-        user,
-        "content_edited",
-        where(node["id"]),
-        message="File replaced" if replaced else "File added",
-        undo=None if is_owner(user.id) else f"turbine:undo:file:{added['id']}:0",
-        path=page_path("library", node),
-    )
     return f"✅ Saved · {where(node['id'])}"
 
 
 async def remove_file(user: Any, node: dict[str, Any]) -> str:
-    """The owner takes the file off a page; its text stays."""
-    if not is_owner(user.id):
-        return "⚠️ Only the owner can replace or remove a file."
+    """Take the file off a live page; its text stays. Only admins can."""
+    if not approvals.is_admin(user.id):
+        return "⚠️ Only admins can remove things."
     await attachments_remove(node["id"])
     DATA.attachments[:] = [a for a in DATA.attachments if a["node_id"] != node["id"]]
-    await send_notification_turbine_tech_assist(
-        user,
-        "content_edited",
-        where(node["id"]),
-        message="File removed",
-        path=page_path("library", node),
-    )
     return f"✅ File removed · {where(node['id'])}"

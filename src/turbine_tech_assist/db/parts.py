@@ -12,13 +12,21 @@ async def part_add(
     added_by: int | None = None,
     stock_no: str | None = None,
     location: str | None = None,
+    status: str = "live",
 ) -> int | None:
     async with db_session() as cur:
         await cur.execute(
             "INSERT IGNORE INTO parts "
-            "(part_no, stock_no, location, description, added_by) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (part_no, stock_no or None, location or None, description, added_by),
+            "(part_no, stock_no, location, description, added_by, status) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (
+                part_no,
+                stock_no or None,
+                location or None,
+                description,
+                added_by,
+                status,
+            ),
         )
         return cur.lastrowid if cur.rowcount else None
 

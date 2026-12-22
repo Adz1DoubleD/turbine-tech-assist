@@ -64,7 +64,7 @@ async def test_startup_finds_the_owner_before_counting_notifications(
 
     assert SETTINGS.owner_id == "7"
     ((_, params),) = [c for c in cur.calls if "JOIN notifications" in c[0]]
-    assert params == ("replies", 7)
+    assert params == (7,)
 
 
 @pytest.mark.asyncio
@@ -102,7 +102,7 @@ async def test_startup_loads_saved_requests(monkeypatch, make_cursor, patch_sess
     await db.init_turbine_tech_assist_db()
 
     assert DATA.requests["access"] == {5: "Five"}
-    assert DATA.requests["admin"] == {6: "6"}
+    assert set(DATA.requests) == {"access", "name"}
 
 
 @pytest.mark.asyncio

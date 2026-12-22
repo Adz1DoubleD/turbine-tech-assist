@@ -4,6 +4,7 @@ from aiohttp import web
 
 from . import (
     account,
+    approving,
     asking,
     auth,
     browse,
@@ -66,6 +67,7 @@ def add_web_routes(
         ("/parts/new", manage.part_new),
         ("/parts/{id}/edit", manage.part_edit),
         ("/task-lists/new", manage.task_list_new),
+        (r"/task-lists/{number:\d{1,4}}/edit", manage.task_list_edit),
         ("/feedback", asking.feedback),
         ("/profile", account.profile),
         (r"/users/{id:\d+}/contributions", contributions.contributions),
@@ -75,7 +77,7 @@ def add_web_routes(
         (r"/library/{id:\d+}/move", content.item_move),
         ("/import", transfers.imports),
         ("/invite", login.invite),
-        ("/admin/feedback", people.feedback),
+        ("/admin/feedback", asking.owner_feedback),
         ("/vessels", vessels.vessels),
         ("/wtg/viewers", turbines.viewers),
         ("/tidal", tidal.tidal),
@@ -92,6 +94,9 @@ def add_web_routes(
         ("/profile/name", asking.name_change),
         (r"/library/{id:\d+}/remove", content.item_remove),
         (r"/undo/{ref:[a-z_]+:\d+:\d+}", people.undo),
+        ("/approvals/approve", approving.approve),
+        ("/approvals/decline", approving.decline),
+        ("/approvals/withdraw", approving.withdraw),
         (r"/vessels/{id:\d+}/remove", vessels.vessel_delete),
         ("/devices/{id}/rename", devices.rename),
         ("/devices/{id}/remove", devices.remove),
@@ -104,6 +109,7 @@ def add_web_routes(
     site.router.add_post("/passkey/remove", passkeys.remove)
     site.router.add_post("/vessels/clearance", vessels.keel_clearance)
     site.router.add_get("/add", manage.add_entry)
+    site.router.add_get("/waiting", approving.submissions)
     site.router.add_get("/admin", people.admin)
     site.router.add_get("/admin/stats", stats.stats)
     site.router.add_get("/contributions", contributions.contributions)

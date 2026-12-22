@@ -72,10 +72,10 @@ SCRIPT = """
       link.origin !== location.origin) return;
     if (link.pathname === location.pathname && link.search === location.search &&
       link.hash) return;
-    busy(link);
+    setTimeout(function () { if (!e.defaultPrevented) busy(link); });
   });
   document.addEventListener('submit', function (e) {
-    if (!e.defaultPrevented) busy(e.submitter);
+    setTimeout(function () { if (!e.defaultPrevented) busy(e.submitter); });
   });
   var startY = null;
   var pulled = 0;

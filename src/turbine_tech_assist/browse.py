@@ -4,16 +4,18 @@ import html
 import mimetypes
 import re
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 from aiohttp import web
 
 from . import weather
+from .approving import field_name, shown
 from .core import (
     ADMIN,
     HOME,
     MOST,
-    let_us_know,
+    USER,
     remove_button,
     respond,
     show_all,
@@ -26,31 +28,74 @@ from .helpers import (
     library_order,
     page_path,
 )
-from .pages import PATHS, SVG, markdown
+from .icons import PATHS, SVG
+from .pages import markdown
 from .settings import SETTINGS
 from .site_map import middle
 from .storage import r2
 from .store import DATA
 
 
-def history(item: dict) -> str:
-    """Who added something and the last few people who changed it. People are
-    kept as account numbers and named from the users list; names from before
-    then, of people no longer on it, are kept as they were."""
+def history(request: web.Request, kind: str, item: dict) -> str:
+    """Who added something and the last few people who changed it, each name
+    opening their page on People. Admins also get every edit, newest first,
+    with Undo. People are kept as account numbers and named from the users
+    list; names from before then, of people no longer on it, are kept as they
+    were."""
+    home = request.app[HOME]
+
+    def who(person: Any) -> str:
+        name = html.escape(str(DATA.names.get(person) or person))
+        return (
+            f"<a href='{home}users/{person}'>{name}</a>"
+            if person in DATA.names
+            else name
+        )
+
     lines = []
     if item.get("added_by"):
-        by = item["added_by"]
-        lines.append(f"Added by {html.escape(str(DATA.names.get(by, by)))}")
+        lines.append(f"Added by {who(item['added_by'])}")
     edits = item.get("edits") or []
     if edits:
         names = ", ".join(
-            html.escape(str(DATA.names.get(e.get("by"), e.get("by"))))
-            + f" ({html.escape(str(e.get('at') or ''))})"
+            who(e.get("by")) + f" ({html.escape(str(e.get('at') or ''))})"
             for e in edits[-3:]
         )
         more = f" and {len(edits) - 3} more" if len(edits) > 3 else ""
         lines.append(f"Edited by {names}{more}")
-    return f"<p class='muted history'>{'<br>'.join(lines)}</p>" if lines else ""
+    summary = f"<p class='muted history'>{'<br>'.join(lines)}</p>" if lines else ""
+    if not request[ADMIN] or not edits:
+        return summary
+    key = item["number"] if kind == "task_list" else item["id"]
+    here = request.path_qs.removeprefix(home)
+    return (
+        summary
+        + f"<details class='card history'><summary>Edit history ({len(edits)})</summary>"
+        + "".join(
+            f"<div class='diff'><b>{who(e.get('by'))}</b> "
+            f"<span class='muted'>{html.escape(str(e.get('at') or ''))}"
+            + (" · an undo" if e.get("undo") else "")
+            + "</span>"
+            + "".join(
+                f"<div><b>{html.escape(field_name(field))}</b>"
+                f"<div class='was'>{html.escape(shown(field, old))}</div>"
+                f"<div class='now'>{html.escape(shown(field, new))}</div></div>"
+                for field, (old, new) in (e.get("changes") or {}).items()
+            )
+            + (
+                ""
+                if e.get("undo")
+                else f"<a class='button quiet small' href='{home}undo/{kind}:{key}:{i}' "
+                "data-ask='Undo this edit?' data-detail='This puts back what was "
+                "there before. If it&#x27;s been changed again since, nothing is "
+                f"undone.' data-post-next='{html.escape(here)}' data-yes='Undo'>"
+                "Undo</a>"
+            )
+            + "</div>"
+            for i, e in reversed(list(enumerate(edits)))
+        )
+        + "</details>"
+    )
 
 
 async def home(request: web.Request) -> web.Response:
@@ -88,21 +133,21 @@ async def home(request: web.Request) -> web.Response:
                     "codes",
                     "code",
                     "Fault Codes",
-                    f"{len(DATA.codes):,} codes",
+                    f"{len(DATA.codes):,} code{'s' if len(DATA.codes) != 1 else ''}",
                     True,
                 ),
                 (
                     "parts",
                     "part",
                     "Spare Parts",
-                    f"{len(DATA.parts):,} parts",
+                    f"{len(DATA.parts):,} part{'s' if len(DATA.parts) != 1 else ''}",
                     True,
                 ),
                 (
                     "task-lists",
                     "list",
                     "Task Lists",
-                    f"{len(task_lists)} lists",
+                    f"{len(task_lists):,} list{'s' if len(task_lists) != 1 else ''}",
                     bool(task_lists),
                 ),
                 ("wtg", "wtg", "Turbine Map", f"{turbines} WTGs", bool(wtgs)),
@@ -127,15 +172,12 @@ async def home(request: web.Request) -> web.Response:
         + (
             "<h2 id='library'>Library</h2>"
             + (f"<ul class='list'>{top_links}</ul>" if top_links else "")
-            + (
-                f"<div class='actions'><a class='button' href='{home}library/new"
-                "?parent=0'>Add Here</a></div>"
-                if request[ADMIN]
-                else let_us_know(
-                    request, "Something missing?", "Missing from the library"
-                )
-            )
-        ),
+        )
+        + f"<a class='button quiet people' href='{home}users'>"
+        + SVG.format(size=20, width=2, extra="", d=PATHS["people"])
+        + f"People · {len(DATA.approved)} technician"
+        + ("s" if len(DATA.approved) != 1 else "")
+        + "</a>",
     )
 
 
@@ -146,12 +188,8 @@ async def task_lists(request: web.Request) -> web.Response:
     numbers = find_task_lists(text) if text else sorted(every)
     items = "".join(
         f"<div class='row'><span><code>{n}</code> {html.escape(every[n])}</span>"
-        + (
-            remove_button(request, f"task-lists/{n}/remove", f"task list {n}", "remove")
-            if request[ADMIN]
-            else ""
-        )
-        + "</div>"
+        f"<a class='button quiet small edit' href='{home}task-lists/{n}/edit'>Edit</a>"
+        "</div>"
         for n in numbers
     )
     return respond(
@@ -166,22 +204,15 @@ async def task_lists(request: web.Request) -> web.Response:
             if items
             else f"<div class='card'>No task lists match <b>{html.escape(text)}</b>.</div>"
         )
+        + "<div class='actions'>"
         + (
-            "<div class='actions'>"
-            f"<a class='button' href='{home}task-lists/new'>Add Task List</a>"
-            + (
-                "<button type='button' class='quiet' onclick=\"this.textContent="
-                "document.getElementById('task-lists').classList.toggle('editing')"
-                "?'Done':'Edit'\">Edit</button>"
-                if items
-                else ""
-            )
-            + "</div>"
-            if request[ADMIN]
-            else let_us_know(
-                request, "Something missing?", "Missing from task lists", "task-lists"
-            )
-        ),
+            "<button type='button' class='quiet' onclick=\"this.textContent="
+            "document.getElementById('task-lists').classList.toggle('editing')"
+            "?'Done':'Edit'\">Edit</button>"
+            if items
+            else f"<a class='button' href='{home}task-lists/new'>Add Task List</a>"
+        )
+        + "</div>",
         back=("", "Home"),
     )
 
@@ -196,15 +227,8 @@ async def codes(request: web.Request) -> web.Response:
             "Fault Codes",
             f"<h1>Fault Codes</h1><form class='search' action='{home}codes'>"
             f"<input type='search' name='q' aria-label='Fault code' placeholder="
-            f"'Search {len(codes):,} fault codes' required autofocus>"
-            "<button type='submit'>Search</button></form>"
-            + (
-                f"<a class='button' href='{home}codes/new'>Add Fault Code</a>"
-                if request[ADMIN]
-                else let_us_know(
-                    request, "Something missing?", "Missing from fault codes", "codes"
-                )
-            ),
+            f"'Search {len(codes):,} fault code{'s' if len(codes) != 1 else ''}' required autofocus>"
+            "<button type='submit'>Search</button></form>",
             back=("", "Home"),
         )
     match = codes.get(text)
@@ -233,15 +257,8 @@ async def codes(request: web.Request) -> web.Response:
         + (
             f"<a class='button' href='{home}codes/new?code={quote(text)}'>"
             f"Add {html.escape(text)} as a new code</a>"
-            if request[ADMIN] and text not in codes
+            if text not in codes
             else ""
-            if request[ADMIN]
-            else let_us_know(
-                request,
-                "Can't find it?",
-                f"Can't find fault code: {text}",
-                f"codes?q={text}",
-            )
         ),
         back=("codes", "Fault Codes"),
     )
@@ -276,9 +293,16 @@ async def code(request: web.Request) -> web.Response:
             if (match["advice"] or "").strip() or (match["parts"] or "").strip()
             else ""
         )
-        + history(match)
+        + history(request, "code", match)
         + (
-            "<div class='actions'>"
+            "<div class='card note'>⏳ A change to this is waiting for approval.</div>"
+            if match.get("pending")
+            else ""
+        )
+        + (
+            ""
+            if match.get("pending") and not request[ADMIN]
+            else "<div class='actions'>"
             f"<a class='button quiet' href='{home}codes/{match['id']}/edit'>Edit</a>"
             + remove_button(
                 request,
@@ -286,8 +310,6 @@ async def code(request: web.Request) -> web.Response:
                 f"fault code {match['code']}",
             )
             + "</div>"
-            if request[ADMIN]
-            else ""
         )
         + "<div class='actions'>"
         + (
@@ -318,15 +340,8 @@ async def parts(request: web.Request) -> web.Response:
             "Spare Parts",
             f"<h1>Spare Parts</h1><form class='search' action='{home}parts'>"
             "<input type='search' name='q' aria-label='Part' placeholder='Search "
-            f"{len(DATA.parts):,} spare parts' required autofocus>"
-            "<button type='submit'>Search</button></form>"
-            + (
-                f"<a class='button' href='{home}parts/new'>Add Spare Part</a>"
-                if request[ADMIN]
-                else let_us_know(
-                    request, "Something missing?", "Missing from spare parts", "parts"
-                )
-            ),
+            f"{len(DATA.parts):,} spare part{'s' if len(DATA.parts) != 1 else ''}' required autofocus>"
+            "<button type='submit'>Search</button></form>",
             back=("", "Home"),
         )
     results = find_parts(text, DATA.parts, limit=MOST + 1)
@@ -350,12 +365,18 @@ async def parts(request: web.Request) -> web.Response:
         cards.append(
             f"<div class='card'><b>{html.escape(p['description'])}</b><br>"
             + "<br>".join(lines)
-            + history(p)
+            + history(request, "part", p)
             + (
-                f"<div><a class='button quiet' href='{home}parts/{p['id']}/edit'>"
-                "Edit</a></div>"
-                if request[ADMIN]
+                "<div class='card note'>⏳ A change to this is waiting for approval."
+                "</div>"
+                if p.get("pending")
                 else ""
+            )
+            + (
+                ""
+                if p.get("pending") and not request[ADMIN]
+                else f"<div><a class='button quiet' href='{home}parts/{p['id']}/edit'>"
+                "Edit</a></div>"
             )
             + "</div>"
         )
@@ -382,14 +403,10 @@ async def parts(request: web.Request) -> web.Response:
             f"{home}parts?q={quote(text)}&amp;all", len(results), shown, "Spare Parts"
         )
         + (
-            f"<a class='button' href='{home}parts/new'>Add Spare Part</a>"
-            if request[ADMIN]
-            else let_us_know(
-                request,
-                "Can't find it?",
-                f"Can't find spare part: {text}",
-                f"parts?q={text}",
-            )
+            ""
+            if cards
+            else f"<a class='button' href='{home}parts/new?part_no={quote(text)}'>"
+            "Add Spare Part</a>"
         ),
         back=("parts", "Spare Parts"),
     )
@@ -420,25 +437,20 @@ async def content_page(request: web.Request) -> web.Response:
     )
     body = f"<h1>{html.escape(node['title'])}</h1>"
     admin = (
-        "<div class='actions'>"
-        + (
-            f"<a class='button' href='{home}library/new?parent={node['id']}'>"
-            "Add here</a>"
-            if node["type"] == "folder"
-            else ""
-        )
-        + f"<a class='button quiet' href='{home}library/{node['id']}/edit'>Edit</a>"
-        f"<a class='button quiet' href='{home}library/{node['id']}/move'>Move</a>"
-        + remove_button(request, f"library/{node['id']}/remove", f'"{node["title"]}"')
-        + "</div>"
-        if request[ADMIN]
-        else let_us_know(
-            request,
-            "Something wrong or missing here?",
-            f"Library: {node['title']}",
-            page_path("library", node),
-        )
+        "<div class='card note'>⏳ A change to this is waiting for approval.</div>"
+        if node.get("pending")
+        else ""
     )
+    if request[ADMIN] or not node.get("pending"):
+        admin += (
+            "<div class='actions'>"
+            f"<a class='button quiet' href='{home}library/{node['id']}/edit'>Edit</a>"
+            f"<a class='button quiet' href='{home}library/{node['id']}/move'>Move</a>"
+            + remove_button(
+                request, f"library/{node['id']}/remove", f'"{node["title"]}"'
+            )
+            + "</div>"
+        )
 
     if node["type"] == "folder":
         children = sorted(
@@ -453,8 +465,15 @@ async def content_page(request: web.Request) -> web.Response:
                 for n in children
             )
             + "</ul>"
+            if children
+            else "<div class='card'>Nothing in this folder yet.</div>"
         )
-        return respond(request, node["title"], body + history(node) + admin, back=back)
+        return respond(
+            request,
+            node["title"],
+            body + history(request, "library", node) + admin,
+            back=back,
+        )
 
     if (node.get("body") or "").strip():
         sections = []
@@ -503,14 +522,29 @@ async def content_page(request: web.Request) -> web.Response:
             )
     if files:
         body += "<div class='card files'>" + "".join(files) + "</div>"
-    return respond(request, node["title"], body + history(node) + admin, back=back)
+    return respond(
+        request,
+        node["title"],
+        body + history(request, "library", node) + admin,
+        back=back,
+    )
 
 
 async def file(request: web.Request) -> web.StreamResponse:
+    """A page's photo or PDF. A waiting one opens only for its sender and
+    admins."""
     attachment = next(
         (
             a
-            for a in DATA.attachments
+            for a in [
+                *DATA.attachments,
+                *(
+                    w
+                    for w in DATA.waiting
+                    if w["kind"] == "file"
+                    and (request[ADMIN] or w["added_by"] == request[USER])
+                ),
+            ]
             if str(a["id"]) == request.match_info["id"] and a["node_id"]
         ),
         None,

@@ -1,14 +1,12 @@
-"""Adding, changing and removing spare parts."""
+"""Adding, changing and removing spare parts. Admins do it straight away; a
+user's change waits for an admin (approvals)."""
 
 from typing import Any
 
-from ..db import delete_entry, part_add, part_update
-from ..helpers import is_owner
-from ..notify import send_notification_turbine_tech_assist
+from ..db import delete_entry, part_add, part_update, waiting_update
 from ..settings import SETTINGS
 from ..store import DATA
-from . import local_now
-from .deletes import request_delete
+from . import approvals, local_now
 
 PART_FIELDS = {
     "part_no": ("", 20),
@@ -35,12 +33,17 @@ def clean_part_value(field: str, text: str) -> str:
     return value[: PART_FIELDS[field][1]]
 
 
-def find_part(part_id: int | str) -> dict[str, Any] | None:
-    """The loaded part with this id, if there is one."""
-    return next(
-        (p for p in DATA.parts if str(p.get("id")) == str(part_id)),
-        None,
-    )
+def taken(part_no: str, part_id: Any = None) -> str | None:
+    """Why a part number can't be used, or None: another part, live or
+    waiting, has it."""
+    if any(p["part_no"] == part_no and p["id"] != part_id for p in DATA.parts):
+        return f"⚠️ {part_no} already exists."
+    if any(
+        w["kind"] == "part" and w["part_no"] == part_no and w["id"] != part_id
+        for w in DATA.waiting
+    ):
+        return f"⏳ {part_no} is already waiting for approval."
+    return None
 
 
 async def add_part(
@@ -50,25 +53,27 @@ async def add_part(
     stock_no: str = "",
     location: str = "",
 ) -> tuple[dict[str, Any] | None, str]:
-    """Add a part. Returns the new part, or None and why it wasn't added."""
+    """Add a part: live for an admin, waiting for anyone else. Returns the new
+    part, or None and why it wasn't added."""
     entry = {
         "part_no": clean_part_value("part_no", part_no),
         "description": clean_part_value("description", description),
         "stock_no": clean_part_value("stock_no", stock_no),
         "location": clean_part_value("location", location),
     }
-    parts = DATA.parts
     if not entry["part_no"] or not entry["description"]:
         return None, f"⚠️ {part_label('part_no')} and Description are both needed."
-    if any(p["part_no"] == entry["part_no"] for p in parts):
-        return None, f"⚠️ {entry['part_no']} already exists."
-
+    admin = approvals.is_admin(user.id)
+    problem = taken(entry["part_no"]) or (None if admin else approvals.full(user.id))
+    if problem:
+        return None, problem
     new_id = await part_add(
         entry["part_no"],
         entry["description"],
         added_by=user.id,
         stock_no=entry["stock_no"],
         location=entry["location"],
+        status="live" if admin else "waiting",
     )
     if not new_id:
         return None, f"⚠️ {entry['part_no']} already exists."
@@ -77,20 +82,22 @@ async def add_part(
         "added_by": user.id,
         "added_at": local_now(),
         "edits": [],
+        "pending": None,
         **entry,
     }
-    parts.append(part)
-    await send_notification_turbine_tech_assist(
-        user, "part_added", entry["part_no"], entry["description"]
-    )
+    if not admin:
+        return part, await approvals.submitted(user, "part", part)
+    DATA.parts.append(part)
     return part, f"✅ Part added: {entry['part_no']} – {entry['description']}"
 
 
 async def change_part(
-    user: Any, part: dict[str, Any], typed: dict[str, str]
+    user: Any, part: dict[str, Any], typed: dict[str, str], approved: bool = False
 ) -> tuple[bool, str]:
-    """Save new values for some of a part's fields as one edit, with one alert.
-    Returns whether anything was saved and what to tell the person."""
+    """Save new values for some of a part's fields as one edit. A sender
+    changes their own waiting part in place; a user's edit of a live part waits
+    for an admin unless it's being approved now. Returns whether anything was
+    saved and what to tell the person."""
     values = {f: clean_part_value(f, t) for f, t in typed.items() if f in PART_FIELDS}
     changed = {f: v for f, v in values.items() if v != (part.get(f) or "")}
     empty = [f for f, v in values.items() if not v and f not in OPTIONAL_FIELDS]
@@ -98,51 +105,42 @@ async def change_part(
         return False, f"⚠️ {part_label(empty[0])} can't be empty."
     if not changed:
         return False, "ℹ️ No change."
-    new_no = changed.get("part_no")
-    if new_no and any(
-        p["part_no"].upper() == new_no and p.get("id") != part["id"] for p in DATA.parts
-    ):
-        return False, f"⚠️ {new_no} already exists."
+    problem = taken(changed["part_no"], part["id"]) if "part_no" in changed else None
+    if problem:
+        return False, problem
+    if part.get("kind") == "part":
+        await waiting_update("part", part["id"], changed)
+        part.update(changed)
+        return True, "✅ Saved. It's still waiting for approval."
+    if not approved and not approvals.is_admin(user.id):
+        message = await approvals.propose(user, "part", part, changed)
+        return message.startswith("⏳"), message
 
-    editor = user.id
     edited_at = local_now().strftime("%Y-%m-%d %H:%M")
     old = {f: part.get(f) or "" for f in changed}
-    await part_update(part["id"], changed, editor, edited_at, old=old)
+    await part_update(part["id"], changed, user.id, edited_at, old=old)
     part.update(changed)
     part["edits"] = (part.get("edits") or []) + [
         {
-            "by": editor,
+            "by": user.id,
             "at": edited_at,
             "changes": {f: [old[f], v] for f, v in changed.items()},
         }
     ]
-    await send_notification_turbine_tech_assist(
-        user,
-        "part_edited",
-        part["part_no"],
-        part["description"],
-        message="; ".join(
-            f"{part_label(f)}: {old[f] or 'None'} → {v or 'None'}"
-            for f, v in changed.items()
-        ),
-        undo=None
-        if is_owner(user.id)
-        else f"turbine:undo:part:{part['id']}:{len(part['edits']) - 1}",
-    )
+    if not approved:
+        await approvals.drop_change(
+            "part", part, "The entry changed since you edited it."
+        )
     return True, "✅ Saved"
 
 
 async def remove_part(user: Any, part: dict[str, Any]) -> str:
-    """Delete a part if the owner asks, or ask the owner for anyone else."""
-    label = f"{part['part_no']} – {part['description']}"
-    if not is_owner(user.id):
-        return await request_delete(user, "part", part["id"], label)
+    """Delete a part. Only admins can."""
+    if not approvals.is_admin(user.id):
+        return "⚠️ Only admins can remove things."
     if not await delete_entry("parts", "id", part["id"]):
         return "⚠️ Part not found in the database."
-    parts = DATA.parts
-    if part in parts:
-        parts.remove(part)
-    await send_notification_turbine_tech_assist(
-        user, "part_deleted", part["part_no"], part["description"]
-    )
+    if part in DATA.parts:
+        DATA.parts.remove(part)
+    await approvals.drop_change("part", part, "The entry was removed.")
     return f"✅ Part {part['part_no']} removed."

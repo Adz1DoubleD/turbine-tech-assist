@@ -52,7 +52,11 @@ def turbine_tile(href: str | None = None) -> dict[str, str]:
     website address, else /turbine-tech-assist/. note is "3 alerts" while things
     wait for the owner, the same count as their badges, else ""."""
     owner = int(SETTINGS.owner_id or 0)
-    waiting = DATA.owner_waiting(owner) + DATA.unseen_replies.get(owner, 0)
+    waiting = (
+        DATA.admin_waiting(owner=True)
+        + DATA.unread_notes.get(owner, 0)
+        + DATA.unseen_replies.get(owner, 0)
+    )
     site = (SETTINGS.website_url or "").rstrip("/")
     return {
         "title": SETTINGS.name,

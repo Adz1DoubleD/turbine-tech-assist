@@ -22,6 +22,7 @@ async def test_fault_code_add_success(make_cursor, patch_session):
         "edited_by": None,
         "edited_at": None,
         "changes": None,
+        "status": "live",
     }
 
 
@@ -57,7 +58,14 @@ async def test_part_add_returns_new_id(make_cursor, patch_session):
     cur.lastrowid = 42
     patch_session(ts, cur)
     assert await ts.part_add("PN123", "New pump") == 42
-    assert cur.execute.call_args.args[1] == ("PN123", None, None, "New pump", None)
+    assert cur.execute.call_args.args[1] == (
+        "PN123",
+        None,
+        None,
+        "New pump",
+        None,
+        "live",
+    )
 
 
 @pytest.mark.asyncio
@@ -141,6 +149,7 @@ async def test_users_get_maps_and_casts(make_cursor, patch_session):
                     "is_admin": "1",
                     "last_login": "T",
                     "invited_by": 456,
+                    "created_at": "J",
                 },
                 {"user_id": 456, "name": None, "is_admin": 0, "last_login": None},
             ]
@@ -155,6 +164,7 @@ async def test_users_get_maps_and_casts(make_cursor, patch_session):
             "last_login": "T",
             "is_approved": 0,
             "invited_by": 456,
+            "created_at": "J",
         },
         {
             "user_id": 456,
@@ -163,6 +173,7 @@ async def test_users_get_maps_and_casts(make_cursor, patch_session):
             "last_login": None,
             "is_approved": 0,
             "invited_by": None,
+            "created_at": None,
         },
     ]
 
@@ -238,7 +249,7 @@ async def test_part_add_saves_who_added_it(make_cursor, patch_session):
     assert await ts.part_add("PN123", "New pump", added_by="@alice") == 42
     sql, params = cur.execute.call_args.args
     assert "added_by" in sql
-    assert params == ("PN123", None, None, "New pump", "@alice")
+    assert params == ("PN123", None, None, "New pump", "@alice", "live")
 
 
 @pytest.mark.asyncio
@@ -347,7 +358,6 @@ async def test_new_database_starts_empty_without_an_error(
         "codes",
         "users",
         "parts",
-        "delete_requests",
         "library",
         "attachments",
         "wtgs",
@@ -404,24 +414,40 @@ async def test_tables_are_only_made_when_missing(make_cursor, patch_session):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("rowcount,expected", [(1, 7), (0, None)])
-async def test_delete_request_add(make_cursor, patch_session, rowcount, expected):
-    cur = make_cursor(rowcount=rowcount)
-    patch_session(ts, cur)
-
-    assert await ts.delete_request_add("part", 12, "PN – Pump", 5) == expected
-    sql, params = cur.execute.call_args.args
-    assert sql.startswith("INSERT IGNORE INTO delete_requests")
-    assert params == ("part", "12", "PN – Pump", 5)
-
-
-@pytest.mark.asyncio
-async def test_delete_request_remove(make_cursor, patch_session):
+async def test_a_waiting_part_is_saved_as_waiting(make_cursor, patch_session):
     cur = make_cursor(rowcount=1)
     patch_session(ts, cur)
 
-    assert await ts.delete_request_remove(9) is True
-    assert cur.execute.call_args.args == (
-        "DELETE FROM delete_requests WHERE id = %s",
-        (9,),
-    )
+    await ts.part_add("PN123", "New pump", added_by=5, status="waiting")
+
+    assert cur.execute.call_args.args[1][-1] == "waiting"
+
+
+@pytest.mark.asyncio
+async def test_a_pending_change_is_kept_and_cleared(make_cursor, patch_session):
+    cur = make_cursor(rowcount=1)
+    patch_session(ts, cur)
+
+    await ts.pending_set("code", 5, {"by": 1, "kind": "remove", "reason": "Old"})
+    await ts.pending_set("task_list", 7, None)
+
+    (keep, kept), (clear, cleared) = (c.args for c in cur.execute.call_args_list)
+    assert keep == "UPDATE codes SET pending = %s WHERE id = %s"
+    assert json.loads(kept[0]) == {"by": 1, "kind": "remove", "reason": "Old"}
+    assert clear == "UPDATE task_lists SET pending = %s WHERE number = %s"
+    assert cleared == (None, 7)
+
+
+@pytest.mark.asyncio
+async def test_a_declined_submission_deletes_only_waiting_rows(
+    make_cursor, patch_session
+):
+    cur = make_cursor(rowcount=1)
+    patch_session(ts, cur)
+
+    await ts.waiting_delete("library", [9, 8])
+
+    assert [c.args for c in cur.execute.call_args_list] == [
+        ("DELETE FROM library WHERE id = %s AND status = 'waiting'", (9,)),
+        ("DELETE FROM library WHERE id = %s AND status = 'waiting'", (8,)),
+    ]

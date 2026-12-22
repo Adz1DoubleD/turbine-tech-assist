@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from site_setup import APPROVED, form_token, signed_in
+from turbine_tech_assist.actions import approvals
 from turbine_tech_assist.actions import codes as code_actions
-from turbine_tech_assist.actions import deletes
 from turbine_tech_assist.actions import parts as part_actions
 from turbine_tech_assist.actions import task_lists as task_list_actions
 from turbine_tech_assist.store import DATA
@@ -23,8 +23,7 @@ def db(monkeypatch, site):
         part_updates=[],
         task_list_adds=[],
         deleted=[],
-        notes=[],
-        requests=[],
+        waiting_updates=[],
         sent=AsyncMock(),
     )
 
@@ -44,26 +43,21 @@ def db(monkeypatch, site):
         m.deleted.append((table, column, value))
         return True
 
-    async def notify(*args, **kwargs):
-        m.notes.append((args, kwargs))
-
-    async def request_add(kind, target, label, user_id):
-        m.requests.append((kind, str(target), label, user_id))
-        return 3
-
-    async def task_list_add(number, name):
-        m.task_list_adds.append((number, name))
+    async def task_list_add(number, name, added_by=None, status="live"):
+        m.task_list_adds.append((number, name, added_by, status))
         return True
+
+    async def waiting_update(kind, key, values):
+        m.waiting_updates.append((kind, key, values))
 
     monkeypatch.setattr(task_list_actions, "task_list_add", task_list_add)
     for module in (code_actions, part_actions, task_list_actions):
-        monkeypatch.setattr(module, "send_notification_turbine_tech_assist", notify)
         monkeypatch.setattr(module, "delete_entry", delete_entry)
+        monkeypatch.setattr(module, "waiting_update", waiting_update)
     monkeypatch.setattr(code_actions, "fault_code_add", code_add)
     monkeypatch.setattr(part_actions, "part_add", part_add)
     monkeypatch.setattr(part_actions, "part_update", part_update)
-    monkeypatch.setattr(deletes, "delete_request_add", request_add)
-    monkeypatch.setattr(deletes, "email_alert", m.sent)
+    monkeypatch.setattr(approvals, "tell_admins", m.sent)
     return m
 
 
@@ -77,18 +71,73 @@ async def post(client, path, data, user_id=OWNER):
     )
 
 
-@pytest.mark.parametrize(
-    "path",
-    ["codes/new", "codes/5/edit", "codes/5/remove", "parts/new", "parts/1/edit"],
-)
-async def test_people_who_are_not_admins_are_turned_away(client, db, path):
-    headers = await signed_in(client, APPROVED)
+async def test_a_users_new_code_waits_for_an_admin(client, site, db):
+    r = await post(client, "codes/new", {"code": "E300", "advice": "Reset"}, APPROVED)
 
-    page = await client.get(f"/turbine-tech-assist/{path}", headers=headers)
-    sent = await post(client, path, {"code": "X"}, APPROVED)
+    text = await r.text()
+    assert r.url.path == "/turbine-tech-assist/waiting"
+    assert "Sent for approval" in text
+    assert "E300" not in site.codes
+    assert [w["code"] for w in site.waiting] == ["E300"]
+    assert db.codes[0]["status"] == "waiting"
+    assert db.sent.await_args.args[2] == "new:code:77"
 
-    assert page.status in (403, 404) and sent.status == 403
-    assert db.codes == db.part_adds == db.deleted == []
+
+async def test_a_users_edit_of_a_live_code_waits_and_blocks_another(client, site, db):
+    r = await post(
+        client, "codes/5/edit", {"advice": "Mine", "parts": "Seal kit"}, APPROVED
+    )
+    again = await (
+        await client.get(
+            "/turbine-tech-assist/codes/5/edit",
+            headers=await signed_in(client, APPROVED),
+        )
+    ).text()
+
+    code = site.codes["E100"]
+    assert "Sent for approval" in await r.text()
+    assert code["advice"] == "Reset <the> pump"
+    assert code["pending"]["values"] == {"advice": "Mine", "parts": "Seal kit"}
+    assert "A change to this is waiting for approval" in again
+    assert "name='advice'" not in again
+
+
+async def test_a_user_can_change_their_own_waiting_code_freely(client, site, db):
+    site.waiting.append(
+        {
+            "kind": "code",
+            "id": 77,
+            "code": "E300",
+            "advice": "",
+            "parts": "",
+            "added_by": APPROVED,
+        }
+    )
+
+    r = await post(client, "codes/77/edit", {"advice": "Better", "parts": ""}, APPROVED)
+
+    assert "still waiting for approval" in await r.text()
+    assert db.waiting_updates == [("code", 77, {"advice": "Better", "parts": ""})]
+    assert site.waiting[0]["advice"] == "Better"
+
+
+async def test_someone_elses_waiting_code_is_not_found(client, site, db):
+    site.waiting.append(
+        {
+            "kind": "code",
+            "id": 77,
+            "code": "E300",
+            "advice": "",
+            "parts": "",
+            "added_by": OWNER,
+        }
+    )
+
+    r = await client.get(
+        "/turbine-tech-assist/codes/77/edit", headers=await signed_in(client, APPROVED)
+    )
+
+    assert r.status == 404
 
 
 async def test_adding_a_code_saves_it_and_opens_it(client, site, db):
@@ -101,7 +150,7 @@ async def test_adding_a_code_saves_it_and_opens_it(client, site, db):
     assert "</svg>Code E200 added." in text
     assert "Reset" in text
     assert site.codes["E200"]["added_by"] == OWNER
-    assert db.notes[0][0][1:] == ("code_added", "E200", "Reset", "Fuse")
+    assert db.codes[0]["status"] == "live"
 
 
 async def test_adding_a_code_that_exists_keeps_what_was_typed(client, site, db):
@@ -113,9 +162,25 @@ async def test_adding_a_code_that_exists_keeps_what_was_typed(client, site, db):
     assert db.codes == []
 
 
-async def test_editing_a_code_by_an_admin_keeps_history_and_offers_undo(
-    client, site, db
-):
+async def test_a_code_waiting_for_approval_cannot_be_added_again(client, site, db):
+    site.waiting.append(
+        {
+            "kind": "code",
+            "id": 77,
+            "code": "E300",
+            "advice": "",
+            "parts": "",
+            "added_by": APPROVED,
+        }
+    )
+
+    r = await post(client, "codes/new", {"code": "e300", "advice": "Mine"})
+
+    assert "e300 is already waiting for approval" in await r.text()
+    assert db.codes == []
+
+
+async def test_editing_a_code_by_an_admin_keeps_history(client, site, db):
     r = await post(
         client, "codes/5/edit", {"advice": "New way", "parts": "Seal kit"}, ADMIN
     )
@@ -124,48 +189,41 @@ async def test_editing_a_code_by_an_admin_keeps_history_and_offers_undo(
     assert "</svg>Saved" in await r.text()
     assert code["advice"] == "New way"
     assert code["edits"][-1]["changes"] == {"advice": ["Reset <the> pump", "New way"]}
-    assert db.notes[0][1]["undo"] == "turbine:undo:code:5:0"
 
 
-async def test_the_owner_removes_a_code_straight_away(client, site, db):
-    r = await post(client, "codes/5/remove", {})
+async def test_an_admin_removes_a_code_straight_away(client, site, db):
+    r = await post(client, "codes/5/remove", {}, ADMIN)
 
     assert "</svg>Code E100 has been removed." in await r.text()
     assert "E100" not in site.codes
     assert db.deleted == [("codes", "code", "E100")]
 
 
-async def test_an_admin_asks_the_owner_to_remove_a_code(client, site, db):
-    r = await post(client, "codes/5/remove", {}, ADMIN)
+async def test_a_user_cant_remove_a_code(client, site, db):
+    r = await post(client, "codes/5/remove", {}, APPROVED)
 
-    assert "Sent for approval" in await r.text()
-    assert "E100" in site.codes
-    assert db.requests == [("code", "E100", "E100", ADMIN)]
-    assert db.sent.await_args.args[0].startswith("Delete request: E100\n")
-    assert db.sent.await_args.args[1] == "admin?open=changes"
+    assert "Only admins can remove things." in await r.text()
+    assert "E100" in site.codes and db.deleted == []
+    assert not site.codes["E100"].get("pending")
 
 
-async def test_the_remove_popup_says_who_decides(client, db):
-    owner = await (
-        await client.get(
-            "/turbine-tech-assist/codes/E100", headers=await signed_in(client, OWNER)
-        )
-    ).text()
+async def test_only_admins_get_a_remove_button(client, db):
     admin = await (
         await client.get(
             "/turbine-tech-assist/codes/E100", headers=await signed_in(client, ADMIN)
+        )
+    ).text()
+    user = await (
+        await client.get(
+            "/turbine-tech-assist/codes/E100", headers=await signed_in(client, APPROVED)
         )
     ).text()
     old_page = await client.get(
         "/turbine-tech-assist/codes/5/remove", headers=await signed_in(client, OWNER)
     )
 
-    assert "data-confirm='Remove fault code E100?' data-yes='Yes, Remove'" in owner
-    assert "data-confirm='Ask to remove fault code E100?' data-yes='Yes, Ask'" in admin
-    assert "data-detail='Once it&#x27;s approved, it&#x27;s removed everywhere.'" in (
-        admin
-    )
-    assert "owner" not in admin.lower().split("<body")[1]
+    assert "data-confirm='Remove fault code E100?' data-yes='Yes, Remove'" in admin
+    assert "/remove" not in user and ">Remove<" not in user
     assert old_page.status == 404 and db.deleted == []
 
 
@@ -180,12 +238,27 @@ async def test_adding_a_part_cleans_it_up_like_the_bot(client, site, db):
 
     assert r.url.path == "/turbine-tech-assist/parts"
     assert db.part_adds == [
-        ("PN9", "Valve", {"added_by": OWNER, "stock_no": "", "location": "B1"})
+        (
+            "PN9",
+            "Valve",
+            {"added_by": OWNER, "stock_no": "", "location": "B1", "status": "live"},
+        )
     ]
     assert site.parts[-1]["part_no"] == "PN9"
 
 
-async def test_editing_several_part_fields_is_one_edit_and_one_alert(client, site, db):
+async def test_a_users_new_part_waits_for_an_admin(client, site, db):
+    r = await post(
+        client, "parts/new", {"part_no": "pn9", "description": "Valve"}, APPROVED
+    )
+
+    assert r.url.path == "/turbine-tech-assist/waiting"
+    assert db.part_adds[0][2]["status"] == "waiting"
+    assert [p["part_no"] for p in site.parts] == ["PN123"]
+    assert [w["part_no"] for w in site.waiting] == ["PN9"]
+
+
+async def test_editing_several_part_fields_is_one_edit(client, site, db):
     r = await post(
         client,
         "parts/1/edit",
@@ -207,7 +280,6 @@ async def test_editing_several_part_fields_is_one_edit_and_one_alert(client, sit
             {"location": "B016", "description": "YAW MOTOR"},
         )
     ]
-    assert len(db.notes) == 1
     assert len(part["edits"]) == 1
 
 
@@ -240,9 +312,16 @@ async def test_adding_a_task_list(client, db):
 
     assert r.url.path == "/turbine-tech-assist/task-lists"
     assert "</svg>Task list added: 81 Lifting Gear" in await r.text()
-    assert db.task_list_adds == [(81, "Lifting Gear")]
+    assert db.task_list_adds == [(81, "Lifting Gear", OWNER, "live")]
     assert DATA.task_lists[81] == "Lifting Gear"
-    assert db.notes[0][0][1:] == ("task_list_added", "81", "Lifting Gear")
+
+
+async def test_a_users_task_list_waits_for_an_admin(client, db):
+    r = await post(client, "task-lists/new", {"number": "81", "name": "Gear"}, APPROVED)
+
+    assert r.url.path == "/turbine-tech-assist/waiting"
+    assert db.task_list_adds == [(81, "Gear", APPROVED, "waiting")]
+    assert 81 not in DATA.task_lists
 
 
 async def test_a_used_task_number_is_never_overwritten(client, db):
@@ -255,47 +334,38 @@ async def test_a_used_task_number_is_never_overwritten(client, db):
     assert DATA.task_lists[7] == "Pump Seals"
 
 
-async def test_the_owner_deletes_a_task_list(client, db):
-    r = await post(client, "task-lists/7/remove", {})
+async def test_an_admin_deletes_a_task_list(client, db):
+    DATA.task_list_info[7] = {"number": 7, "name": "Pump Seals", "edits": []}
+
+    r = await post(client, "task-lists/7/remove", {}, ADMIN)
 
     assert "</svg>Task list 7 removed." in await r.text()
     assert 7 not in DATA.task_lists
     assert db.deleted == [("task_lists", "number", 7)]
 
 
-async def test_an_admin_asks_the_owner_to_delete_a_task(client, db):
-    r = await post(client, "task-lists/7/remove", {}, ADMIN)
+async def test_a_user_cant_remove_a_task_list(client, db):
+    DATA.task_list_info[7] = {"number": 7, "name": "Pump Seals", "edits": []}
 
-    assert "Sent for approval" in await r.text()
-    assert 7 in DATA.task_lists
-    assert db.requests == [("task_list", "7", "7 Pump Seals", ADMIN)]
+    r = await post(client, "task-lists/7/remove", {}, APPROVED)
+
+    assert "Only admins can remove things." in await r.text()
+    assert 7 in DATA.task_lists and not DATA.task_list_info[7].get("pending")
 
 
-@pytest.mark.parametrize("path", ["task-lists/new", "task-lists/7/remove"])
-async def test_only_admins_change_tasks(client, db, path):
+async def test_task_lists_offer_add_only_when_a_search_finds_nothing(client, db):
     headers = await signed_in(client, APPROVED)
-
-    page = await client.get(f"/turbine-tech-assist/{path}", headers=headers)
-    sent = await post(client, path, {"number": "81", "name": "X"}, APPROVED)
-    listing = await (
-        await client.get("/turbine-tech-assist/task-lists", headers=headers)
-    ).text()
-
-    assert page.status in (403, 404) and sent.status == 403
-    assert db.task_list_adds == db.deleted == []
-    assert "Add Task List" not in listing and "🗑" not in listing
-
-
-async def test_admins_see_add_and_delete_on_the_task_list(client, db):
-    headers = await signed_in(client, ADMIN)
 
     text = await (
         await client.get("/turbine-tech-assist/task-lists", headers=headers)
     ).text()
+    missing = await (
+        await client.get("/turbine-tech-assist/task-lists?q=zzzz", headers=headers)
+    ).text()
 
-    assert "href='/turbine-tech-assist/task-lists/new'>Add Task List</a>" in text
-    assert "action='/turbine-tech-assist/task-lists/7/remove'" in text
-    assert "data-confirm='Ask to remove task list 7?'" in text
+    add = "href='/turbine-tech-assist/task-lists/new'>Add Task List</a>"
+    assert add not in text and add in missing
+    assert "href='/turbine-tech-assist/task-lists/7/edit'>Edit</a>" in text
 
 
 async def test_adding_a_code_asks_for_just_the_code_first(client):
@@ -332,6 +402,12 @@ async def test_a_new_code_goes_straight_to_its_advice_and_parts(client):
             headers=await signed_in(client, OWNER),
         )
     ).text()
+    user = await (
+        await client.get(
+            "/turbine-tech-assist/codes/new?code=E999",
+            headers=await signed_in(client, APPROVED),
+        )
+    ).text()
 
     assert "Code: <b>E999</b>" in text
     assert "<input type='hidden' name='code' value='E999'>" in text
@@ -341,6 +417,10 @@ async def test_a_new_code_goes_straight_to_its_advice_and_parts(client):
         "data-detail='It goes live for everyone straight away.' data-safe "
     ) in text
     assert "<button type='submit'>Add Fault Code</button>" in text
+    assert (
+        "data-yes='Send for Approval' "
+        "data-detail='An admin checks it before it goes live.'"
+    ) in user
 
 
 async def test_adding_a_part_or_task_list_asks_in_a_popup(client):
@@ -348,7 +428,7 @@ async def test_adding_a_part_or_task_list_asks_in_a_popup(client):
     task_list = await get_page(client, "task-lists/new")
 
     assert "data-confirm='Add part {part_no}?'" in part
-    assert "data-detail='{description} goes live for everyone straight away.'" in part
+    assert "data-detail='It goes live for everyone straight away.'" in part
     assert "data-confirm='Add task list {number}?'" in task_list
     assert "<button type='submit'>Add Task List</button>" in task_list
 
@@ -405,3 +485,27 @@ async def test_a_new_part_goes_straight_to_its_description_and_location(client):
     assert "<input type='hidden' name='stock_no' value='55'>" in text
     assert "type='text' name='description'" in text and "name='location'" in text
     assert "name='part_no' value='PN999' " not in text
+
+
+async def test_an_admin_can_still_edit_while_a_users_change_waits(client, site, db):
+    site.codes["E100"]["pending"] = {
+        "by": APPROVED,
+        "at": "2026-12-21 10:00",
+        "kind": "edit",
+        "values": {"advice": "Mine", "parts": ""},
+    }
+    owner = await signed_in(client, OWNER)
+    page = await (
+        await client.get("/turbine-tech-assist/codes/E100", headers=owner)
+    ).text()
+    edit = await (
+        await client.get("/turbine-tech-assist/codes/5/edit", headers=owner)
+    ).text()
+    user = await signed_in(client, APPROVED)
+    theirs = await (
+        await client.get("/turbine-tech-assist/codes/E100", headers=user)
+    ).text()
+
+    assert "A change to this is waiting for approval" in page
+    assert "codes/5/edit" in page and "codes/5/edit" not in theirs
+    assert "name='advice'" in edit and "Saving or removing it here declines" in edit

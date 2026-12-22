@@ -47,65 +47,36 @@ async def test_empty_feedback_is_not_sent(client, sent):
     sent.assert_not_awaited()
 
 
-async def test_the_owner_turns_content_changes_on_then_one_kind_off(client, accounts):
-    owner = 9999
-    page = await (
-        await client.get(
-            "/turbine-tech-assist/profile", headers=await signed_in(client, owner)
-        )
-    ).text()
-    assert "Notify me about…" in page and "Feedback Replies" not in page
-    assert page.count("Turn Off") == 0 and page.count("Turn On") == 2
+async def test_notifications_are_one_switch_per_device_not_per_kind(client, accounts):
+    for who in (9999, APPROVED):
+        page = await (
+            await client.get(
+                "/turbine-tech-assist/profile", headers=await signed_in(client, who)
+            )
+        ).text()
+        assert "Device Notifications" not in page and "Turn Off" not in page
+        assert "id='push-row'" in page or "id='finger-row'" in page
 
-    r = await post(client, "profile", {"do": "changes"}, owner)
-    text = await r.text()
-
-    defaults = {"replies"}
-    assert "Content Changes: on" in text
-    assert accounts.choices == {owner: defaults | {"added", "edited", "deleted"}}
-    assert text.count("<li class=under>") == 3 and text.count("Turn Off") == 4
-
-    r = await post(client, "profile", {"do": "edited"}, owner)
-    assert "Content Changes (edited): off" in await r.text()
-    assert accounts.choices == {owner: defaults | {"added", "deleted"}}
-
-    r = await post(client, "profile", {"do": "changes"}, owner)
-    assert "Content Changes: off" in await r.text()
-    assert accounts.choices == {owner: defaults}
-
-
-async def test_everyone_starts_with_replies_on_and_content_changes_off(
-    client, accounts
-):
-    page = await (
-        await client.get(
-            "/turbine-tech-assist/profile", headers=await signed_in(client)
-        )
-    ).text()
-    assert page.count("Turn Off") == 1 and page.count("Turn On") == 2
-    assert "<li class=under>" not in page and ">Account</span>" not in page
-
-    r = await post(client, "profile", {"do": "replies"})
-
-    assert "Feedback Replies: off" in await r.text()
-    assert accounts.choices == {APPROVED: set()}
+    for kind in ("replies", "submitted", "decisions"):
+        r = await post(client, "profile", {"do": kind})
+        assert r.status == 400
 
 
 async def test_notifications_are_grouped_and_cleared(client, accounts):
     accounts.notes += [
         {
             "id": 3,
-            "kind": "edited",
-            "text": "Fault code edited: E1\n\nBy: Kim",
-            "path": "codes/1",
-            "undo_ref": "code:1:0",
+            "kind": "decision",
+            "text": "Declined: Fault code E1\n\nWhy: Already covered by E2",
+            "path": "",
+            "undo_ref": None,
             "sent_at": datetime(2026, 12, 11, 9, 30),
             "by_name": "Kim",
         },
         {
             "id": 1,
             "kind": "account",
-            "text": "Your admin request was declined.",
+            "text": "Your access request was declined.",
             "path": "",
             "undo_ref": None,
             "sent_at": datetime(2026, 12, 10, 9, 0),
@@ -127,27 +98,22 @@ async def test_notifications_are_grouped_and_cleared(client, accounts):
         )
     ).text()
 
-    assert "<summary>Content Changes (1)</summary>" in admin_page
-    assert (
-        "· Kim · <a href='/turbine-tech-assist/undo/code:1:0' "
-        "data-ask='Undo this change?'"
-    ) in admin_page
-    assert "data-yes='Undo'>Undo</a>" in admin_page
-    assert "value='admin'" in admin_page
-    assert "<summary>Content Changes" not in owner_profile
-    assert "<summary>Content Changes (1)</summary>" in user and "Undo" not in user
-    assert "Updates" not in user and ">Clear All</button>" in user
+    assert "Content Changes" not in admin_page and "Undo" not in admin_page
+    assert "Content Changes" not in owner_profile
+    assert "<summary>Contributions (1)</summary>" in user
+    assert "Declined: Fault code E1" in user and "Why: Already covered by E2" in user
+    assert ">Clear All</button>" in user
     assert "<summary>Account (1)</summary>" in user
     assert "<div class='card notice info' id='n-account'>" in user
     assert user.count("aria-label='Clear this one'>✕</button>") == 2
     assert user.count("aria-label='Clear all of these'>Clear</button>") == 2
 
-    r = await post(client, "profile", {"do": "hide", "id": "3", "group": "changes"})
+    r = await post(client, "profile", {"do": "hide", "id": "3", "group": "decision"})
     text = await r.text()
 
     assert r.url.query_string == "" and "cleared" not in text
     assert "id='n-account'><form" in text and "data-keep-place" in text
-    assert "<summary>Content Changes" not in text
+    assert "<summary>Contributions" not in text
     assert [n["new"] for n in accounts.notes] == [0, 1]
 
     r = await post(client, "profile", {"do": "seen", "group": "all", "id": "3"})
@@ -162,20 +128,15 @@ async def test_an_unknown_setting_is_refused(client):
     assert r.status == 400
 
 
-async def test_settings_send_an_admin_request_once(client, site, sent):
-    first = await post(client, "profile", {"do": "admin"})
-    again = await post(client, "profile", {"do": "admin"})
+async def test_there_is_no_asking_for_admin_rights(client, site, sent):
+    r = await post(client, "profile", {"do": "admin"})
 
-    assert "sent for approval" in await first.text()
-    assert "already waiting" in await again.text()
-    assert site.requests["admin"] == {APPROVED: "Sam"}
-    assert sent.emails.await_count == 1
-    email = sent.emails.await_args
-    assert email.args[0].startswith("Admin request from Sam\n")
-    assert email.args[1] == "admin?open=people"
+    assert r.status == 400
+    assert set(site.requests) == {"access", "name"}
+    sent.emails.assert_not_awaited()
 
 
-async def test_admin_rights_are_a_row_for_people_who_arent_admins(
+async def test_profile_links_to_your_submissions_and_reporting_a_problem(
     client, site, accounts
 ):
     for user_id in (9999, APPROVED):
@@ -187,6 +148,7 @@ async def test_admin_rights_are_a_row_for_people_who_arent_admins(
             "verified": 1,
             "failed_logins": 0,
         }
+    site.waiting.append({"kind": "code", "id": 7, "code": "E9", "added_by": APPROVED})
     owner = await (
         await client.get(
             "/turbine-tech-assist/profile", headers=await signed_in(client, 9999)
@@ -197,25 +159,17 @@ async def test_admin_rights_are_a_row_for_people_who_arent_admins(
             "/turbine-tech-assist/profile", headers=await signed_in(client)
         )
     ).text()
-    site.requests["admin"][APPROVED] = "Sam"
-    waiting = await (
-        await client.get(
-            "/turbine-tech-assist/profile", headers=await signed_in(client)
-        )
-    ).text()
 
-    assert "Admin rights" not in owner
+    assert "Admin rights" not in owner and "Admin rights" not in user
+    assert "Your submissions" not in owner and "Report a problem" not in owner
     assert (
-        "<a href='/turbine-tech-assist/profile' data-ask='Ask for admin "
-        "rights?' data-detail='Admins can add and edit fault codes, spare parts and "
-        "library pages, including photos and PDFs. Changes go live straight away; "
-        "deletes need approving first.' data-yes='Ask for Admin Rights' "
-        "data-post-do='admin'><span class='grow'>"
-        "Admin rights<span class='sub'>"
+        "<a href='/turbine-tech-assist/waiting'><span class='grow'>"
+        "Waiting for Approval<span class='sub'>What you&#x27;ve sent, and what&#x27;s "
+        "been decided</span></span><span class='muted'>1</span></a>"
     ) in user
-    assert "<span class='muted'>Request</span></a>" in user
-    assert "<span class='muted'>Waiting for approval</span></span>" in waiting
-    assert "data-post-do='admin'" not in waiting
+    assert (
+        "<a href='/turbine-tech-assist/feedback'><span class='grow'>Problems and Ideas"
+    ) in user
 
 
 async def test_someone_not_approved_can_ask_for_access(client, site, sent):
@@ -255,7 +209,7 @@ async def test_settings_show_your_name_but_not_to_change(client, accounts):
         "data-field='Full name' data-max='100' "
         "data-placeholder='First and last name' data-value='Sam Smith' "
         "data-yes='Ask to Change'><span class='grow'>Sam Smith"
-        "<span class='sub'>Shown on your feedback and invites</span></span>"
+        "<span class='sub'>Shown on your contributions</span></span>"
         "<span class='muted'>Change</span></a>"
     ) in text
     assert (
@@ -284,29 +238,18 @@ async def test_a_password_link_is_emailed_from_profile(client, accounts):
     assert "Choose a new password" in accounts.mail[0][1]
 
 
-async def test_the_feedback_form_offers_admin_rights_to_people_who_arent_admins(
+async def test_the_feedback_form_is_for_the_website_and_points_entries_to_edit(
     client, site
 ):
-    async def form_for(user_id):
-        return await (
-            await client.get(
-                "/turbine-tech-assist/feedback?new",
-                headers=await signed_in(client, user_id),
-            )
-        ).text()
+    form = await (
+        await client.get(
+            "/turbine-tech-assist/feedback?new", headers=await signed_in(client)
+        )
+    ).text()
 
-    user = await form_for(APPROVED)
-    owner = await form_for(9999)
-    site.requests["admin"][APPROVED] = "Sam"
-    waiting = await form_for(APPROVED)
-
-    assert (
-        "Rather add things yourself? "
-        "<a href='/turbine-tech-assist/profile' data-ask='Ask for admin rights?'"
-    ) in user
-    assert "admin rights" not in owner and "admin request" not in owner
-    assert "Your admin request is waiting for approval." in waiting
-    assert "data-post-do='admin'" not in waiting
+    assert "<h1>Report a Problem or Idea</h1>" in form
+    assert "Spotted a mistake in an entry? Edit it directly" in form
+    assert "admin rights" not in form.lower()
 
 
 async def test_the_owners_people_card_and_clear_all(
@@ -347,7 +290,7 @@ async def test_the_owners_people_card_and_clear_all(
     assert "<summary>People (1)</summary>" in admin_page
     assert "users/7'>Jo Bloggs joined</a>" in admin_page
 
-    site.requests["admin"] = {APPROVED: "Sam"}
+    site.requests["access"] = {APPROVED: "Sam"}
     admin_page = await (
         await client.get("/turbine-tech-assist/admin", headers=owner)
     ).text()

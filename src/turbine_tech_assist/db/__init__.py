@@ -6,11 +6,16 @@ from .accounts import (
     account_failed,
     account_get,
     account_update,
-    alert_choices,
-    alert_choices_save,
     push_drop,
     push_forget,
     push_save,
+)
+from .approvals import (
+    mark_undo,
+    pending_set,
+    status_set,
+    waiting_delete,
+    waiting_update,
 )
 from .codes import (
     fault_code_add,
@@ -29,10 +34,6 @@ from .core import (
     get_db_pool,
     get_neighbours,
 )
-from .deletes import (
-    delete_request_add,
-    delete_request_remove,
-)
 from .devices import devices_save, passkeys_save
 from .export import (
     EXPORT_TABLES,
@@ -45,11 +46,9 @@ from .feedback import (
     feedback_read,
 )
 from .notifications import (
-    ALERTS,
-    CHANGES,
-    deletes_count,
-    deletes_get,
+    decisions_get,
     notes_add,
+    notes_drop,
     notes_get,
     notes_hide,
     notes_read,
@@ -69,6 +68,7 @@ from .stats import (
 )
 from .task_lists import (
     task_list_add,
+    task_list_update,
     task_lists_replace,
 )
 from .users import (
@@ -104,8 +104,6 @@ __all__ = [
     "account_failed",
     "account_get",
     "account_update",
-    "alert_choices",
-    "alert_choices_save",
     "push_drop",
     "push_save",
     "push_forget",
@@ -117,21 +115,22 @@ __all__ = [
     "delete_entry",
     "get_db_pool",
     "get_neighbours",
-    "delete_request_add",
-    "delete_request_remove",
+    "mark_undo",
+    "pending_set",
+    "status_set",
+    "waiting_delete",
+    "waiting_update",
     "EXPORT_TABLES",
     "db_export",
     "db_tables",
     "feedback_add",
     "feedback_get",
     "feedback_read",
-    "ALERTS",
-    "CHANGES",
-    "deletes_count",
-    "deletes_get",
+    "decisions_get",
     "push_people",
     "push_targets",
     "notes_add",
+    "notes_drop",
     "notes_get",
     "notes_hide",
     "notes_read",
@@ -158,6 +157,7 @@ __all__ = [
     "user_revoke",
     "users_get",
     "task_list_add",
+    "task_list_update",
     "task_lists_replace",
     "vessel_add",
     "vessel_remove",

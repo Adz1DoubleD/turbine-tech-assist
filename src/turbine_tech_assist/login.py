@@ -369,7 +369,7 @@ async def invite(request: web.Request) -> web.Response:
     home = request.app[HOME]
     owner = request[OWNER]
     inviter = request[ACTOR]
-    back = ("profile", "Profile")
+    back = ("users", "People")
     work = (
         "Use their work email (" + ", ".join(f"@{d}" for d in allowed_domains()) + ")."
         if allowed_domains() and not owner

@@ -28,7 +28,6 @@ from .core import (
     TOKEN,
     USER,
     form,
-    let_us_know,
     respond,
     signature,
 )
@@ -126,13 +125,9 @@ async def signed_in(
             "Back</button></div>"
             + (
                 ""
-                if request.get(ADMIN)
-                else let_us_know(
-                    request,
-                    "Expected something here?",
-                    "Page not found: "
-                    + request.path.removeprefix(request.app[HOME])[:100],
-                )
+                if request.get(OWNER)
+                else "<p class='muted'>Expected something here? "
+                f"<a href='{request.app[HOME]}feedback?new'>Report a Problem or Idea</a></p>"
             )
             + "</div>",
             404,

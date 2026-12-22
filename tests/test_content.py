@@ -16,11 +16,9 @@ ADMIN = 4444
 @pytest.fixture
 def db(monkeypatch, site):
     site.admins[ADMIN] = "admin"
-    m = SimpleNamespace(
-        added=[], updated=[], deleted=[], attached=[], notes=[], stored=[]
-    )
+    m = SimpleNamespace(added=[], updated=[], deleted=[], attached=[], stored=[])
 
-    async def node_add(parent, kind, title, body, user_id):
+    async def node_add(parent, kind, title, body, user_id, status="live"):
         node = {
             "id": 50 + len(m.added),
             "parent_id": parent,
@@ -28,6 +26,8 @@ def db(monkeypatch, site):
             "title": title,
             "body": body,
             "sort_order": 9,
+            "added_by": user_id,
+            "status": status,
         }
         m.added.append(node)
         return node
@@ -40,18 +40,16 @@ def db(monkeypatch, site):
         m.deleted.append(node_id)
         return True
 
-    async def attachment_add(node_id, kind, path, user_id):
-        m.attached.append((node_id, kind, path))
+    async def attachment_add(node_id, kind, path, user_id, status="saved"):
+        m.attached.append((node_id, kind, path, status))
         return {
             "id": 70,
             "node_id": node_id,
             "type": kind,
             "path": path,
-            "status": "saved",
+            "status": status,
+            "added_by": user_id,
         }
-
-    async def notify(*args, **kwargs):
-        m.notes.append((args, kwargs))
 
     async def r2(method, key, data=b"", kind=""):
         m.stored.append((method, key, data, kind))
@@ -66,9 +64,7 @@ def db(monkeypatch, site):
     monkeypatch.setattr(
         content_actions, "attachments_remove", AsyncMock(return_value=1)
     )
-    monkeypatch.setattr(
-        content_actions, "send_notification_turbine_tech_assist", notify
-    )
+    monkeypatch.setattr(content_actions, "waiting_update", AsyncMock())
     monkeypatch.setattr(
         content_actions, "local_now", lambda: SimpleNamespace(strftime=lambda f: "NOW")
     )
@@ -99,7 +95,7 @@ async def test_adding_a_page_inside_a_folder(client, db):
     assert r.url.path == "/turbine-tech-assist/library/gearbox/filters"
     assert "</svg>Added · Gearbox › Filters" in text
     assert "<b>Swap</b> them" in text
-    assert db.notes[0][0][1:] == ("content_added", "Gearbox › Filters")
+    assert db.added[0]["status"] == "live"
 
 
 async def test_titled_lists_show_as_headings_and_bullets(client, db):
@@ -153,7 +149,7 @@ async def test_a_page_can_be_added_with_a_pdf(client, db):
 
     assert "</svg>Added · Manual" in await r.text()
     assert db.stored == [("PUT", "pdf/manual.pdf", b"%PDF-1", "application/pdf")]
-    assert db.attached == [(50, "document", "pdf/manual.pdf")]
+    assert db.attached == [(50, "document", "pdf/manual.pdf", "saved")]
     assert DATA.attachments[-1]["status"] == "saved"
 
 
@@ -173,46 +169,53 @@ async def test_editing_a_page_saves_title_and_text(client, site, db):
         client, "library/2/edit", {"title": "Oil swap", "body": "New text"}, ADMIN
     )
 
-    assert "✅ Saved · Gearbox › Oil swap" in await r.text()
+    assert "</svg>Saved · Gearbox › Oil swap" in await r.text()
     assert db.updated == [(2, "title", "Oil swap"), (2, "body", "New text")]
-    assert db.notes[0][1]["undo"] == "turbine:undo:content:2:0"
+    assert [e["changes"] for e in site.content[1]["edits"]] == [
+        {"title": ["Oil change", "Oil swap"]},
+        {"body": ["Use *new* oil, see [manual](https://example.com/m)", "New text"]},
+    ]
 
 
-async def test_only_the_owner_can_replace_a_file(client, db):
+async def test_admins_replace_a_file_and_users_send_one_for_approval(client, site, db):
     admin = await (
         await client.get(
             "/turbine-tech-assist/library/2/edit",
             headers=await signed_in(client, ADMIN),
         )
     ).text()
-    owner = await (
+    user = await (
         await client.get(
             "/turbine-tech-assist/library/2/edit",
-            headers=await signed_in(client, OWNER),
+            headers=await signed_in(client, APPROVED),
         )
     ).text()
-    r = await post(
+    replaced = await post(
         client,
         "library/2/edit",
-        {
-            "title": "Oil change",
-            "body": "",
-            "file": ("n.pdf", b"%PDF", "application/pdf"),
-        },
+        {"title": "Oil change", "file": ("n.pdf", b"%PDF", "application/pdf")},
         ADMIN,
     )
+    sent = await post(
+        client,
+        "library/2/edit",
+        {"title": "Oil change", "file": ("u.pdf", b"%PDF", "application/pdf")},
+        APPROVED,
+    )
 
-    assert "You can't replace" in admin
-    assert "name='remove_file'" in owner
-    assert "Only the owner can replace or remove a file." in await r.text()
-    assert db.attached == []
+    assert "name='remove_file'" in admin and "name='remove_file'" not in user
+    assert "Saved · Gearbox › Oil change" in await replaced.text()
+    assert "Sent for approval" in await sent.text()
+    assert db.attached[0][3] == "saved" and db.attached[1][3] == "waiting"
+    assert [w["kind"] for w in site.waiting] == ["file"]
 
 
-async def test_the_owner_removes_a_file(client, site, db):
+async def test_an_admin_removes_a_file(client, site, db):
     r = await post(
         client,
         "library/2/edit",
-        {"title": "Oil change", "body": "", "remove_file": "1"},
+        {"title": "Oil change", "remove_file": "1"},
+        ADMIN,
     )
 
     assert "✅ File removed · Gearbox › Oil change" in await r.text()
@@ -226,23 +229,52 @@ async def test_a_folder_with_pages_in_it_is_not_deleted(client, db):
     assert db.deleted == []
 
 
-async def test_the_owner_deletes_a_page_and_goes_back_up(client, db):
-    r = await post(client, "library/2/remove", {})
+async def test_an_admin_deletes_a_page_and_goes_back_up(client, db):
+    r = await post(client, "library/2/remove", {}, ADMIN)
 
     assert r.url.path == "/turbine-tech-assist/library/gearbox"
-    assert "</svg>Deleted · Gearbox › Oil change" in await r.text()
+    assert "</svg>Removed · Gearbox › Oil change" in await r.text()
     assert db.deleted == [2]
 
 
-@pytest.mark.parametrize(
-    "path",
-    ["library/new?parent=1", "library/2/edit", "library/2/remove", "library/2/move"],
-)
-async def test_people_who_are_not_admins_are_turned_away(client, db, path):
-    r = await post(client, path, {"title": "X"}, APPROVED)
+async def test_a_users_new_page_waits_for_an_admin(client, site, db):
+    r = await post(
+        client, "library/new?parent=1", {"kind": "page", "title": "Filters"}, APPROVED
+    )
 
-    assert r.status == 403
-    assert db.added == db.updated == db.deleted == []
+    assert r.url.path == "/turbine-tech-assist/waiting"
+    assert db.added[0]["status"] == "waiting"
+    assert all(n["title"] != "Filters" for n in site.content)
+    assert [w["title"] for w in site.waiting] == ["Filters"]
+
+
+@pytest.mark.parametrize(
+    "path,data",
+    [
+        ("library/2/edit", {"title": "Oil swap"}),
+        ("library/2/move", {"parent": "0"}),
+    ],
+)
+async def test_a_users_change_to_a_page_waits_for_an_admin(
+    client, site, db, path, data
+):
+    r = await post(client, path, data, APPROVED)
+
+    assert "Sent for approval" in await r.text()
+    assert db.updated == db.deleted == []
+    assert site.content[1]["pending"]["values"]
+
+
+async def test_users_cant_remove_a_page_or_its_file(client, site, db):
+    page = await post(client, "library/2/remove", {}, APPROVED)
+    file = await post(
+        client, "library/2/edit", {"title": "Oil change", "remove_file": "1"}, APPROVED
+    )
+
+    assert "Only admins can remove things." in await page.text()
+    assert "Only admins can remove things." in await file.text()
+    assert db.deleted == []
+    assert any(a["node_id"] == 2 for a in DATA.attachments)
 
 
 def test_a_title_can_use_any_characters():
@@ -331,7 +363,7 @@ async def test_renaming_to_a_name_already_in_the_folder_stays_on_the_form(
     assert db.updated == []
 
 
-async def test_a_page_moves_to_the_homepage_as_one_edit(client, db):
+async def test_a_page_moves_to_the_homepage_as_one_edit(client, site, db):
     headers = await signed_in(client, ADMIN)
     page = await (
         await client.get("/turbine-tech-assist/library/2/move", headers=headers)
@@ -342,10 +374,9 @@ async def test_a_page_moves_to_the_homepage_as_one_edit(client, db):
     assert "Now in: Gearbox" in page and "<option value='0'>Homepage</option>" in page
     assert ">Gearbox</option>" not in page
     assert r.url.path == "/turbine-tech-assist/library/oil-change"
-    assert "Moved · Oil change" in await r.text()
+    assert "Saved · Oil change" in await r.text()
     assert db.updated == [(2, "parent_id", None)]
-    assert db.notes[0][1]["message"] == "Moved from Gearbox"
-    assert db.notes[0][1]["undo"] == "turbine:undo:content:2:0"
+    assert site.content[1]["edits"][-1]["changes"] == {"parent_id": [1, None]}
 
 
 async def test_a_folder_cant_go_inside_itself(client, db):

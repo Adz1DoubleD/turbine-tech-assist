@@ -6,10 +6,10 @@ from urllib.parse import quote
 
 from aiohttp import web
 
-from .core import ADMIN, HOME, MOST, let_us_know, respond, show_all
+from .core import HOME, MOST, respond, show_all
 from .db import stat_add
 from .helpers import find_codes, find_parts, find_task_lists, page_path
-from .pages import PATHS, SVG
+from .icons import PATHS, SVG
 from .settings import SETTINGS
 from .store import DATA
 
@@ -262,16 +262,7 @@ async def search(request: web.Request) -> web.Response:
             else ""
         )
         + (
-            (
-                f"<a class='button' href='{home}add'>Add Entry</a>"
-                if request[ADMIN]
-                else let_us_know(
-                    request,
-                    "Can't find it?" if not shown else "Something missing?",
-                    f"Can't find: {text}",
-                    f"search?q={text}",
-                )
-            )
+            f"<a class='button' href='{home}add'>Add Entry</a>"
             if text and not exact
             else ""
         )

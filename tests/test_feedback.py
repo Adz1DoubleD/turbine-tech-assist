@@ -85,7 +85,7 @@ def chat(monkeypatch, site, accounts):
     emails = AsyncMock(return_value=True)
     monkeypatch.setattr(user_actions, "email_alert", emails)
     pushes = AsyncMock()
-    monkeypatch.setattr(people, "push_to", pushes)
+    monkeypatch.setattr(asking, "push_to", pushes)
     DATA.approved |= {OTHER}
     DATA.feedback_unread, DATA.unseen_replies = 0, {}
     return type(
