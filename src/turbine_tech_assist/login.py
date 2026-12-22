@@ -125,8 +125,10 @@ async def signup(request: web.Request) -> web.Response:
                 account = await account_get(user_id=user_id) if user_id else None
                 if user_id:
                     DATA.names[user_id] = name
-                if user_id and DATA.invites.pop(email, None):
+                waiting = DATA.invites.pop(email, None) if user_id else None
+                if user_id and waiting:
                     await setting_save("invites", json.dumps(DATA.invites))
+                    await account_update(user_id, invited_by=int(waiting["by"]))
             if invited and account:
                 await register(
                     SimpleNamespace(
