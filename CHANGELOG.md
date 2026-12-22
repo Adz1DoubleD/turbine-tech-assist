@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.0.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.3.0...v3.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* run the 3.0 migration before starting 3.0.0 (drops delete_requests, users.alerts, users.changes_seen; adds status/pending columns); /submissions is now /waiting.
+
+### Features
+
+* users send changes for approval; admins approve, decline and remove ([#165](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/165)) ([a9037a2](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/a9037a2a7e37a66ea039386eb880205464fb2d69))
+
 ## [2.3.0](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v2.2.0...v2.3.0) (2026-12-20)
 
 
