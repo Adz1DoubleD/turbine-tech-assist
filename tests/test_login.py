@@ -546,3 +546,8 @@ async def test_the_invite_page_lists_waiting_and_accepted_invites(
     await sign_up(client, email="sam.new@example.com")
 
     assert "sam.new@example.com" not in DATA.invites
+    assert [
+        a["invited_by"]
+        for a in accounts.store.values()
+        if a["email"] == "sam.new@example.com"
+    ] == [APPROVED]
