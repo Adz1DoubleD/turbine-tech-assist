@@ -97,11 +97,12 @@ def test_the_tile_shows_alerts_while_things_wait_for_the_owner(monkeypatch):
     monkeypatch.setattr(DATA, "feedback_unread", 2)
     monkeypatch.setattr(DATA, "unread_notes", {7: 4, 8: 9})
     monkeypatch.setattr(DATA, "unseen_replies", {7: 1, 8: 5})
+    monkeypatch.setattr(DATA, "people_unread", 2)
 
     tile = turbine_tech_assist.turbine_tile()
     assert tile["href"] == "https://turbine.example/"
-    assert tile["note"] == "9 alerts"
-    assert DATA.admin_waiting(owner=True) == 4 and DATA.admin_waiting(owner=False) == 1
+    assert tile["note"] == "11 alerts"
+    assert DATA.admin_waiting(owner=True) == 6 and DATA.admin_waiting(owner=False) == 1
     assert turbine_tech_assist.turbine_tile("/t/")["href"] == "/t/"
 
     monkeypatch.setattr(SETTINGS, "website_url", None)
@@ -110,5 +111,6 @@ def test_the_tile_shows_alerts_while_things_wait_for_the_owner(monkeypatch):
     monkeypatch.setattr(DATA, "feedback_unread", 0)
     monkeypatch.setattr(DATA, "unread_notes", {7: 1})
     monkeypatch.setattr(DATA, "unseen_replies", {})
+    monkeypatch.setattr(DATA, "people_unread", 0)
     tile = turbine_tech_assist.turbine_tile()
     assert tile["note"] == "1 alert" and tile["href"] == "/turbine-tech-assist/"

@@ -72,21 +72,32 @@ async def test_tapping_a_notification_marks_it_seen_and_opens_it(
 ):
     hidden = []
 
-    async def notes_get(user_id):
-        return [{"id": 4, "path": "codes/E100"}]
+    notes = {
+        4: [{"user_id": APPROVED, "path": "codes/E100"}],
+        5: [{"user_id": APPROVED, "path": "admin#approvals"}],
+        6: [{"user_id": 1, "path": "codes/E1"}],
+    }
+
+    async def push_targets(note_id):
+        return notes.get(note_id, [])
 
     async def notes_hide(user_id, note_id):
         hidden.append((user_id, note_id))
 
-    monkeypatch.setattr(install, "notes_get", notes_get)
+    monkeypatch.setattr(install, "push_targets", push_targets)
     monkeypatch.setattr(install, "notes_hide", notes_hide)
     headers = await signed_in(client)
 
-    r = await client.get(f"{HOME}open/4", headers=headers, allow_redirects=False)
-    gone = await client.get(f"{HOME}open/9", headers=headers, allow_redirects=False)
+    async def opens(note_id):
+        r = await client.get(
+            f"{HOME}open/{note_id}", headers=headers, allow_redirects=False
+        )
+        return r.headers["Location"]
 
-    assert r.headers["Location"] == f"{HOME}codes/E100" and hidden[0] == (APPROVED, 4)
-    assert gone.headers["Location"] == f"{HOME}profile"
+    assert await opens(4) == f"{HOME}codes/E100" and hidden[0] == (APPROVED, 4)
+    assert await opens(5) == f"{HOME}admin#approvals"
+    assert await opens(6) == f"{HOME}profile"
+    assert await opens(9) == f"{HOME}profile"
 
 
 async def test_phones_are_only_offered_when_the_site_has_a_key(client, site, key):

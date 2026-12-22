@@ -36,6 +36,7 @@ class Store:
     feedback_unread: int = 0
     unseen_replies: dict[int, int] = field(default_factory=dict)
     unread_notes: dict[int, int] = field(default_factory=dict)
+    people_unread: int = 0
 
     def submissions(self) -> int:
         """How many submissions wait for an admin: new items, and waiting edits
@@ -60,9 +61,11 @@ class Store:
 
     def admin_waiting(self, owner: bool) -> int:
         """What waits for an admin on the Admin badge: submissions, and for the
-        owner also access and name requests and unread feedback."""
+        owner also access and name requests, unread feedback and who's joined."""
         return self.submissions() + (
-            sum(len(r) for r in self.requests.values()) + self.feedback_unread
+            sum(len(r) for r in self.requests.values())
+            + self.feedback_unread
+            + self.people_unread
             if owner
             else 0
         )

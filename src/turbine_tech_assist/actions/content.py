@@ -356,7 +356,7 @@ async def set_file(user: Any, node: dict[str, Any], file: dict[str, Any]) -> str
     admin = approvals.is_admin(user.id)
     earlier = waiting_file(node["id"])
     if node.get("kind") == "library" or not admin:
-        if node.get("pending"):
+        if node.get("pending") and node["pending"].get("by") != user.id:
             return "⏳ A change to this is already waiting for approval."
         if earlier and earlier["added_by"] != user.id:
             return "⏳ A file for this page is already waiting for approval."
