@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.2](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.1...v3.0.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* an invite counts even when they sign up the normal way ([#169](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/169)) ([c4a590d](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/c4a590ddc65960864194f22e43dd4f93251046e1))
+
 ## [3.0.1](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.0...v3.0.1) (2026-12-22)
 
 
