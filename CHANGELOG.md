@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.7](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.6...v3.0.7) (2026-12-26)
+
+
+### Dependencies
+
+* **deps-dev:** Bump the python group with 2 updates ([#158](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/158)) ([3aa2249](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/3aa2249e67486fcc756ca8f36b9a0982f42cfcf1))
+
 ## [3.0.6](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.5...v3.0.6) (2026-12-26)
 
 
