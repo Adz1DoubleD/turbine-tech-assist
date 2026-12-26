@@ -6,7 +6,7 @@ import logging
 from datetime import UTC, datetime
 from urllib.parse import quote
 
-import httpx
+import aiohttp
 import sentry_sdk
 
 from .settings import SETTINGS
@@ -82,25 +82,30 @@ async def r2(method: str, key: str, data: bytes = b"", kind: str = "") -> bytes 
         SETTINGS.r2_secret_access_key,
     )
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            response = await client.request(
-                method, f"https://{host}{path}", headers=headers, content=data or None
-            )
-    except httpx.HTTPError as e:
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=None, connect=60, sock_read=60)
+        ) as session:
+            async with session.request(
+                method,
+                f"https://{host}{path}",
+                headers=headers,
+                data=data or None,
+                skip_auto_headers=("Content-Type",),
+            ) as response:
+                status, body = response.status, await response.read()
+    except (aiohttp.ClientError, TimeoutError) as e:
         logging.warning("Turbine Tech Assist R2 %s didn't answer: %r", method, e)
         return None
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return None
-    if response.status_code in (200, 204):
-        return response.content if method == "GET" else b"ok"
-    if response.status_code == 429 or response.status_code >= 500:
-        logging.warning(
-            "Turbine Tech Assist R2 %s failed: HTTP %s", method, response.status_code
-        )
-    elif response.status_code != 404:
+    if status in (200, 204):
+        return body if method == "GET" else b"ok"
+    if status == 429 or status >= 500:
+        logging.warning("Turbine Tech Assist R2 %s failed: HTTP %s", method, status)
+    elif status != 404:
         sentry_sdk.capture_message(
-            f"Turbine Tech Assist R2 {method} failed: HTTP {response.status_code}",
+            f"Turbine Tech Assist R2 {method} failed: HTTP {status}",
             level="warning",
         )
     return None

@@ -1,9 +1,10 @@
 import time
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
-from weather_assist import Forecast, Lightning, Sea, SeaReading, Tide, Weather, WindHour
+from weather_assist import Forecast, Lightning, Sea, SeaReading, Tide, WindHour
 
 import turbine_tech_assist.weather as weather_module
 from site_setup import APPROVED, STRANGER, form_token, signed_in
@@ -498,15 +499,14 @@ def weather_on(monkeypatch):
     async def get_weather(day=0):
         calls.append(day)
         when = datetime(2026, 12, 10, 14, tzinfo=ZoneInfo("Europe/London"))
-        return Weather(
-            day == 1,
-            Sea(
+        return SimpleNamespace(
+            sea=Sea(
                 True,
                 None if day else SeaReading(when, 1.15, "W", "yellow"),
                 [SeaReading(when.replace(hour=15), 1.4, None, "red")],
                 b"png",
             ),
-            Forecast(
+            forecast=Forecast(
                 True,
                 "SS1",
                 [WindHour(when, 11.2, 16.5, "W", "green")],
@@ -516,7 +516,7 @@ def weather_on(monkeypatch):
                     Tide(when.replace(hour=23), "High", 4.8, "Ramsgate", 0.1),
                 ],
             ),
-            day,
+            day=day,
         )
 
     monkeypatch.setattr(SETTINGS, "cefas_buoy", "123")

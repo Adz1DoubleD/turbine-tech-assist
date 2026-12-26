@@ -4,6 +4,7 @@ with a fingerprint or face instead of typing their password."""
 import json
 import os
 import time
+from urllib.parse import urlparse
 
 import sentry_sdk
 import webauthn
@@ -28,6 +29,9 @@ MAX_CHALLENGES = 1000
 
 
 def site(request: web.Request) -> tuple[str, str]:
+    address = urlparse(SETTINGS.website_url or "")
+    if address.hostname:
+        return address.hostname, f"{address.scheme}://{address.netloc}"
     proto = request.headers.get("X-Forwarded-Proto", request.scheme)
     return request.host.split(":")[0], f"{proto}://{request.host}"
 

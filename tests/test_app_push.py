@@ -129,6 +129,28 @@ async def test_the_service_worker_shows_and_opens_notifications(client, site):
     assert "(pointer: coarse)" in script and "pushManager.subscribe" in script
 
 
+async def test_one_popup_asks_first_for_forms_and_links(client, site):
+    headers = await signed_in(client)
+    page = await (await client.get(f"{HOME}profile", headers=headers)).text()
+    script = await (await client.get(f"{HOME}push.js", headers=headers)).text()
+
+    assert page.count("closest('a[data-ask]')") == 1 and "data-ask" not in script
+    assert page.count("className='confirm'") == 1
+    assert (
+        "document.addEventListener('submit',ask,true);"
+        "document.addEventListener('click',ask)" in page
+    )
+    assert (
+        '<h2></h2><p></p><form method="post" enctype="multipart/form-data">'
+        '<input type="hidden" name="csrf"><div class="actions"><button type="submit">'
+        '</button><button type="button" class="quiet">Cancel</button></div></form>'
+    ) in page
+    assert "b.textContent=o.yes||'Yes'" in page
+    assert "form?!t.hasAttribute('data-safe'):t.hasAttribute('data-danger')" in page
+    assert "o.sure=1;d.close();t.requestSubmit()" in page
+    assert "f.elements.csrf.value=s.dataset.token" in page
+
+
 async def test_turning_a_phone_off_forgets_it(client, phones, monkeypatch):
     dropped = []
 

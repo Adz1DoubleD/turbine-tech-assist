@@ -16,7 +16,6 @@ async def forecast(request: web.Request) -> web.Response:
     day = day_from(request.query.get("day"))
     body = weather_html(
         await weather.get_weather(day=day),
-        tomorrow=day == 1,
         cefas_url=weather.cefas_page_url() if SETTINGS.cefas_buoy else None,
     )
     return respond(
