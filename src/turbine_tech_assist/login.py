@@ -7,6 +7,7 @@ import time
 from datetime import datetime
 from types import SimpleNamespace
 from urllib.parse import urlencode, urlparse
+from zoneinfo import ZoneInfo
 
 from aiohttp import web
 
@@ -57,10 +58,11 @@ async def email_link(request: web.Request, purpose: str, account: dict) -> bool:
     SENT[(purpose, account["email"])] = time.time()
     stamp = account["email"] if purpose == "verify" else account["password_hash"]
     proto = request.headers.get("X-Forwarded-Proto", request.scheme)
-    link = (
-        f"{proto}://{request.host}{request.app[HOME]}"
-        f"{'verify' if purpose == 'verify' else 'reset'}?t="
-        + link_token(purpose, int(account["user_id"]), stamp)
+    site = (SETTINGS.website_url or "").rstrip("/") or (
+        f"{proto}://{request.host}{request.app[HOME].rstrip('/')}"
+    )
+    link = f"{site}/{'verify' if purpose == 'verify' else 'reset'}?t=" + link_token(
+        purpose, int(account["user_id"]), stamp
     )
     subject, text = EMAILS[purpose]
     return await send_email(
@@ -404,7 +406,10 @@ async def invite(request: web.Request) -> web.Response:
         else:
             proto = request.headers.get("X-Forwarded-Proto", request.scheme)
             stamp = f"{email} admin" if as_admin else email
-            link = f"{proto}://{request.host}{home}signup?" + urlencode(
+            site = (SETTINGS.website_url or "").rstrip("/") or (
+                f"{proto}://{request.host}{home.rstrip('/')}"
+            )
+            link = f"{site}/signup?" + urlencode(
                 {"invite": link_token("invite", inviter.id, stamp), "email": email}
             )
             name = DATA.names.get(inviter.id) or inviter.full_name or "Someone"
@@ -465,9 +470,9 @@ async def invite(request: web.Request) -> web.Response:
                     [
                         (
                             e,
-                            f"Sent {datetime.fromtimestamp(i['at']):%d %b} · the link "
+                            f"Sent {datetime.fromtimestamp(i['at'], ZoneInfo(SETTINGS.timezone)):%d %b} · the link "
                             "works until "
-                            f"{datetime.fromtimestamp(i['at'] + LINK_HOURS['invite'] * 3600):%d %b}",
+                            f"{datetime.fromtimestamp(i['at'] + LINK_HOURS['invite'] * 3600, ZoneInfo(SETTINGS.timezone)):%d %b}",
                             "",
                         )
                         for e, i in sorted(

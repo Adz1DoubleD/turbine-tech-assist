@@ -188,13 +188,6 @@ Everything before 1.0.0 was the beta. Those versions are yanked on PyPI and thei
 #### ⚠ BREAKING CHANGES
 
 * the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
-* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
-* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
-* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
-* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
-* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
-* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
-* the website no longer accepts Telegram logins, and BotFather's /setdomain is no longer used. People need an email account to use the website.
 
 #### Features
 

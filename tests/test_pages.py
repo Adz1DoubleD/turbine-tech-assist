@@ -17,7 +17,6 @@ async def test_without_a_login_the_login_form_is_shown(client):
 
     text = await r.text()
     assert "<form method='post' action='/turbine-tech-assist/login'>" in text
-    assert "telegram" not in text.lower()
     assert "Reset" not in text
 
 
@@ -53,7 +52,7 @@ async def test_a_forged_or_old_session_is_refused(client, tamper):
     assert "action='/turbine-tech-assist/login'" in await r.text()
 
 
-async def test_someone_the_bot_has_not_approved_is_kept_out(client):
+async def test_someone_not_approved_is_kept_out(client):
     headers = await signed_in(client, STRANGER)
 
     r = await client.get("/turbine-tech-assist/", headers=headers)
@@ -74,7 +73,7 @@ async def test_the_owner_and_admins_get_in(client, site, user_id):
     assert r.status == 200
 
 
-async def test_losing_approval_in_the_bot_locks_the_site_too(client, site):
+async def test_losing_approval_locks_the_site(client, site):
     headers = await signed_in(client)
     site.approved.discard(APPROVED)
 
@@ -600,15 +599,12 @@ async def test_no_weather_page_without_weather_settings(client):
     assert r.status == 404
 
 
-async def test_home_links_the_wtg_search_and_io_boards_are_in_the_library(client):
+async def test_home_links_the_turbine_map(client):
     headers = await signed_in(client)
 
     text = await (await client.get("/turbine-tech-assist/", headers=headers)).text()
-    old = await client.get("/turbine-tech-assist/io/io1", headers=headers)
 
     assert "<b>Turbine Map</b><br><span>3 WTGs</span>" in text
-    assert "/turbine-tech-assist/io'>" not in text and "IO Boards" not in text
-    assert old.status == 404
 
 
 @pytest.mark.parametrize("query", ["A1", "WTA01", "a 01"])

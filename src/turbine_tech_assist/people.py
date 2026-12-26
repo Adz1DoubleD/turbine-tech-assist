@@ -10,7 +10,7 @@ from aiohttp import web
 
 from . import devices
 from .account import notice_card, notices
-from .actions import approvals
+from .actions import approvals, local_now
 from .actions.undo import undo_change
 from .actions.users import (
     ROLE_CHANGES,
@@ -224,9 +224,7 @@ def when(moment: datetime | None) -> str:
     """A date in a list: "12 Mar", with the year when it isn't this year."""
     if not moment:
         return "never"
-    return moment.strftime(
-        "%d %b" if moment.year == datetime.now().year else "%d %b %Y"
-    )
+    return moment.strftime("%d %b" if moment.year == local_now().year else "%d %b %Y")
 
 
 async def users(request: web.Request) -> web.Response:

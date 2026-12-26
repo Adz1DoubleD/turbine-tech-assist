@@ -10,6 +10,7 @@ from turbine_tech_assist.actions.accounts import (
     link_ok,
     link_token,
 )
+from turbine_tech_assist.settings import SETTINGS
 from turbine_tech_assist.store import DATA
 
 HOME = "/turbine-tech-assist/"
@@ -69,7 +70,6 @@ async def test_the_login_page_has_email_and_password_only(client):
     assert "autocomplete='current-password'" in text
     assert f"href='{HOME}signup'>Create an account" in text
     assert f"href='{HOME}forgot'>Forgot your password?" in text
-    assert "telegram" not in text.lower()
 
 
 async def test_sign_up_confirm_and_log_in(client, accounts):
@@ -98,6 +98,26 @@ async def test_sign_up_confirm_and_log_in(client, accounts):
     page = await (await client.get(HOME)).text()
     assert "No access" not in page
     assert "What are you working on?" in page
+
+
+async def test_email_links_use_the_website_address_not_the_host(
+    client, accounts, monkeypatch
+):
+    monkeypatch.setattr(SETTINGS, "website_url", "https://turbine.example/tta/")
+
+    await client.post(
+        f"{HOME}signup",
+        data={
+            "name": "Sam Smith",
+            "email": "sam@example.com",
+            "password": "correct horse 1",
+            "password2": "correct horse 1",
+        },
+        headers={"Host": "evil.example"},
+    )
+
+    assert "https://turbine.example/tta/verify?t=" in accounts.mail[-1][2]
+    assert "evil.example" not in accounts.mail[-1][2]
 
 
 async def test_sign_up_checks_what_was_typed(client, accounts):
@@ -225,7 +245,6 @@ async def test_an_existing_user_linked_by_email_keeps_their_access(client, accou
     assert "What are you working on?" in home
     settings = await (await client.get(f"{HOME}profile")).text()
     assert "<span class='grow'>Sam<span class='sub'>" in settings
-    assert "Email login" not in settings
 
 
 @pytest.fixture

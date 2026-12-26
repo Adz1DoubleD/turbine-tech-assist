@@ -7,7 +7,6 @@ from typing import Any
 from urllib.parse import urlparse
 
 import aiomysql
-import sentry_sdk
 
 from ..settings import SETTINGS
 
@@ -46,11 +45,7 @@ async def db_session() -> AsyncIterator[aiomysql.DictCursor]:
     pool = await get_db_pool()
     async with pool.acquire() as conn:
         async with conn.cursor(aiomysql.DictCursor) as cur:
-            try:
-                yield cur
-            except Exception as e:
-                sentry_sdk.capture_exception(e)
-                raise
+            yield cur
 
 
 async def close_db() -> None:

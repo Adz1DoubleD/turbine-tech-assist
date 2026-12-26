@@ -69,17 +69,27 @@ async def push_save(user_id: int, phone: dict[str, Any]) -> None:
         )
 
 
-async def push_drop(endpoint: str) -> None:
+async def push_drop(endpoint: str, user_id: int | None = None) -> None:
     """Forget a phone that no longer takes notifications."""
+    if not endpoint:
+        return
     async with db_session() as cur:
-        await cur.execute(
-            "SELECT user_id, push FROM users WHERE push LIKE %s",
-            (f"%{endpoint}%",),
-        )
+        if user_id is None:
+            await cur.execute(
+                "SELECT user_id, push FROM users WHERE LOCATE(%s, push) > 0",
+                (endpoint,),
+            )
+        else:
+            await cur.execute(
+                "SELECT user_id, push FROM users "
+                "WHERE user_id = %s AND LOCATE(%s, push) > 0",
+                (user_id, endpoint),
+            )
         for row in await cur.fetchall():
-            phones = [
-                p for p in json.loads(row["push"]) if p.get("endpoint") != endpoint
-            ]
+            saved = json.loads(row["push"] or "[]")
+            phones = [p for p in saved if p.get("endpoint") != endpoint]
+            if len(phones) == len(saved):
+                continue
             await cur.execute(
                 "UPDATE users SET push = %s WHERE user_id = %s",
                 (json.dumps(phones) if phones else None, row["user_id"]),

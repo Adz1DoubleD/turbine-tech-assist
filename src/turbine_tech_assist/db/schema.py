@@ -64,7 +64,6 @@ TABLES = (
         title VARCHAR(255) NOT NULL,
         body TEXT NULL,
         sort_order INT NOT NULL DEFAULT 0,
-        verified TINYINT NOT NULL DEFAULT 0,
         added_by BIGINT NULL,
         added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
         edits JSON NULL,
@@ -79,11 +78,9 @@ TABLES = (
         type VARCHAR(10) NOT NULL,
         path VARCHAR(255) NULL,
         status VARCHAR(10) NOT NULL DEFAULT 'saved',
-        caption VARCHAR(1024) NULL,
-        sort_order INT NOT NULL DEFAULT 0,
         added_by BIGINT NULL,
         added_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
-        KEY node_order (node_id, sort_order),
+        KEY node_order (node_id),
         FOREIGN KEY (node_id) REFERENCES library (id) ON DELETE CASCADE
     ) DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS wtgs (

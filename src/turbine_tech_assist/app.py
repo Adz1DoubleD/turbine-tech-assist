@@ -14,6 +14,7 @@ from .style import STYLE
 STATIC = Path(__file__).parent / "static"
 ICONS = ("icon-192.png", "icon-512.png", "apple-touch-icon.png", "badge-96.png")
 MAP_FILES = {"leaflet.js": "text/javascript", "leaflet.css": "text/css"}
+STATIC_FILES = {name: (STATIC / name).read_bytes() for name in (*ICONS, *MAP_FILES)}
 BROKEN = (
     "<svg class='broken' viewBox='0 0 120 120' aria-hidden='true'><defs>"
     "<clipPath id='crack-l'><polygon points='0,0 62,0 54,38 66,58 50,80 60,120 0,120'/>"
@@ -112,7 +113,7 @@ async def icon(request: web.Request) -> web.Response:
     if name not in (*ICONS, *MAP_FILES):
         raise web.HTTPNotFound()
     return web.Response(
-        body=(STATIC / name).read_bytes(),
+        body=STATIC_FILES[name],
         content_type=MAP_FILES.get(name, "image/png"),
         headers={"Cache-Control": "public, max-age=604800"},
     )
@@ -211,7 +212,7 @@ async def push_phone(request: web.Request) -> web.Response:
     one they turned off (off holds its push address)."""
     sent = await request.post()
     if sent.get("off"):
-        await push_drop(str(sent["off"]))
+        await push_drop(str(sent["off"]), request[USER])
         return web.Response(text="ok")
     try:
         phone = json.loads(str(sent.get("phone", "")))

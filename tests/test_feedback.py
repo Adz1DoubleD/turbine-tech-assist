@@ -82,8 +82,8 @@ def chat(monkeypatch, site, accounts):
         ):
             if hasattr(module, name):
                 monkeypatch.setattr(module, name, fake)
-    emails = AsyncMock(return_value=True)
-    monkeypatch.setattr(user_actions, "email_alert", emails)
+    emails = AsyncMock()
+    monkeypatch.setattr(user_actions, "push_to", emails)
     pushes = AsyncMock()
     monkeypatch.setattr(asking, "push_to", pushes)
     DATA.approved |= {OTHER}
@@ -119,6 +119,8 @@ async def test_a_conversation_goes_back_and_forth(client, chat):
     assert r.url.path == f"{HOME}feedback"
     assert "Thanks, we&#x27;ve got it." in await r.text()
     assert chat.emails.await_args.args == (
+        None,
+        [OWNER],
         "Feedback from Sam: Pitch manual\n\nManual is missing",
         "admin/feedback#t1",
     )

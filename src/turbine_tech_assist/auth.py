@@ -54,7 +54,8 @@ async def signed_in(
             and request.path != request.app[HOME]
         ):
             raise web.HTTPMovedPermanently(
-                request.path.rstrip("/")
+                "/"
+                + request.path.strip("/\\")
                 + (f"?{request.query_string}" if request.query_string else "")
             )
         if request.match_info.route.resource is None or any(

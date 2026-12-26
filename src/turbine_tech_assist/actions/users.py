@@ -22,7 +22,7 @@ from ..db import (
 )
 from ..helpers import is_owner
 from ..mail import email_alert
-from ..push import push_note
+from ..push import push_note, push_to
 from ..settings import SETTINGS
 from ..store import DATA
 from . import actor_name
@@ -288,10 +288,13 @@ async def send_feedback(
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return "⚠️ Couldn't send it just now. Please try again later."
-    await email_alert(
-        f"Feedback from {actor_name(user)}: {title}\n\n{text}",
-        f"admin/feedback#t{thread}",
-    )
+    if SETTINGS.owner_id:
+        await push_to(
+            None,
+            [int(SETTINGS.owner_id)],
+            f"Feedback from {actor_name(user)}: {title}\n\n{text}",
+            f"admin/feedback#t{thread}",
+        )
     return "✅ Thanks, we've got it."
 
 
@@ -308,11 +311,14 @@ async def request_name(user: Any, new: str) -> str:
         return "ℹ️ That's already your name."
     DATA.requests["name"][user.id] = new
     await name_request(user.id, new)
-    await email_alert(
-        f"Name change from {name}\n\n{name} has asked to be called {new}. "
-        "Approve or deny it on the Admin page.",
-        "admin?open=people",
-    )
+    if SETTINGS.owner_id:
+        await push_to(
+            None,
+            [int(SETTINGS.owner_id)],
+            f"Name change from {name}\n\n{name} has asked to be called {new}. "
+            "Approve or deny it on the Admin page.",
+            "admin?open=people",
+        )
     return "⏳ Sent for approval."
 
 
@@ -330,9 +336,12 @@ async def request_access(user: Any) -> str:
     except Exception:
         logging.exception("Turbine Tech Assist failed to save an access request")
 
-    await email_alert(
-        f"Access request from {name}\n\n{name} has asked for their access back. "
-        "Approve or deny it on the Admin page.",
-        "admin?open=people",
-    )
+    if SETTINGS.owner_id:
+        await push_to(
+            None,
+            [int(SETTINGS.owner_id)],
+            f"Access request from {name}\n\n{name} has asked for their access back. "
+            "Approve or deny it on the Admin page.",
+            "admin?open=people",
+        )
     return "⏳ Your request has been sent for approval."

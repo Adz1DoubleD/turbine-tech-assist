@@ -19,7 +19,7 @@ MARKDOWN = re.compile(
 )
 
 DESCRIPTION = (
-    "Fault codes, spare parts, task lists, a turbine map, IO boards, offshore "
+    "Fault codes, spare parts, task lists, a turbine map, offshore "
     "weather and tides, and a library of guides, for wind turbine technicians."
 )
 NOTE = re.compile("<div class='card note'>(✅|❌|⏳|⚠️?|ℹ️?|🗑️?|✉️?) *")

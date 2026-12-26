@@ -1,5 +1,4 @@
 import smtplib
-from unittest.mock import AsyncMock
 
 import pytest
 
@@ -31,15 +30,6 @@ def people(monkeypatch):
     monkeypatch.setattr(SETTINGS, "website_url", "https://site.test/tta/")
     emails[QUIET] = "q@x.test"
     return sent
-
-
-@pytest.mark.asyncio
-async def test_the_owner_is_never_emailed(people, monkeypatch):
-    monkeypatch.setattr(mail, "push_to", AsyncMock())
-
-    sent = await mail.email_alert("Access request from Sam\n\nSam asked.", "admin")
-
-    assert sent is False and people == []
 
 
 @pytest.mark.asyncio
@@ -225,18 +215,3 @@ async def test_links_in_emails_are_clickable(monkeypatch):
     assert "<li style='margin:4px 0'>One</li>" in page
     assert "<strong>By:</strong> Ann" in page
     assert "<a href='http://192.0.2.1/x'" in page
-
-
-@pytest.mark.asyncio
-async def test_the_owners_alerts_also_go_to_their_phone(people, monkeypatch):
-    pushed = []
-
-    async def push_to(key, user_ids, text, url):
-        pushed.append((key, user_ids, text, url))
-
-    monkeypatch.setattr(mail, "push_to", push_to)
-
-    await mail.email_alert("Access request from Sam\n\nSam asked.", "admin")
-    await mail.email_alert("You're approved.", user_id=USER)
-
-    assert pushed == [(None, [OWNER], "Access request from Sam\n\nSam asked.", "admin")]

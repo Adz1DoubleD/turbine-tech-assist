@@ -2,10 +2,10 @@
 
 import base64
 import html
-from datetime import datetime
 
 from aiohttp import web
 
+from .actions import local_now
 from .actions.transfers import (
     EXPORTS,
     IMPORTS,
@@ -48,7 +48,7 @@ async def exports(request: web.Request) -> web.Response:
 async def export_file(request: web.Request) -> web.Response:
     """One table as CSV, or every content table in a ZIP for the owner."""
     name = request.match_info["name"]
-    stamp = f"{datetime.now():%Y%m%d_%H%M}"
+    stamp = f"{local_now():%Y%m%d_%H%M}"
     if name == "everything.zip":
         if not request[OWNER]:
             raise web.HTTPForbidden(text="You can't do that.")

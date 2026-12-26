@@ -332,8 +332,8 @@ async def attach(
     if not stored and SETTINGS.files_dir:
         target = Path(SETTINGS.files_dir) / path
         try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(file["data"])
+            await asyncio.to_thread(target.parent.mkdir, parents=True, exist_ok=True)
+            await asyncio.to_thread(target.write_bytes, file["data"])
             stored = True
         except OSError as e:
             sentry_sdk.capture_exception(e)

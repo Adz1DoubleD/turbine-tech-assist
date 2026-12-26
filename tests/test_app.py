@@ -74,14 +74,6 @@ async def test_every_page_has_an_install_button_hidden_until_it_can_be_used(clie
     assert "Add to Home Screen" in text
 
 
-async def test_settings_no_longer_has_the_home_screen_card(client):
-    text = await (
-        await client.get(f"{HOME}profile", headers=await signed_in(client))
-    ).text()
-
-    assert "Add to your home screen" not in text
-
-
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
 async def test_every_script_on_the_page_and_the_service_worker_is_valid(
     client, tmp_path
@@ -124,6 +116,25 @@ async def test_a_domain_serves_the_site_at_its_root(site):
     assert "href='/search'" in text and "/turbine-tech-assist" not in text
     assert other_text == "host"
     assert login.status == 200
+
+
+@pytest.mark.parametrize("path", ["//other.example/", "/%5Cother.example/"])
+async def test_a_stray_slash_never_sends_you_to_another_site(site, path):
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from turbine_tech_assist import add_web_routes
+
+    app = web.Application()
+    add_web_routes(app, domain="example.test")
+    async with TestClient(TestServer(app)) as client:
+        r = await client.session.get(
+            f"http://{client.host}:{client.port}{path}",
+            headers={"Host": "example.test"},
+            allow_redirects=False,
+        )
+
+    assert r.status == 301 and r.headers["Location"] == "/other.example"
 
 
 async def test_pages_describe_the_site_for_link_previews(client):

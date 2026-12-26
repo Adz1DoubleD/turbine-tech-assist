@@ -4,7 +4,6 @@ with a fingerprint or face instead of typing their password."""
 import json
 import os
 import time
-from datetime import date
 
 import sentry_sdk
 import webauthn
@@ -18,12 +17,14 @@ from webauthn.helpers.structs import (
 )
 
 from . import devices
+from .actions import local_now
 from .core import DEVICE, HOME, USER
 from .db import account_get
 from .settings import SETTINGS
 from .store import DATA
 
 CHALLENGES: dict[str, float] = {}
+MAX_CHALLENGES = 1000
 
 
 def site(request: web.Request) -> tuple[str, str]:
@@ -36,6 +37,8 @@ def challenge() -> bytes:
     now = time.time()
     for old in [c for c, t in CHALLENGES.items() if t < now]:
         CHALLENGES.pop(old)
+    while len(CHALLENGES) >= MAX_CHALLENGES:
+        CHALLENGES.pop(next(iter(CHALLENGES)))
     CHALLENGES[bytes_to_base64url(made)] = now + 300
     return made
 
@@ -68,10 +71,10 @@ async def login_options(request: web.Request) -> web.Response:
 
 async def login(request: web.Request) -> web.Response:
     """Log in with a passkey. The key says whose it is, so no email is needed."""
-    credential = (await request.json()).get("credential") or {}
     rp_id, origin = site(request)
-    expected = challenge_used(credential)
     try:
+        credential = (await request.json()).get("credential") or {}
+        expected = challenge_used(credential)
         uid = int(
             base64url_to_bytes(credential["response"]["userHandle"]).decode() or 0
         )
@@ -155,7 +158,7 @@ async def register(request: web.Request) -> web.Response:
                 "id": made_id,
                 "key": bytes_to_base64url(made.credential_public_key),
                 "count": made.sign_count,
-                "added": date.today().isoformat(),
+                "added": local_now().date().isoformat(),
             },
         ],
     )

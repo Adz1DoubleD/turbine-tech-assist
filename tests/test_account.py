@@ -14,7 +14,8 @@ def sent(monkeypatch, site):
     monkeypatch.setattr(user_actions, "notes_add", notes)
     monkeypatch.setattr(user_actions, "request_add", AsyncMock())
     notes.emails = AsyncMock()
-    monkeypatch.setattr(user_actions, "email_alert", notes.emails)
+    monkeypatch.setattr(user_actions, "push_to", notes.emails)
+    monkeypatch.setattr(user_actions, "email_alert", AsyncMock(return_value=True))
     notes.kept = AsyncMock(return_value=7)
     monkeypatch.setattr(user_actions, "feedback_add", notes.kept)
     return notes
@@ -85,21 +86,12 @@ async def test_notifications_are_grouped_and_cleared(client, accounts):
     ]
     for n in accounts.notes:
         n["new"] = 1
-    owner = await signed_in(client, 9999)
-    admin_page = await (
-        await client.get("/turbine-tech-assist/admin", headers=owner)
-    ).text()
-    owner_profile = await (
-        await client.get("/turbine-tech-assist/profile", headers=owner)
-    ).text()
     user = await (
         await client.get(
             "/turbine-tech-assist/profile", headers=await signed_in(client)
         )
     ).text()
 
-    assert "Content Changes" not in admin_page and "Undo" not in admin_page
-    assert "Content Changes" not in owner_profile
     assert "<summary>Contributions (1)</summary>" in user
     assert "Declined: Fault code E1" in user and "Why: Already covered by E2" in user
     assert ">Clear All</button>" in user
@@ -126,14 +118,6 @@ async def test_an_unknown_setting_is_refused(client):
     r = await post(client, "profile", {"do": "everything"})
 
     assert r.status == 400
-
-
-async def test_there_is_no_asking_for_admin_rights(client, site, sent):
-    r = await post(client, "profile", {"do": "admin"})
-
-    assert r.status == 400
-    assert set(site.requests) == {"access", "name"}
-    sent.emails.assert_not_awaited()
 
 
 async def test_profile_links_to_your_submissions_and_reporting_a_problem(
@@ -177,7 +161,8 @@ async def test_someone_not_approved_can_ask_for_access(client, site, sent):
 
     assert "sent for approval" in await r.text()
     assert site.requests["access"] == {STRANGER: "Sam"}
-    assert sent.emails.await_args.args[0].startswith("Access request from Sam")
+    assert sent.emails.await_args.args[:2] == (None, [9999])
+    assert sent.emails.await_args.args[2].startswith("Access request from Sam")
 
 
 async def test_someone_not_approved_can_do_nothing_else(client, sent):

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "turbine-tech-assist"
 version = "3.0.2"
-description = "Website for wind turbine technicians: fault codes, spare parts, task lists, a turbine map with tidal access, IO boards, offshore weather and tides, and a library of guides, behind an email login."
+description = "Website for wind turbine technicians: fault codes, spare parts, task lists, a turbine map with tidal access, offshore weather and tides, and a library of guides, behind an email login."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
@@ -25,6 +25,7 @@ classifiers = [
 ]
 dependencies = [
     "aiomysql[rsa]>=0.3,<0.4",
+    "cryptography>=42",
     "sentry-sdk>=2,<4",
     "aiohttp>=3.9,<4",
     "httpx>=0.27,<1",

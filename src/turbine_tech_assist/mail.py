@@ -11,7 +11,6 @@ import sentry_sdk
 
 from .db import account_get
 from .helpers import is_test_mode
-from .push import push_to
 from .settings import SETTINGS
 
 
@@ -114,16 +113,10 @@ async def send_email(to: str, subject: str, text: str) -> bool:
         return False
 
 
-async def email_alert(text: str, path: str = "", user_id: int | None = None) -> bool:
+async def email_alert(text: str, path: str = "", *, user_id: int) -> bool:
     """Email a plain-text alert, whose first line is the subject, to one person
-    (user_id) about their own account. Without user_id it's for the owner
-    about something waiting on the Admin page: that goes to their phones, not
-    by email. Returns whether an email was sent."""
+    (user_id) about their own account. Returns whether an email was sent."""
     try:
-        if not user_id:
-            if SETTINGS.owner_id:
-                await push_to(None, [int(SETTINGS.owner_id)], text, path or "admin")
-            return False
         account = await account_get(user_id=user_id)
         if not (account and account["verified"]):
             return False
