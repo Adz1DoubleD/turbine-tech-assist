@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-import httpx
+import aiohttp
 import pytest
 
 import turbine_tech_assist.storage as storage
@@ -8,23 +8,19 @@ from turbine_tech_assist.settings import SETTINGS
 from turbine_tech_assist.storage import sign
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "outcome,reported",
-    [
-        (httpx.ReadTimeout("timed out"), False),
-        (httpx.ConnectError("refused"), False),
-        (SimpleNamespace(status_code=503), False),
-        (SimpleNamespace(status_code=403), True),
-        (KeyError("host"), True),
-    ],
-)
-async def test_an_r2_hiccup_is_a_warning_and_our_mistakes_reach_sentry(
-    monkeypatch, caplog, outcome, reported
-):
-    class Client:
+def fake_r2(monkeypatch, outcome, sent=None):
+    class Answer:
+        async def __aenter__(self):
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class Session:
         def __init__(self, timeout):
-            pass
+            assert timeout.connect == 60 and timeout.sock_read == 60
 
         async def __aenter__(self):
             return self
@@ -32,16 +28,72 @@ async def test_an_r2_hiccup_is_a_warning_and_our_mistakes_reach_sentry(
         async def __aexit__(self, *exc):
             return False
 
-        async def request(self, method, url, headers, content):
-            if isinstance(outcome, Exception):
-                raise outcome
-            return outcome
+        def request(self, method, url, headers, data, skip_auto_headers):
+            if sent is not None:
+                sent.append((method, url, headers, data, skip_auto_headers))
+            return Answer()
 
-    captured = []
     for name in ("r2_account_id", "r2_access_key_id", "r2_secret_access_key"):
         monkeypatch.setattr(SETTINGS, name, "x")
     monkeypatch.setattr(SETTINGS, "r2_bucket", "files")
-    monkeypatch.setattr(storage.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(storage.aiohttp, "ClientSession", Session)
+
+
+def answer(status, body=b""):
+    async def read():
+        return body
+
+    return SimpleNamespace(status=status, read=read)
+
+
+@pytest.mark.asyncio
+async def test_r2_sends_uploads_and_hands_back_downloads(monkeypatch):
+    sent = []
+    fake_r2(monkeypatch, answer(200, b"photo"), sent)
+
+    assert await storage.r2("GET", "photos/a b.jpg") == b"photo"
+    assert await storage.r2("PUT", "photos/a.jpg", b"x", "image/jpeg") == b"ok"
+
+    method, url, headers, data, skip = sent[0]
+    assert (method, url, data) == (
+        "GET",
+        "https://x.r2.cloudflarestorage.com/files/photos/a%20b.jpg",
+        None,
+    )
+    assert "content-type" not in headers and skip == ("Content-Type",)
+    method, url, headers, data, skip = sent[1]
+    assert (method, data, headers["content-type"]) == ("PUT", b"x", "image/jpeg")
+    assert headers["authorization"].startswith("AWS4-HMAC-SHA256 Credential=x/")
+
+
+@pytest.mark.asyncio
+async def test_r2_says_nothing_about_a_missing_file(monkeypatch, caplog):
+    captured = []
+    fake_r2(monkeypatch, answer(404))
+    monkeypatch.setattr(
+        storage.sentry_sdk, "capture_message", lambda text, **k: captured.append(text)
+    )
+
+    assert await storage.r2("DELETE", "photos/a.jpg") is None
+    assert not captured and not caplog.records
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "outcome,reported",
+    [
+        (TimeoutError("timed out"), False),
+        (aiohttp.ClientConnectionError("refused"), False),
+        (answer(503), False),
+        (answer(403), True),
+        (KeyError("host"), True),
+    ],
+)
+async def test_an_r2_hiccup_is_a_warning_and_our_mistakes_reach_sentry(
+    monkeypatch, caplog, outcome, reported
+):
+    captured = []
+    fake_r2(monkeypatch, outcome)
     monkeypatch.setattr(storage.sentry_sdk, "capture_exception", captured.append)
     monkeypatch.setattr(
         storage.sentry_sdk, "capture_message", lambda text, **k: captured.append(text)

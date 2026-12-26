@@ -191,6 +191,20 @@ async def test_fingerprint_login_challenges_are_capped(client, monkeypatch):
     assert len(passkeys.CHALLENGES) == 3
 
 
+async def test_fingerprint_login_uses_the_website_address(client, monkeypatch):
+    from turbine_tech_assist import passkeys
+    from turbine_tech_assist.settings import SETTINGS
+
+    monkeypatch.setattr(SETTINGS, "website_url", None)
+    by_request = await (await client.post(f"{HOME}passkey/login/options")).json()
+    monkeypatch.setattr(SETTINGS, "website_url", "https://turbine.example:8443/tta/")
+    by_setting = await (await client.post(f"{HOME}passkey/login/options")).json()
+
+    assert by_request["rpId"] == "127.0.0.1"
+    assert by_setting["rpId"] == "turbine.example"
+    assert passkeys.site(None) == ("turbine.example", "https://turbine.example:8443")
+
+
 def test_used_today_follows_the_site_time_zone(monkeypatch):
     from datetime import datetime
 

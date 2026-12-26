@@ -1,19 +1,36 @@
-"""The popup that asks before a form is sent, for forms with data-confirm.
-{name} in its question or detail is filled from what was typed in that field."""
+"""The popup that asks first, for forms with data-confirm and links with data-ask.
+{name} in a form's question or detail is filled from what was typed in that field."""
 
 CONFIRM_SCRIPT = (
-    "<script>document.addEventListener('submit',function(e){var f=e.target;"
-    "if(!f.hasAttribute('data-confirm')||f.dataset.sure||!window.HTMLDialogElement)"
-    "return;e.preventDefault();e.stopImmediatePropagation();"
-    "var d=document.createElement('dialog');d.className='confirm';"
-    'd.innerHTML=\'<h2></h2><p></p><div class="actions"><button type="button" '
-    'class="danger"></button><button type="button" class="quiet">Cancel'
-    "</button></div>';function fill(t){return t.replace(/[{]([a-z_]+)[}]/g,function(m,n){return f.elements[n]?f.elements[n].value.trim():''})}d.querySelector('h2').textContent=fill(f.dataset.confirm);"
-    "var p=d.querySelector('p');p.textContent=fill(f.dataset.detail||'');"
-    "p.hidden=!f.dataset.detail;var b=d.querySelectorAll('button');"
-    "b[0].textContent=f.dataset.yes||'Yes';"
-    "if(f.hasAttribute('data-safe'))b[0].className='';b[0].onclick=function(){"
-    "f.dataset.sure=1;d.close();f.requestSubmit()};b[1].onclick=function(){"
-    "d.close()};d.addEventListener('close',function(){d.remove()});"
-    "document.body.appendChild(d);d.showModal()},true)</script>"
+    "<script>(function(){function ask(e){var form=e.type==='submit',"
+    "t=form?e.target:e.target.closest&&e.target.closest('a[data-ask]'),"
+    "s=document.querySelector('script[data-token]');"
+    "if(!t||!window.HTMLDialogElement||(form?!t.hasAttribute('data-confirm')"
+    "||t.dataset.sure:!s))return;e.preventDefault();if(form)e.stopImmediatePropagation();"
+    "var o=t.dataset,d=document.createElement('dialog');d.className='confirm';"
+    'd.innerHTML=\'<h2></h2><p></p><form method="post" enctype="multipart/form-data">'
+    '<input type="hidden" name="csrf"><div class="actions"><button type="submit">'
+    '</button><button type="button" class="quiet">Cancel</button></div></form>\';'
+    "var f=d.querySelector('form'),p=d.querySelector('p'),"
+    "b=d.querySelector('[type=submit]'),i;function fill(x){return form?"
+    "x.replace(/[{]([a-z_]+)[}]/g,function(m,n){return t.elements[n]?"
+    "t.elements[n].value.trim():''}):x}"
+    "d.querySelector('h2').textContent=fill(form?o.confirm:o.ask);"
+    "p.textContent=fill(o.detail||'');p.hidden=!o.detail;b.textContent=o.yes||'Yes';"
+    "if(form?!t.hasAttribute('data-safe'):t.hasAttribute('data-danger'))"
+    "b.className='danger';if(form)f.onsubmit=function(x){x.preventDefault();"
+    "o.sure=1;d.close();t.requestSubmit()};else{"
+    "f.action=o.action?s.dataset.home+o.action:t.href;"
+    "f.elements.csrf.value=s.dataset.token;for(var k in o)"
+    "if(k.indexOf('post')===0&&k.length>4){var h=document.createElement('input');"
+    "h.type='hidden';h.name=k.slice(4).toLowerCase();h.value=o[k];f.appendChild(h)}"
+    "if(o.field){var l=document.createElement('label');l.textContent=o.field;"
+    "i=document.createElement('input');i.name=o.name||'name';i.required=true;"
+    "i.maxLength=+o.max||100;i.value=o.value||'';i.placeholder=o.placeholder||'';"
+    "l.appendChild(i);f.insertBefore(l,f.querySelector('.actions'))}}"
+    "d.querySelector('.quiet').onclick=function(){d.close()};"
+    "d.addEventListener('close',function(){d.remove()});"
+    "document.body.appendChild(d);d.showModal();if(i)i.select()}"
+    "document.addEventListener('submit',ask,true);"
+    "document.addEventListener('click',ask)})()</script>"
 )
