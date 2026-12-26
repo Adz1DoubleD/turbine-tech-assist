@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.6](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.5...v3.0.6) (2026-12-26)
+
+
+### Bug Fixes
+
+* the Library loads after the files tidy-up ([#178](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/178)) ([a14676b](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/a14676b27fe68d8dbe98107439415f373a687412))
+
 ## [3.0.5](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.4...v3.0.5) (2026-12-26)
 
 
