@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.3](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.2...v3.0.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* security tidy-ups, local dates, and each error reported once ([#172](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/172)) ([b23e7dd](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/b23e7ddfd71c6e687683612e325bf8064dbae1c4))
+
 ## [3.0.2](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.1...v3.0.2) (2026-12-22)
 
 
