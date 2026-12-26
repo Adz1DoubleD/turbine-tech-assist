@@ -14,6 +14,7 @@ from typing import Any
 
 from aiohttp import web
 
+from .actions import local_now
 from .actions.users import register
 from .core import (
     DEVICE,
@@ -129,7 +130,7 @@ async def start(
             and hmac.compare_digest(signed, signature(f"device:{uid}:{kept}"))
             else ""
         )
-    today = date.today().isoformat()
+    today = local_now().date().isoformat()
     nonce = secrets.token_urlsafe(9)
     if device:
         devices = [
@@ -199,7 +200,7 @@ async def end(uid: int, device: str) -> None:
 
 async def seen(uid: int, device: dict[str, Any]) -> None:
     """Note a device is being used today, at most once a day."""
-    today = date.today().isoformat()
+    today = local_now().date().isoformat()
     if device.get("used") != today:
         await save(
             uid,
@@ -215,7 +216,7 @@ def used_text(device: dict[str, Any]) -> str:
     if not used:
         return ""
     when = date.fromisoformat(used)
-    gap = (date.today() - when).days
+    gap = (local_now().date() - when).days
     if gap <= 0:
         return "Used today"
     if gap == 1:

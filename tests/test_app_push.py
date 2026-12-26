@@ -132,8 +132,8 @@ async def test_the_service_worker_shows_and_opens_notifications(client, site):
 async def test_turning_a_phone_off_forgets_it(client, phones, monkeypatch):
     dropped = []
 
-    async def push_drop(endpoint):
-        dropped.append(endpoint)
+    async def push_drop(endpoint, user_id=None):
+        dropped.append((endpoint, user_id))
 
     monkeypatch.setattr(install, "push_drop", push_drop)
     headers = await signed_in(client)
@@ -142,4 +142,5 @@ async def test_turning_a_phone_off_forgets_it(client, phones, monkeypatch):
         f"{HOME}push", data={"csrf": token, "off": PHONE["endpoint"]}, headers=headers
     )
 
-    assert r.status == 200 and dropped == [PHONE["endpoint"]] and phones == []
+    assert r.status == 200 and phones == []
+    assert dropped == [(PHONE["endpoint"], APPROVED)]

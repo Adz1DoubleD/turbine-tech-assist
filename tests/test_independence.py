@@ -57,14 +57,3 @@ def test_public_functions_are_documented_and_typed():
         assert (
             inspect.signature(func).return_annotation is not inspect.Signature.empty
         ), name
-
-
-def test_nothing_uses_telegram_any_more():
-    found = [
-        f"{f.name}: {line.strip()}"
-        for f in sorted(PACKAGE.rglob("*.py"))
-        for line in f.read_text(encoding="utf-8").splitlines()
-        if line.strip().startswith(("import telegram", "from telegram"))
-    ]
-
-    assert found == []

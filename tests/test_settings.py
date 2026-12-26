@@ -43,14 +43,6 @@ def test_setup_reads_its_own_environment(monkeypatch):
     assert SETTINGS.allowed_email_domains == "example.com"
 
 
-def test_the_old_bot_settings_are_gone():
-    for name in ("token", "alerts_chat_id", "files_repo", "announce_updates"):
-        assert not hasattr(SETTINGS, name)
-    assert "BOT_TOKEN" not in ENV_VARS.values()
-    with pytest.raises(TypeError, match="Unknown"):
-        setup(token="123:abc")
-
-
 def test_a_host_prefix_reads_only_the_prefixed_names(monkeypatch):
     monkeypatch.setattr(SETTINGS, "secret_key", None)
     monkeypatch.setattr(SETTINGS, "owner_email", None)

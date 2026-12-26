@@ -1,9 +1,9 @@
 """Content items and their attached files."""
 
 import json
-from datetime import datetime
 from typing import Any
 
+from ..actions import local_now
 from .core import db_session
 
 
@@ -22,10 +22,11 @@ async def content_add(
             (parent_id,),
         )
         order = (await cur.fetchone())["n"]
+        added_at = local_now()
         await cur.execute(
             "INSERT INTO library (parent_id, type, title, body, sort_order, "
-            "added_by, status) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (parent_id, kind, title, body, order, user_id, status),
+            "added_by, added_at, status) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (parent_id, kind, title, body, order, user_id, added_at, status),
         )
         return {
             "id": cur.lastrowid,
@@ -35,7 +36,7 @@ async def content_add(
             "body": body,
             "sort_order": order,
             "added_by": user_id,
-            "added_at": datetime.now(),
+            "added_at": added_at,
             "edits": [],
         }
 
@@ -84,8 +85,8 @@ async def attachment_add(
 ) -> dict[str, Any]:
     async with db_session() as cur:
         await cur.execute(
-            "INSERT INTO attachments (node_id, type, path, status, sort_order, "
-            "added_by) VALUES (%s, %s, %s, %s, 1, %s)",
+            "INSERT INTO attachments (node_id, type, path, status, added_by) "
+            "VALUES (%s, %s, %s, %s, %s)",
             (node_id, kind, path, status, user_id),
         )
         return {

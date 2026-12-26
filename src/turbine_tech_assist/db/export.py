@@ -108,7 +108,7 @@ async def db_tables(table: str | None) -> list[dict[str, Any]] | None:
                 children.setdefault(n["parent_id"], []).append(n)
             await cur.execute(
                 "SELECT node_id, path FROM attachments WHERE status <> 'waiting' "
-                "ORDER BY sort_order, id"
+                "ORDER BY id"
             )
             files: dict[Any, Any] = {}
             for a in await cur.fetchall():

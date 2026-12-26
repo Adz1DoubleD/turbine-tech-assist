@@ -1,15 +1,15 @@
 import base64
 import json
 import time
-from datetime import date
 
 import turbine_tech_assist.devices as web_devices
 from site_setup import APPROVED, signed_in
+from turbine_tech_assist.actions import local_now
 from turbine_tech_assist.core import signature
 from turbine_tech_assist.store import DATA
 
 HOME = "/turbine-tech-assist/"
-TODAY = date.today().isoformat()
+TODAY = local_now().date().isoformat()
 
 
 def log_in_on(device, nonce="n1", uid=APPROVED, name="Sam"):
@@ -172,8 +172,33 @@ async def test_the_login_page_offers_fingerprint_only_once_someone_has_one(clien
 
 async def test_a_bad_fingerprint_login_is_refused(client):
     r = await client.post(f"{HOME}passkey/login", json={"credential": {"id": "nope"}})
+    garbled = await client.post(f"{HOME}passkey/login", data="not json")
+    listed = await client.post(f"{HOME}passkey/login", json=[1, 2])
 
-    assert r.status == 403
+    assert r.status == 403 and garbled.status == 403 and listed.status == 403
+
+
+async def test_fingerprint_login_challenges_are_capped(client, monkeypatch):
+    from turbine_tech_assist import passkeys
+
+    monkeypatch.setattr(passkeys, "CHALLENGES", {})
+    monkeypatch.setattr(passkeys, "MAX_CHALLENGES", 3)
+
+    for _ in range(5):
+        r = await client.post(f"{HOME}passkey/login/options")
+        assert r.status == 200
+
+    assert len(passkeys.CHALLENGES) == 3
+
+
+def test_used_today_follows_the_site_time_zone(monkeypatch):
+    from datetime import datetime
+
+    monkeypatch.setattr(web_devices, "local_now", lambda: datetime(2026, 3, 2, 0, 30))
+
+    assert web_devices.used_text({"used": "2026-03-02"}) == "Used today"
+    assert web_devices.used_text({"used": "2026-03-01"}) == "Used yesterday"
+    assert web_devices.used_text({"used": "2026-02-20"}) == "Used 20 Feb"
 
 
 async def test_opening_a_form_only_address_is_a_styled_page_not_found(client):

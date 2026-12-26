@@ -1,5 +1,6 @@
 import json
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -451,3 +452,55 @@ async def test_a_declined_submission_deletes_only_waiting_rows(
         ("DELETE FROM library WHERE id = %s AND status = 'waiting'", (9,)),
         ("DELETE FROM library WHERE id = %s AND status = 'waiting'", (8,)),
     ]
+
+
+async def test_a_database_error_is_left_for_the_caller_to_report(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    import sentry_sdk
+
+    from turbine_tech_assist.db import core
+
+    @asynccontextmanager
+    async def opened(*_):
+        yield SimpleNamespace(cursor=opened)
+
+    async def pool():
+        return SimpleNamespace(acquire=opened)
+
+    reported = []
+    monkeypatch.setattr(core, "get_db_pool", pool)
+    monkeypatch.setattr(sentry_sdk, "capture_exception", reported.append)
+
+    with pytest.raises(RuntimeError, match="offline"):
+        async with core.db_session():
+            raise RuntimeError("offline")
+
+    assert reported == []
+
+
+async def test_turning_a_phone_off_only_touches_your_own_phones(
+    make_cursor, patch_session
+):
+    phones = [{"endpoint": "https://push.example.com/a"}, {"endpoint": "%"}]
+    cur = make_cursor(fetchall=[[{"user_id": 5, "push": json.dumps(phones)}]])
+    patch_session(ts, cur)
+
+    await ts.push_drop("https://push.example.com/a", 5)
+
+    select, update = (c.args for c in cur.execute.call_args_list)
+    assert "user_id = %s AND LOCATE(%s, push)" in select[0]
+    assert select[1] == (5, "https://push.example.com/a")
+    assert update[1] == (json.dumps([{"endpoint": "%"}]), 5)
+
+
+async def test_a_wildcard_address_changes_nobody(make_cursor, patch_session):
+    phones = [{"endpoint": "https://push.example.com/a"}]
+    cur = make_cursor(fetchall=[[{"user_id": 5, "push": json.dumps(phones)}]])
+    patch_session(ts, cur)
+
+    await ts.push_drop("%", 5)
+    await ts.push_drop("", 5)
+
+    assert len(cur.execute.call_args_list) == 1
+    assert "LIKE" not in cur.execute.call_args_list[0].args[0]

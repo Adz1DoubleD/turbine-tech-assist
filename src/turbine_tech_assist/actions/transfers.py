@@ -141,7 +141,7 @@ def read_import(kind: str, filename: str, data: bytes) -> tuple[list[dict], list
                     "bank_height": bank,
                 }
             )
-        elif kind == "task_lists":
+        else:
             number = r["number"]
             if not re.fullmatch(r"\d{1,4}", number):
                 errors.append(
@@ -156,35 +156,6 @@ def read_import(kind: str, filename: str, data: bytes) -> tuple[list[dict], list
                 errors.append(f"Row {line}: the name is blank or over 160 characters.")
             seen.setdefault(int(number), line)
             rows.append({"number": int(number), "name": r["name"]})
-        else:
-            key = r["board"].lower()
-            board = (r["board_name"], r.get("can_node", ""))
-            if not re.fullmatch(r"[a-z0-9_]{1,32}", key):
-                errors.append(
-                    f"Row {line}: board must be letters, numbers or _, up to 32."
-                )
-            elif not all(r[c] for c in required):
-                errors.append(f"Row {line}: board_name and pin can't be blank.")
-            elif any(
-                len(r.get(c, "")) > 100
-                for c in ["board_name", "pin", "section", "can_node"]
-            ):
-                errors.append(f"Row {line}: a value is over 100 characters.")
-            elif seen.setdefault(key, (board, line))[0] != board:
-                errors.append(
-                    f"Row {line}: {key} has a different board_name or can_node from "
-                    f"row {seen[key][1]}."
-                )
-            rows.append(
-                {
-                    "board": key,
-                    "board_name": r["board_name"],
-                    "can_node": r.get("can_node", ""),
-                    "section": r.get("section") or None,
-                    "pin": r["pin"],
-                    "description": r.get("description") or None,
-                }
-            )
     if not rows and not errors:
         errors.append("The file has no rows.")
     return rows, errors

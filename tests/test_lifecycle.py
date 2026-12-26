@@ -26,7 +26,7 @@ async def test_start_needs_a_database_a_secret_and_an_owner(no_db):
 
 
 @pytest.mark.asyncio
-async def test_start_loads_everything_and_needs_no_bot(no_db):
+async def test_start_loads_everything(no_db):
     await turbine_tech_assist.start_turbine_tech_assist(
         db_url="mysql://u:p@h/ts", secret_key="s", owner_email="boss@example.com"
     )

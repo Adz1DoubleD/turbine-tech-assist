@@ -524,15 +524,15 @@ async def test_people_ask_to_change_their_name_and_the_owner_decides(
     async def name_request(user_id, new):
         saved.append((user_id, new))
 
-    async def email_alert(text, path="", user_id=None):
-        emailed.append((text, path))
-        return True
+    async def push_to(key, user_ids, text, url):
+        emailed.append((text, url))
 
     async def user_rename(user_id, name):
         renamed.append((user_id, name))
 
     monkeypatch.setattr(user_actions, "name_request", name_request)
-    monkeypatch.setattr(user_actions, "email_alert", email_alert)
+    monkeypatch.setattr(user_actions, "push_to", push_to)
+    monkeypatch.setattr(user_actions, "email_alert", AsyncMock(return_value=True))
     monkeypatch.setattr(user_actions, "user_rename", user_rename)
     monkeypatch.setitem(site.requests, "name", {})
 
