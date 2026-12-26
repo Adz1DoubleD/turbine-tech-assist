@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.5](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.4...v3.0.5) (2026-12-26)
+
+
+### Bug Fixes
+
+* works with Weather Assist 3 ([#176](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/176)) ([a2f4b12](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/a2f4b1281e7f2e1f8692adc19420ea1778ced396))
+
 ## [3.0.4](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.3...v3.0.4) (2026-12-26)
 
 
