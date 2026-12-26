@@ -504,3 +504,30 @@ async def test_a_wildcard_address_changes_nobody(make_cursor, patch_session):
 
     assert len(cur.execute.call_args_list) == 1
     assert "LIKE" not in cur.execute.call_args_list[0].args[0]
+
+
+@pytest.mark.asyncio
+async def test_start_up_only_reads_columns_the_tables_have(make_cursor, patch_session):
+    import re
+
+    from turbine_tech_assist.db.schema import TABLES
+
+    cur = patch_session(ts, make_cursor())
+    await ts.init_turbine_tech_assist_db()
+
+    columns = {
+        m.group(1): set(re.findall(r"^\s+([a-z_]+) [A-Z]", m.group(2), re.M))
+        for m in (
+            re.search(r"CREATE TABLE IF NOT EXISTS (\w+) \((.*)\)", t, re.S)
+            for t in TABLES
+        )
+        if m
+    }
+    for sql in (" ".join(c[0].split()) for c in cur.calls):
+        found = re.match(r"SELECT (.+?) FROM (\w+)(.*)", sql)
+        if not found or found.group(2) not in columns or " JOIN " in sql:
+            continue
+        named = re.findall(r"[a-z_]+", found.group(1))
+        order = re.search(r"ORDER BY (.+)", found.group(3))
+        named += re.findall(r"[a-z_]+", order.group(1)) if order else []
+        assert set(named) - {"as", "n"} <= columns[found.group(2)], sql
