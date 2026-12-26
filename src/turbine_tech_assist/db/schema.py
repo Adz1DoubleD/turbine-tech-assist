@@ -279,7 +279,7 @@ async def init_turbine_tech_assist_db() -> None:
                     "SELECT id, node_id, type, path, status, added_by, added_at "
                     "FROM attachments "
                     "WHERE node_id IS NOT NULL "
-                    "ORDER BY sort_order, id"
+                    "ORDER BY id"
                 )
                 attachments = []
                 for a in await cur.fetchall():
