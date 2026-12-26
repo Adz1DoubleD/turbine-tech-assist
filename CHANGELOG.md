@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.4](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.3...v3.0.4) (2026-12-26)
+
+
+### Bug Fixes
+
+* one confirm popup everywhere, and fingerprint sign-in uses the site's address ([#174](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/174)) ([f6d8eee](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/f6d8eeef2be272834e56e167eb05763e44c573d4)), refs [#164](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/164)
+
 ## [3.0.3](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.2...v3.0.3) (2026-12-26)
 
 
