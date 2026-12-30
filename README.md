@@ -92,7 +92,7 @@ Anyone with access can **Invite Someone** from the top of the **People** page: t
 
 **My Devices.** Every login is a device, named from its browser (like *iPhone · Safari*), kept in `users.devices` with when it was last used. **My Devices** on Profile lists them: this device can be renamed and logged out; any other can be logged out, or all of them at once with **Log Out All**, which also removes their fingerprints and notifications. The owner can **Log Out All Their Devices** on anyone's page. Logging a device out works straight away.
 
-**Fingerprint login.** **Fingerprint Login** under My Devices turns it on for that device (a passkey, kept in `users.passkeys`); the login page then offers **Log In with Fingerprint**, with no email or password to type. The fingerprint never leaves the device; the site keeps only a public key. After logging in on a new touch device, one **Set up this device** popup offers Notifications and Fingerprint Login, asked once per device.
+**Fingerprint login.** **Fingerprint or Face ID** under My Devices turns it on for that device (a passkey, kept in `users.passkeys`); the login page then offers **Log In with Fingerprint or Face ID**, with no email or password to type. The fingerprint never leaves the device; the site keeps only a public key. After logging in on a new touch device, one **Set up this device** popup offers Notifications and Fingerprint or Face ID, asked once per device. A phone that already has a key for the account is told to log out and use it.
 
 Access is checked on every page, so someone who loses access loses the site straight away. A login lasts 30 days, in a signed cookie, and every form carries a token so other sites can't submit it.
 

@@ -60,7 +60,7 @@ async def test_this_device_shows_rename_fingerprint_and_log_out(client):
         f"href='{HOME}devices/phone/rename' data-ask='Rename device' data-field='Name' "
         "data-max='40' data-value='iPhone · Safari' data-yes='Save'>Rename</a>"
     ) in text
-    assert "Fingerprint Login</span><span class='muted'>On</span>" in text
+    assert "Fingerprint or Face ID</span><span class='muted'>On</span>" in text
     assert "devices/pc/rename" not in text
     assert "Windows PC · Chrome<span class='sub'>Used today</span>" in text
     assert "data-confirm='Log out Windows PC · Chrome?' data-yes='Log Out'" in text
@@ -75,7 +75,7 @@ async def test_one_device_has_no_log_out_all(client):
     text = await (await client.get(f"{HOME}profile", headers=headers)).text()
 
     assert "Log Out All" not in text
-    assert "Fingerprint Login</span><span class='muted'>Off</span>" in text
+    assert "Fingerprint or Face ID</span><span class='muted'>Off</span>" in text
 
 
 async def test_logging_out_another_device_drops_its_fingerprint_and_notifications(
@@ -167,7 +167,8 @@ async def test_the_login_page_offers_fingerprint_only_once_someone_has_one(clien
     after = await (await client.get(f"{HOME}login")).text()
 
     assert "Log In with Fingerprint" not in before
-    assert "Log In with Fingerprint" in after and "or use your password" in after
+    assert "Log In with Fingerprint or Face ID" in after
+    assert "or use your password" in after
 
 
 async def test_a_bad_fingerprint_login_is_refused(client):
