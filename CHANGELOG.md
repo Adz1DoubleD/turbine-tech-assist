@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.7](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.6...v3.0.7) (2026-12-30)
+
+
+### Bug Fixes
+
+* fingerprint login says Face ID too, and its error sits properly ([#183](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/183)) ([7a694c7](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/7a694c7c254bc1e92e668a18df17ccf98cf27191)), refs [#182](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/182)
+
+
+### Dependencies
+
+* **deps-dev:** Bump the python group with 2 updates ([#158](https://github.com/Adz1DoubleD/turbine-tech-assist/issues/158)) ([3aa2249](https://github.com/Adz1DoubleD/turbine-tech-assist/commit/3aa2249e67486fcc756ca8f36b9a0982f42cfcf1))
+
 ## [3.0.6](https://github.com/Adz1DoubleD/turbine-tech-assist/compare/v3.0.5...v3.0.6) (2026-12-26)
 
 
