@@ -219,7 +219,7 @@ async def login(request: web.Request) -> web.Response:
         + "<div class='card'>"
         + (
             "<div id='finger-box' hidden><button id='finger' type='button' "
-            "class='wide'>Log In with Fingerprint</button>"
+            "class='wide'>Log In with Fingerprint or Face ID</button>"
             "<p id='finger-problem' class='field-error' hidden></p>"
             "<p class='or muted'>or use your password</p></div>"
             if DATA.passkeys
@@ -249,8 +249,8 @@ async def login(request: web.Request) -> web.Response:
             "{'Content-Type':'application/json'},body:JSON.stringify("
             "{credential:c.toJSON()})})}).then(function(r){if(!r.ok)throw 0;"
             "return r.json()}).then(function(d){location.href=d.to})"
-            """.catch(function(){p.textContent="Fingerprint login didn't work. """
-            """Use your password.";p.hidden=false})})})()</script>"""
+            """.catch(function(){p.textContent="That didn't work. """
+            """Try again.";p.hidden=false})})})()</script>"""
             if DATA.passkeys
             else ""
         ),

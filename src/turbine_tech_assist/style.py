@@ -284,7 +284,7 @@ details.thread[open] > summary .gist, details.thread[open] > summary .muted {{ d
 .task-lists .edit {{ display: none; }}
 .task-lists.editing .edit {{ display: inline-flex; }}
 dialog.confirm {{ width: calc(100% - 32px); max-width: 400px; padding: 20px; border: 0; border-radius: 16px; background: var(--card); color: var(--text); box-shadow: var(--shadow); }}
-dialog.confirm::backdrop {{ background: rgb(0 0 0 / .5); }} dialog.confirm h2 {{ margin: 0 0 8px; font-size: 20px; color: var(--text); text-transform: none; letter-spacing: 0; }} dialog.confirm p {{ margin: 0 0 16px; color: var(--muted); }} dialog.confirm .actions {{ margin: 0; }} dialog.confirm .list {{ margin: 0 -16px 12px; background: none; }} .wide {{ width: 100%; }} .or {{ margin: 14px 0 4px; text-align: center; font-size: 14px; }}
+dialog.confirm::backdrop {{ background: rgb(0 0 0 / .5); }} dialog.confirm h2 {{ margin: 0 0 8px; font-size: 20px; color: var(--text); text-transform: none; letter-spacing: 0; }} dialog.confirm p {{ margin: 0 0 16px; color: var(--muted); }} dialog.confirm .actions {{ margin: 0; }} dialog.confirm .list {{ margin: 0 -16px 12px; background: none; }} .wide {{ width: 100%; }} .or {{ margin: 14px 0 4px; text-align: center; font-size: 14px; }} #finger-problem {{ margin: 12px 0 0; text-align: center; }}
 .actions form {{ margin: 0; }} .grow {{ flex: 1; }}
 .actions a.button {{ margin: 0; }}
 .table {{ overflow-x: auto; }}

@@ -260,7 +260,7 @@ async def section(request: web.Request) -> str:
             else ""
         )
         + "<li id='finger-row' hidden><div class='actions'><span class='grow'>"
-        f"Fingerprint Login</span><span class='muted'>{'On' if finger else 'Off'}"
+        f"Fingerprint or Face ID</span><span class='muted'>{'On' if finger else 'Off'}"
         f"</span><button type='button' class='{'quiet small' if finger else 'small'}'>"
         f"{'Turn Off' if finger else 'Turn On'}</button></div></li>"
         + "<li><div class='actions'><span class='grow'>Log Out on This Device</span>"

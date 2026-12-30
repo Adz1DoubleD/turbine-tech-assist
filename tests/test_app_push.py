@@ -166,3 +166,12 @@ async def test_turning_a_phone_off_forgets_it(client, phones, monkeypatch):
 
     assert r.status == 200 and phones == []
     assert dropped == [(PHONE["endpoint"], APPROVED)]
+
+
+async def test_a_phone_that_already_has_a_key_is_told_so(client):
+    headers = await signed_in(client)
+    script = await (await client.get(f"{HOME}push.js", headers=headers)).text()
+
+    assert "e.name==='InvalidStateError'?'have':e" in script
+    assert script.count("This phone already has it.") == 2
+    assert "Fingerprint or Face ID" in script

@@ -150,7 +150,9 @@ async def register(request: web.Request) -> web.Response:
         )
     except Exception as e:
         sentry_sdk.capture_exception(e)
-        raise web.HTTPBadRequest(text="Fingerprint login didn't turn on.") from None
+        raise web.HTTPBadRequest(
+            text="Fingerprint or Face ID didn't turn on."
+        ) from None
     made_id = bytes_to_base64url(made.credential_id)
     device = (request.get(DEVICE) or {}).get("id", "")
     await devices.save_keys(
